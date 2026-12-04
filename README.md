@@ -97,6 +97,65 @@ python -m playwright install firefox webkit
 
 Pour rejouer les collections Postman avec Newman, il faut [Node.js](https://nodejs.org) : `npx` télécharge Newman à la première utilisation.
 
+## Installation (Windows)
+
+Il faut Python 3.10 ou plus récent. Les commandes se tapent dans PowerShell. Elles appellent le Python de l'environnement `.venv` par son chemin, sans l'activer : aucun blocage lié à la politique d'exécution des scripts PowerShell.
+
+**1. Installer Python.** Sur [python.org/downloads](https://www.python.org/downloads/), clique sur « Download Python install manager ». Il télécharge un fichier `.msix` (si une page de version s'ouvre à la place, prends le fichier `.msix` de sa liste « Files »). Double-clique dessus et choisis « Installer ». L'application du même nom existe aussi dans le Microsoft Store. Ensuite, installe une version de Python :
+
+```powershell
+py install 3.14
+```
+
+Le message « Global shortcuts directory is not on PATH » peut apparaître : il est sans gravité, les commandes `py` ci-dessous fonctionnent sans.
+
+**2. Récupérer le projet.** Télécharge le zip du dépôt (bouton vert « Code », puis « Download ZIP »). Clic droit sur le zip, « Extraire tout », et remplace le chemin proposé par celui de ton dossier Documents : sans cela, Windows crée un dossier de plus. Le projet se trouve alors dans `Documents\agent-qa-playwright-main`. Avec Git, `git clone https://github.com/smail-ops/agent-qa-playwright.git` donne le même résultat.
+
+**3. Se placer dans le dossier du projet** (adapte le chemin si tu as extrait le zip ailleurs) :
+
+```powershell
+cd $HOME\Documents\agent-qa-playwright-main
+```
+
+**4. Installer.** Une commande à la fois. La première crée l'environnement (remplace 3.14 si tu as pris une autre version), la deuxième installe les dépendances, la troisième le navigateur de Playwright :
+
+```powershell
+py -V:3.14 -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m playwright install chromium
+```
+
+**5. Créer le fichier `.env`.** Il contient ta clé Gemini :
+
+```powershell
+copy .env.example .env
+```
+
+```powershell
+notepad .env
+```
+
+Dans le Bloc-notes, colle ta clé après `GEMINI_API_KEY=`, enregistre, puis ferme. Elle se crée gratuitement sur [Google AI Studio](https://aistudio.google.com). Sans clé, Alfred reste utilisable avec le moteur « Démo sans IA ».
+
+**6. Lancer Alfred.** Double-clique sur `Alfred.bat`, à la racine du projet, ou tape :
+
+```powershell
+.\.venv\Scripts\python.exe -m alfred
+```
+
+La page s'ouvre sur http://127.0.0.1:8765. Garde la fenêtre noire ouverte pendant que tu utilises Alfred : la fermer l'arrête.
+
+Ce qui change par rapport au Mac :
+
+- Alfred ne salue pas à voix haute au démarrage : le terminal indique que la commande `say` n'existe que sur Mac, c'est normal. Les missions, elles, sont annoncées par la voix du navigateur.
+- Pour tester aussi avec Firefox et WebKit, reprends la commande de la section précédente en remplaçant `python` par `.\.venv\Scripts\python.exe`. Les collections Postman demandent Node.js, comme sur Mac.
+
 ## Premier essai, sans clé d'API
 
 Le dossier `demo_site/` contient une petite boutique de démonstration. Le fournisseur `scripted` rejoue un scénario écrit à l'avance, sans IA. Pratique pour vérifier l'installation.
@@ -692,6 +751,9 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | Pas de bouton micro | la reconnaissance vocale dépend du navigateur : elle fonctionne dans Chrome, Safari peut demander d'activer la dictée de macOS, Firefox ne la propose pas |
 | « Alfred.app ne peut pas être ouverte » | le projet a été téléchargé en .zip, pas avec `git clone` : clic droit sur `Alfred.app`, puis Ouvrir. Si macOS refuse encore, Réglages Système, Confidentialité et sécurité, « Ouvrir quand même » |
 | Alfred.app ne fait rien | lis `~/Library/Logs/Alfred.log` (application Console) : l'erreur de démarrage d'Alfred y est écrite |
+| `Environnement .venv introuvable dans ce dossier` (Alfred.bat) | l'environnement n'existe pas, ou `Alfred.bat` n'est pas dans le dossier du projet : reprends l'[installation sous Windows](#installation-windows) à l'étape 4, dans le dossier où se trouve `Alfred.bat` |
+| `Global shortcuts directory is not on PATH` (installation de Python sous Windows) | sans gravité : ce dossier ne sert qu'à des raccourcis facultatifs, et les commandes `py` de l'[installation sous Windows](#installation-windows) fonctionnent sans lui |
+| Windows demande une confirmation à l'ouverture d'`Alfred.bat` | le fichier vient d'un téléchargement : confirme. Si un antivirus ou une règle de l'entreprise le bloque, lance Alfred avec `.\.venv\Scripts\python.exe -m alfred` |
 
 ## Limites et pistes
 
