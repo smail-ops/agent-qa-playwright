@@ -161,7 +161,7 @@ python -m agent cas_de_test/demo/CT-98_demo_offres_cadre_tiers.md --provider scr
 
 Exemples de résultats : [`docs/exemple-demo`](docs/exemple-demo/rapport.md), [`docs/exemple-tri-commande`](docs/exemple-tri-commande/rapport.md) et [`docs/exemple-atelier`](docs/exemple-atelier/rapport.md).
 
-Encore plus simple : `python -m alfred` ouvre l'interface Alfred, qui sert elle-même le site de démo (un seul terminal suffit). Sur Mac, un double-clic sur `Alfred.command` fait la même chose.
+Encore plus simple : `python -m alfred` ouvre l'interface Alfred, qui sert elle-même le site de démo (un seul terminal suffit). Sur Mac, un double-clic sur `Alfred.command` fait la même chose, et sous Windows un double-clic sur `Alfred.bat`.
 
 ## Lancer un vrai test avec l'IA
 
@@ -196,7 +196,7 @@ Alfred est une interface web locale. On choisit un cas de test (ou on l'écrit),
 python -m alfred
 ```
 
-Sur Mac, tu peux aussi double-cliquer sur `Alfred.command`, à la racine du projet. La page s'ouvre toute seule sur http://127.0.0.1:8765. Alfred sert aussi le site de démo : les cas de démo (CT-00 et CT-90 à CT-98) fonctionnent avec le moteur « Démo sans IA », sans clé d'API.
+Tu peux aussi double-cliquer sur `Alfred.command` (Mac) ou sur `Alfred.bat` (Windows), à la racine du projet. La page s'ouvre toute seule sur http://127.0.0.1:8765. Alfred sert aussi le site de démo : les cas de démo (CT-00 et CT-90 à CT-98) fonctionnent avec le moteur « Démo sans IA », sans clé d'API.
 
 ### Alfred en application Mac
 
@@ -661,6 +661,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
 | `alfred/static/index.html` | l'interface : cadran, voix, commandes vocales et conversation, journal de mission, propositions |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
+| `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
 
 ## Dépannage
