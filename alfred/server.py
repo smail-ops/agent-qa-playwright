@@ -72,6 +72,7 @@ from .conversation import MAX_TEXT, build_context, converse, default_url, secret
 from .missions import MAX_SERIES, MissionBusy, MissionManager, Options, failed_cases
 from .smoke import TYPES as SMOKE_TYPES
 from .smoke import SmokeBusy, SmokeManager
+from .tension import TensionManager
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 FONT_FILE = re.compile(r"[a-z0-9-]+\.woff")
@@ -185,6 +186,7 @@ class AlfredServer(ThreadingHTTPServer):
         self.env_path = Path(env_path)  # le .env de cet ordinateur : clés d'API et prénom du maître
         self.missions = MissionManager(Path(reports_dir), max_steps, memory_dir, self.env_path)
         self.smoke = SmokeManager(Path(reports_dir))  # smoke test d'un site : un à la fois, comme les missions
+        self.tension = TensionManager(Path(reports_dir))  # test de tension : jamais en même temps qu'un autre test
         self.memory = Memory(self.missions.memory_dir)
         self.proposing = threading.Lock()  # une proposition à la fois : chacune coûte une requête au modèle
         self.talking = threading.Lock()  # une phrase à la fois dans la conversation libre
@@ -207,12 +209,18 @@ class AlfredServer(ThreadingHTTPServer):
 
     def mission_en_cours(self) -> bool:
         current = self.missions.current
-        return (current is not None and not current.finished) or self.smoke.en_cours()
+        return (current is not None and not current.finished) or self.essai_en_cours()
+
+    def essai_en_cours(self) -> bool:
+        """Un smoke test ou un test de tension est en cours."""
+        return self.smoke.en_cours() or self.tension.en_cours()
 
     def occupe(self) -> str | None:
-        """Ce qui empêche de lancer autre chose : une mission ou un smoke test en cours."""
+        """Ce qui empêche de lancer autre chose : une mission, un smoke test ou un test de tension en cours."""
         if self.smoke.en_cours():
             return "Un smoke test est en cours : attendez la fin ou arrêtez-le."
+        if self.tension.en_cours():
+            return "Un test de tension est en cours : attendez la fin ou arrêtez-le."
         current = self.missions.current
         if current is not None and not current.finished:
             return "Une mission est déjà en cours : attendez la fin ou arrêtez-la."
@@ -221,6 +229,7 @@ class AlfredServer(ThreadingHTTPServer):
     def arreter_mission(self) -> None:
         """Demande l'arrêt de la mission en cours, et des missions suivantes d'une série."""
         self.smoke.arreter()
+        self.tension.arreter()
         current = self.missions.current
         if current is not None and not current.finished:
             current.stop_event.set()
@@ -259,6 +268,7 @@ class AlfredServer(ThreadingHTTPServer):
             "max_steps": self.missions.max_steps,
             "modeles": modeles.SUGGESTIONS,
             "smoke": self.smoke.current.resume() if self.smoke.current else None,
+            "tension": self.tension.current.resume() if self.tension.current else None,
             "maitre": {"nom": nom, "suggestion": maitre.suggestion(), "ordinateur": socket.gethostname()},
             "salutation": maitre.salutation(nom),
             "identite": maitre.identite(nom),
@@ -297,6 +307,10 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._smoke_status(match.group(1))
         if match := re.fullmatch(r"/smoke/(\d{8}-\d{6}b*)/((?:captures/)?[\w.-]+)", path):
             return self._smoke_file(match.group(1), match.group(2))
+        if match := re.fullmatch(r"/api/tension/(\d{8}-\d{6}b*)", path):
+            return self._smoke_status(match.group(1), self.server.tension)
+        if match := re.fullmatch(r"/tension/(\d{8}-\d{6}b*)/([\w.-]+)", path):
+            return self._smoke_file(match.group(1), match.group(2), self.server.tension)
         self._json(404, {"error": "Adresse inconnue."})
 
     def do_POST(self):
@@ -317,6 +331,10 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._start_smoke()
         if match := re.fullmatch(r"/api/smoke/(\d{8}-\d{6}b*)/stop", path):
             return self._stop_smoke(match.group(1))
+        if path == "/api/tension":
+            return self._start_tension()
+        if match := re.fullmatch(r"/api/tension/(\d{8}-\d{6}b*)/stop", path):
+            return self._stop_smoke(match.group(1), self.server.tension)
         if match := re.fullmatch(rf"/api/missions/({MISSION_ID})/stop", path):
             return self._stop_mission(match.group(1))
         if path == "/api/propositions/stories":
@@ -388,7 +406,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
                        navigateur=navigateur, appareil=appareil)
 
     def _start_mission(self):
-        if self.server.smoke.en_cours():
+        if self.server.essai_en_cours():
             self._vider()
             return self._json(409, {"error": self.server.occupe()})
         try:
@@ -409,7 +427,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
 
     def _relaunch(self):
         """« Relance les tests en échec » : les cas dont la dernière exécution n'a pas réussi, l'un après l'autre."""
-        if self.server.smoke.en_cours():
+        if self.server.essai_en_cours():
             self._vider()
             return self._json(409, {"error": self.server.occupe()})
         try:
@@ -712,7 +730,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         self._json(200, {"modele": modele, "providers": providers_status()})
 
-    # --- Smoke test ------------------------------------------------------------------
+    # --- Smoke test et test de tension ------------------------------------------------------------------
 
     def _start_smoke(self):
         try:
@@ -720,12 +738,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             occupe = self.server.occupe()
             if occupe:
                 return self._json(409, {"error": occupe})
-            identifiant = str(body.get("identifiant") or "").strip()
-            mot_de_passe = str(body.get("mot_de_passe") or "")
-            if bool(identifiant) != bool(mot_de_passe):
-                raise ValueError("Indiquez l'identifiant et le mot de passe de test, ou aucun des deux.")
             job = self.server.smoke.start(str(body.get("url") or ""), body.get("max_pages", 25),
-                                          f"{identifiant}:{mot_de_passe}" if identifiant else None,
+                                          self._identifiants(body),
                                           str(body.get("squash_projet") or "") or None, bool(body.get("fenetre")))
         except SmokeBusy as exc:
             return self._json(409, {"error": str(exc)})
@@ -733,22 +747,46 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         self._json(201, job.resume())
 
-    def _smoke_status(self, job_id: str):
-        job = self.server.smoke.jobs.get(job_id)
+    @staticmethod
+    def _identifiants(body: dict) -> str | None:
+        identifiant = str(body.get("identifiant") or "").strip()
+        mot_de_passe = str(body.get("mot_de_passe") or "")
+        if bool(identifiant) != bool(mot_de_passe):
+            raise ValueError("Indiquez l'identifiant et le mot de passe de test, ou aucun des deux.")
+        return f"{identifiant}:{mot_de_passe}" if identifiant else None
+
+    def _start_tension(self):
+        try:
+            body = self._body()
+            occupe = self.server.occupe()
+            if occupe:
+                return self._json(409, {"error": occupe})
+            pages = [ligne.strip() for ligne in str(body.get("pages") or "").splitlines() if ligne.strip()]
+            job = self.server.tension.start(str(body.get("url") or ""), body.get("utilisateurs", 100),
+                                            body.get("duree", 15), pages or None, self._identifiants(body),
+                                            str(body.get("autorise_par") or "") or None)
+        except SmokeBusy as exc:
+            return self._json(409, {"error": str(exc)})
+        except (ValueError, TypeError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(201, job.resume())
+
+    def _smoke_status(self, job_id: str, tests: SmokeManager | None = None):
+        job = (tests or self.server.smoke).jobs.get(job_id)
         if job is None:
-            return self._json(404, {"error": "Smoke test inconnu."})
+            return self._json(404, {"error": "Test inconnu."})
         self._json(200, job.resume())
 
-    def _stop_smoke(self, job_id: str):
+    def _stop_smoke(self, job_id: str, tests: SmokeManager | None = None):
         self._vider()
-        job = self.server.smoke.jobs.get(job_id)
+        job = (tests or self.server.smoke).jobs.get(job_id)
         if job is None:
-            return self._json(404, {"error": "Smoke test inconnu."})
+            return self._json(404, {"error": "Test inconnu."})
         job.arret.set()
         self._json(202, {"arret": True})
 
-    def _smoke_file(self, job_id: str, relatif: str):
-        chemin = self.server.smoke.fichier(job_id, relatif)
+    def _smoke_file(self, job_id: str, relatif: str, tests: SmokeManager | None = None):
+        chemin = (tests or self.server.smoke).fichier(job_id, relatif)
         if chemin is None:
             return self._json(404, {"error": "Fichier introuvable."})
         self._send_file(chemin, SMOKE_TYPES[chemin.suffix], telechargement=chemin.suffix == ".xlsx")

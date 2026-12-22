@@ -665,6 +665,27 @@ python -m agent.smoke https://site-de-recette --identifiants admin:motdepasse --
 
 Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique), Sonnet 5.6 (plus fin) ou Opus 5.6 (le plus puissant) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
 
+## Test de tension
+
+Le bouton « Test de tension » répond à une question : combien d'utilisateurs simultanés le site supporte-t-il ? Alfred simule des visiteurs qui ouvrent des pages l'une après l'autre, avec environ une seconde de lecture entre deux pages. Leur nombre monte par paliers : 1, 5, 10, 25, 50, puis 100 au maximum. Aucune IA, donc zéro token.
+
+- **Autorisation** : ce test peut faire tomber un site. Hors de cet ordinateur, Alfred demande qui l'a autorisé, et l'écrit dans le rapport. Pas d'accord écrit du responsable du site, pas de test.
+- **Arrêt automatique** : dès que 10 % des demandes échouent, que le site met plus de 10 s à répondre, ou qu'il demande de ralentir (HTTP 429).
+- **Lecture seule** : uniquement des visites de pages (GET), jamais hors du site. Sans liste de pages, Alfred prend la page de départ et ses premiers liens internes, sans suivre ceux qui déconnectent, suppriment ou commandent.
+- **États**, par des règles fixes : fluide, ralentit (temps doublé et supérieur à 500 ms), dégradé (plus de 2 s, ou plus de 1 % d'échecs), rupture (10 % d'échecs, ou plus de 10 s).
+- **Rapport** : verdict, synthèse en français simple, courbe du temps de réponse selon le nombre d'utilisateurs, tableau des paliers, pages les plus lentes, limites, recommandations, annexe technique.
+- **Limites** : le test mesure la réponse du serveur, pas l'affichage des images et des scripts, et tous les visiteurs partent du même ordinateur.
+
+« Essayer sur la démo qui sature » lance un petit site local fait pour casser vers 100 utilisateurs : de quoi montrer le test sans risque. En ligne de commande :
+
+```bash
+python -m agent.tension demo
+python -m agent.tension http://localhost:8000 --utilisateurs 50 --duree 30
+python -m agent.tension https://site-de-recette --autorise-par "Prénom Nom, mail du 5 janvier"
+```
+
+Tout est rangé dans `rapports/tension/AAAAMMJJ-HHMMSS/`.
+
 ## Import dans Squash TM
 
 ```bash
@@ -727,6 +748,8 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/postman.py` | appels d'API de la page notés pendant le test, collection Postman et son environnement, secrets en variables |
 | `agent/squash.py` | import des cas de test dans Squash TM : fichier Excel au format du modèle d'import |
 | `agent/smoke.py` | smoke test d'un site piloté par Claude : règles de gravité, rapport pour un PO, import Squash TM |
+| `agent/tension.py` | test de tension : visiteurs simultanés par paliers jusqu'à 100, arrêt automatique, rapport avec courbe |
+| `alfred/tension.py` | test de tension lancé depuis l'interface, suivi palier par palier |
 | `alfred/smoke.py` | smoke test lancé depuis l'interface : un à la fois, suivi en direct, fichiers servis par Alfred |
 | `alfred/modeles.py` | choix du modèle de chaque moteur depuis l'interface, enregistré dans `.env` |
 | `tests/robot_double/` | double de SeleniumLibrary piloté par Playwright, pour tester les fichiers `.robot` sans Chrome |
