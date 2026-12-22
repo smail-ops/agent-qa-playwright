@@ -295,6 +295,14 @@ def test_import_squash_tm(tmp_path, capsys):
     assert not any("P@ss2026!" in valeur for valeur in cellules)
 
 
+def test_import_squash_tm_priorite_d_un_cas_markdown(tmp_path):
+    """La ligne « Priorité : » d'un cas Markdown donne son importance dans Squash TM, comme @priorite- en Gherkin."""
+    cas = tmp_path / "CT-63_paiement.md"
+    cas.write_text("# CT-63 Paiement\nURL : https://boutique.exemple.fr/\nPriorité : haute\n\n## Étapes\n1. Payer\n",
+                   encoding="utf-8")
+    assert squash.from_markdown(cas, "", "Recette boutique").weight == "HIGH"
+
+
 def test_aucun_mot_de_passe_des_cas_du_projet_dans_l_import():
     """Chaque cas du projet, exporté : ses mots de passe n'y sont plus (en mot entier, comme le coffre)."""
     vus = set()

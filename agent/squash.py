@@ -10,7 +10,7 @@ dossiers manquants sont créés par Squash TM.
 
 - Un cas Markdown devient un cas de test classique : sa référence est son code (CT-01), ses
   étapes deviennent des pas de test, ses résultats attendus le résultat attendu du dernier pas,
-  ses préconditions le prérequis, son adresse la description.
+  ses préconditions le prérequis, son adresse la description. Sa ligne « Priorité : » donne l'importance.
 - Un fichier Gherkin (.feature) devient un cas de test Gherkin, avec son script. Sa priorité
   (@priorite-haute) donne l'importance.
 
@@ -116,7 +116,8 @@ def from_markdown(path: Path, folder: str, projet: str) -> CasSquash:
     if expected:
         pairs[-1] = (pairs[-1][0], _list(expected))
     return CasSquash(path=f"/{_name(projet)}/{folder}{_name(name)}", reference=reference,
-                     description=_paragraphs(description), prerequisite=_paragraphs(prerequisite), steps=pairs)
+                     description=_paragraphs(description), prerequisite=_paragraphs(prerequisite), steps=pairs,
+                     weight=_PRIORITE.get(case.priorite or "", "LOW"))
 
 
 def from_feature(path: Path, folder: str, projet: str) -> CasSquash:

@@ -25,6 +25,35 @@ def test_cas_de_test_sans_url():
         parse_test_case("# Titre seul")
 
 
+def test_priorite_et_exigence_d_un_cas():
+    case = parse_test_case("# CT-70 Paiement\nURL : https://a.fr\nPriorité : Haute\nExigence : US-12 Payer par carte\n\n"
+                           "## Étapes\n1. Payer\n")
+    assert (case.priorite, case.exigence) == ("haute", "US-12 Payer par carte")
+    assert case.with_url("https://b.fr").priorite == "haute"  # le même cas sur une autre adresse garde sa priorité
+
+
+def test_cas_sans_priorite_ni_exigence():
+    case = parse_test_case(CASE)
+    assert case.priorite is None and case.exigence is None
+
+
+def test_priorite_lue_seulement_avant_les_sections():
+    """Une ligne « Priorité : haute » dans les étapes (le formulaire d'un ticket) n'est pas la priorité du cas."""
+    case = parse_test_case("# CT-71 Ticket\nURL : https://a.fr\n\n## Étapes\nPriorité : haute\nExigence : aucune\n")
+    assert case.priorite is None and case.exigence is None
+
+
+@pytest.mark.parametrize("ligne, lue", [("Importance : élevée", "haute"), ("priorite : MOYENNE", "moyenne"),
+                                        ("Priorité : faible", "basse"), ("Priorité : critique", "haute")])
+def test_priorite_synonymes(ligne, lue):
+    assert parse_test_case(f"# CT-72 Cas\nURL : https://a.fr\n{ligne}\n").priorite == lue
+
+
+def test_priorite_inconnue_refusee():
+    with pytest.raises(ValueError, match="haute, moyenne ou basse"):
+        parse_test_case("# CT-73 Cas\nURL : https://a.fr\nPriorité : un jour peut-être\n")
+
+
 def test_slugify_accents_et_symboles():
     assert slugify("Étape n°2 : Panier & paiement") == "etape_n2_panier_paiement"
 

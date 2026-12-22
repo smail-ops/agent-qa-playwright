@@ -100,3 +100,12 @@ Fonctionnalité: Connexion
     assert cases[0].text.count("Étant donné que j'ouvre") == 1  # le contexte est repris dans chaque scénario
     assert "<nom>" not in cases[1].text  # les plans de scénario ne sont pas repris
     assert feature_cases("Fonctionnalité: Sans adresse\n  Scénario: X\n    Quand je clique\n") == []
+
+
+def test_scenario_reprend_la_priorite_et_la_user_story():
+    """La user story est l'exigence de ses scénarios ; l'étiquette @priorite-haute donne leur priorité."""
+    feature = ("# URL : https://a.fr\n@US-03 @priorite-haute\nFonctionnalité: US-03 Panier\n"
+               "  Scénario: Ajouter\n    Quand j'ajoute un article\n  Scénario: Retirer\n    Quand je retire un article\n")
+    assert [(c.priorite, c.exigence) for c in feature_cases(feature)] == [("haute", "US-03 Panier")] * 2
+    sans = feature_cases("# URL : https://a.fr\nFonctionnalité: Recherche\n  Scénario: Chercher\n    Quand je cherche\n")[0]
+    assert (sans.priorite, sans.exigence) == (None, "Recherche")

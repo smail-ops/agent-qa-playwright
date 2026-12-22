@@ -1,0 +1,645 @@
+"""Synthèse d'une campagne pour le chef de projet : peut-on livrer ?
+
+Le rapport d'un cas parle au testeur. Cette page parle à celui qui décide : elle
+relit les resultat.json du dossier des rapports, retient le dernier verdict de
+chaque cas et propose un feu, vert, orange ou rouge.
+
+Tout est calculé par des règles fixes, sans IA : la page ne coûte rien et donne
+le même résultat à chaque fois.
+
+- Feu rouge : au moins un point à traiter avant de livrer. C'est un échec que
+  l'IA attribue à l'application avec une gravité bloquante ou majeure, un échec
+  que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi.
+- Feu orange : rien de bloquant, mais tout n'est pas validé (anomalie mineure,
+  échec à vérifier, cas non testé, à relancer ou pas encore joué).
+- Feu vert : tous les cas joués sont réussis.
+
+La gravité et la cause d'un échec viennent du diagnostic de l'IA (voir anomalie.py) :
+la page le dit, et la décision reste humaine. La priorité, elle, est écrite par le
+testeur dans le cas (ligne « Priorité : haute », voir testcase.py).
+
+Exemples :
+    python -m agent.synthese
+    python -m agent.synthese --cas cas_de_test/boutique --titre "Boutique v1.2"
+    python -m agent.synthese --depuis 2026-12-20 --jusqua 2026-12-22
+
+La page est écrite dans rapports/synthese.html, avec sa version texte (synthese.md).
+Le code de sortie suit le feu : 0 vert, 1 rouge, 2 orange (3 : erreur, ou rien à
+synthétiser). Une chaîne de livraison peut donc s'arrêter dessus.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+from typing import NamedTuple
+from urllib.parse import urlsplit
+
+from .bilan import RAPPORTS, Execution, _jour, _ordre, dans_la_periode, duree, lire_executions, retenue
+from .smoke import STYLE_RAPPORT  # même présentation que les autres rapports
+from .testcase import TestCase, parse_test_case
+from .user_stories import feature_cases
+
+SORTIE = "synthese.html"  # dans le dossier des rapports, sauf --sortie
+
+VERT, ORANGE, ROUGE, AUCUN = "vert", "orange", "rouge", "aucun"
+CODES = {VERT: 0, ROUGE: 1, ORANGE: 2}  # code de sortie de la commande
+
+# L'état d'un cas dans la synthèse
+REUSSI = "réussi"
+BLOQUANT = "à traiter avant de livrer"
+MINEUR = "anomalie mineure"
+A_VERIFIER = "échec à vérifier"
+NON_TESTE = "non testé"
+A_RELANCER = "à relancer"
+PAS_JOUE = "pas encore joué"
+
+# Ce qui a changé depuis le passage précédent du même cas, avant la période
+REGRESSION, CORRIGE, PERSISTE, NOUVEAU = "régression", "corrigé", "toujours pas réussi", "nouveau"
+
+# L'état d'une exigence, ou d'un site, d'après ses cas
+VALIDEE, EN_ECHEC, A_CONFIRMER = "validée", "en échec", "à confirmer"
+SANS_EXIGENCE = "Sans exigence"
+
+# Pourquoi un cas est à traiter avant de livrer : (singulier, pluriel), dans l'ordre de la page
+MOTIFS = {
+    "bloquante": ("anomalie bloquante", "anomalies bloquantes"),
+    "majeure": ("anomalie majeure", "anomalies majeures"),
+    "inconnue": ("échec pas encore analysé", "échecs pas encore analysés"),
+    "priorite": ("cas de priorité haute non réussi", "cas de priorité haute non réussis"),
+}
+RESERVES = {
+    MINEUR: ("anomalie mineure", "anomalies mineures"),
+    A_VERIFIER: ("échec à vérifier : le test ou l'environnement serait en cause, selon l'IA",
+                 "échecs à vérifier : le test ou l'environnement serait en cause, selon l'IA"),
+    NON_TESTE: ("cas non testé", "cas non testés"),
+    A_RELANCER: ("cas à relancer", "cas à relancer"),
+    PAS_JOUE: ("cas pas encore joué", "cas pas encore joués"),
+}
+_CODE = re.compile(r"\s*[A-Z]{2,}-\d+\b")
+
+
+@dataclass
+class Ligne:
+    """Un cas dans la synthèse : son dernier verdict de la période, et ce qu'il veut dire pour la livraison."""
+
+    titre: str
+    etat: str
+    motif: str = ""  # pour un cas à traiter avant de livrer : une clé de MOTIFS
+    execution: Execution | None = None  # None : le cas est prévu, mais n'a pas été joué sur la période
+    priorite: str = ""
+    exigence: str = ""
+    url: str = ""
+    precedent: Execution | None = None  # son dernier verdict avant la période
+    evolution: str = ""  # régression, corrigé, toujours pas réussi, nouveau ; vide s'il reste réussi
+    depuis: datetime | None = None  # pour un cas non réussi : le début de la série de passages sans réussite
+
+
+@dataclass
+class Synthese:
+    lignes: list[Ligne] = field(default_factory=list)
+    niveau: str = AUCUN
+    phrase: str = ""
+    reserves: list[str] = field(default_factory=list)  # ce qui n'est pas réussi, compté par nature
+    depuis: date | None = None  # premier et dernier jour de la période
+    jusqua: date | None = None
+    executions: int = 0  # l'effort de la période : toutes ses exécutions, même remplacées par un passage plus récent
+    duree_s: float = 0.0
+    appels: int = 0
+    modeles: list[str] = field(default_factory=list)
+
+
+class Groupe(NamedTuple):
+    """Une exigence, ou un site, et l'état de ses cas."""
+
+    nom: str
+    cas: int
+    reussis: int
+    etat: str
+
+
+def cle(titre: str) -> str:
+    """Deux exécutions sont celles du même cas si leur titre est le même, à la casse et aux espaces près."""
+    return " ".join(titre.split()).casefold()
+
+
+def classer(execution: Execution | None, priorite: str = "") -> tuple[str, str]:
+    """L'état d'un cas d'après son dernier verdict, et le motif s'il est à traiter avant de livrer."""
+    if execution is None:
+        etat, motif = PAS_JOUE, ""
+    elif execution.interrompue:
+        etat, motif = A_RELANCER, ""
+    elif execution.statut == "PASS":
+        return REUSSI, ""
+    elif execution.statut == "BLOQUE":
+        etat, motif = NON_TESTE, ""
+    else:
+        avis = execution.diagnostic or {}
+        nature, gravite = avis.get("nature"), avis.get("gravite")
+        if nature in ("test", "environnement"):
+            etat, motif = A_VERIFIER, ""
+        elif nature == "bug" and gravite == "mineure":
+            etat, motif = MINEUR, ""
+        else:  # sans avis exploitable sur la gravité, un échec bloque jusqu'à son analyse
+            etat, motif = BLOQUANT, gravite if nature == "bug" and gravite in ("bloquante", "majeure") else "inconnue"
+    if etat != BLOQUANT and priorite == "haute":
+        return BLOQUANT, "priorite"
+    return etat, motif
+
+
+def _compte(nombre: int, formes: tuple[str, str]) -> str:
+    return f"{nombre} {formes[0] if nombre == 1 else formes[1]}"
+
+
+def decider(lignes: list[Ligne]) -> tuple[str, str, list[str]]:
+    """Le feu proposé, sa phrase et les réserves : ce qui n'est pas réussi, compté par nature."""
+    if not any(ligne.execution is not None for ligne in lignes):
+        return AUCUN, "Aucun cas joué sur cette période.", []
+    reserves = [_compte(nombre, formes) for motif, formes in MOTIFS.items()
+                if (nombre := sum(1 for ligne in lignes if ligne.etat == BLOQUANT and ligne.motif == motif))]
+    reserves += [_compte(nombre, formes) for etat, formes in RESERVES.items()
+                 if (nombre := sum(1 for ligne in lignes if ligne.etat == etat))]
+    bloquants = sum(1 for ligne in lignes if ligne.etat == BLOQUANT)
+    reussis = sum(1 for ligne in lignes if ligne.etat == REUSSI)
+    if bloquants:
+        return ROUGE, f"{_compte(bloquants, ('point', 'points'))} à traiter avant de livrer.", reserves
+    if reussis == len(lignes):
+        phrase = "Le cas joué est réussi." if reussis == 1 else f"Les {reussis} cas joués sont réussis."
+        return VERT, phrase, reserves
+    restants = len(lignes) - reussis
+    accord = "n'est pas validé" if restants == 1 else "ne sont pas validés"
+    return ORANGE, f"Rien de bloquant, mais {restants} cas sur {len(lignes)} {accord}.", reserves
+
+
+def _tri(titre: str) -> tuple:
+    """Ordre de la page : les cas qui ont un code d'abord, CT-2 avant CT-10."""
+    morceaux = [(0, int(m), "") if m.isdigit() else (1, 0, m.casefold()) for m in re.split(r"(\d+)", titre) if m]
+    return _CODE.match(titre) is None, morceaux
+
+
+def _evolution(passages: list[Execution], derniere: Execution | None, debut: date) -> tuple[Execution | None, str, datetime | None]:
+    """Le verdict précédent du cas (avant la période), ce qui a changé, et depuis quand il n'est plus réussi."""
+    if derniere is None or derniere.interrompue:
+        return None, "", None
+    verdicts = sorted((e for e in passages if not e.interrompue and e.debut is not None), key=_ordre)
+    avant = [e for e in verdicts if e.debut.date() < debut]
+    precedent = avant[-1] if avant else None
+    reussi = derniere.statut == "PASS"
+    if precedent is None:
+        evolution = NOUVEAU
+    elif precedent.statut == "PASS":
+        evolution = "" if reussi else REGRESSION
+    else:
+        evolution = CORRIGE if reussi else PERSISTE
+    serie = None
+    if not reussi:
+        serie = derniere.debut
+        for passage in reversed([e for e in verdicts if _ordre(e) < _ordre(derniere)]):
+            if passage.statut == "PASS":
+                break
+            serie = passage.debut
+    return precedent, evolution, serie
+
+
+def synthetiser(executions: list[Execution], *, depuis: date | None = None, jusqua: date | None = None,
+                prevus: list[TestCase] | None = None) -> Synthese:
+    """La synthèse d'une période : une ligne par cas, avec son dernier verdict.
+
+    Sans période, c'est le dernier jour où des tests ont tourné. prevus : les cas du périmètre (un dossier de
+    cas) ; ceux qui n'ont pas été joués apparaissent alors, et les exécutions des autres cas sont ignorées.
+    """
+    connus = {cle(cas.title): cas for cas in prevus} if prevus is not None else None
+    perimetre = [e for e in executions if e.titre and (connus is None or cle(e.titre) in connus)]
+    jours = [e.debut.date() for e in perimetre if e.debut is not None and (jusqua is None or e.debut.date() <= jusqua)]
+    if depuis is None and jours:
+        depuis = max(jours)
+    def joue(execution: Execution) -> bool:  # pendant la période
+        return depuis is not None and dans_la_periode(execution, depuis, jusqua)
+
+    periode = [e for e in perimetre if joue(e)]
+    par_cas: dict[str, list[Execution]] = {}
+    for execution in perimetre:
+        par_cas.setdefault(cle(execution.titre), []).append(execution)
+
+    lignes = []
+    for nom in (connus if connus is not None else par_cas):
+        passages = par_cas.get(nom, [])
+        derniere = retenue([e for e in passages if joue(e)])
+        if derniere is None and connus is None:
+            continue  # ce cas n'a pas tourné sur la période
+        prevu = connus[nom] if connus is not None else None  # avec un périmètre, le cas d'aujourd'hui fait foi
+        priorite = (prevu.priorite or "") if prevu else derniere.priorite
+        etat, motif = classer(derniere, priorite)
+        precedent, evolution, serie = _evolution(passages, derniere, depuis) if depuis else (None, "", None)
+        lignes.append(Ligne(titre=prevu.title if prevu else derniere.titre, etat=etat, motif=motif, execution=derniere,
+                            priorite=priorite, exigence=(prevu.exigence or "") if prevu else derniere.exigence,
+                            url=prevu.url if prevu else derniere.url, precedent=precedent, evolution=evolution,
+                            depuis=serie))
+    lignes.sort(key=lambda ligne: _tri(ligne.titre))
+    niveau, phrase, reserves = decider(lignes)
+    fin = jusqua or max((e.debut.date() for e in periode), default=None)
+    return Synthese(lignes=lignes, niveau=niveau, phrase=phrase, reserves=reserves, depuis=depuis, jusqua=fin,
+                    executions=len(periode), duree_s=round(sum(e.duree_s for e in periode), 1),
+                    appels=sum(e.appels for e in periode),
+                    modeles=list(dict.fromkeys(e.modele for e in periode if e.modele)))
+
+
+def _groupes(lignes: list[Ligne], nom_de) -> list[Groupe]:
+    membres: dict[str, list[Ligne]] = {}
+    for ligne in lignes:
+        membres.setdefault(nom_de(ligne), []).append(ligne)
+    groupes = []
+    for nom, cas in membres.items():
+        reussis = sum(1 for ligne in cas if ligne.etat == REUSSI)
+        # « en échec » : un vrai FAIL que rien n'attribue au test ou à l'environnement
+        echec = any(ligne.etat in (BLOQUANT, MINEUR) and ligne.execution is not None and not ligne.execution.interrompue
+                    and ligne.execution.statut == "FAIL" for ligne in cas)
+        groupes.append(Groupe(nom, len(cas), reussis, EN_ECHEC if echec else VALIDEE if reussis == len(cas) else A_CONFIRMER))
+    return groupes
+
+
+def par_exigence(lignes: list[Ligne]) -> list[Groupe]:
+    """L'état de chaque exigence d'après ses cas. Vide si aucun cas ne nomme son exigence."""
+    if not any(ligne.exigence for ligne in lignes):
+        return []
+    groupes = _groupes(lignes, lambda ligne: ligne.exigence or SANS_EXIGENCE)
+    return sorted(groupes, key=lambda groupe: (groupe.nom == SANS_EXIGENCE, _tri(groupe.nom)))
+
+
+def par_site(lignes: list[Ligne]) -> list[Groupe]:
+    """L'état de chaque site testé. Vide s'il n'y en a qu'un."""
+    groupes = _groupes(lignes, lambda ligne: urlsplit(ligne.url).netloc or "Adresse inconnue")
+    return sorted(groupes, key=lambda groupe: groupe.nom.casefold()) if len(groupes) > 1 else []
+
+
+# --- La page -------------------------------------------------------------------------------------
+
+FEUX = {VERT: ("Feu vert", "🟢", "OK"), ORANGE: ("Feu orange", "🟠", "reserves"), ROUGE: ("Feu rouge", "🔴", "KO"),
+        AUCUN: ("Pas de décision", "⚪", "neutre")}  # libellé, signe en Markdown, classe de couleur en HTML
+ETATS_GROUPE = {VALIDEE: "✅ Validée", EN_ECHEC: "❌ En échec", A_CONFIRMER: "⚠️ À confirmer"}
+# Les quatre chiffres de la page : libellé, états comptés, classe de couleur, puis singulier et pluriel pour la barre
+CHIFFRES = (("Réussis", (REUSSI,), "OK", "réussi", "réussis"),
+            ("À traiter avant de livrer", (BLOQUANT,), "KO", "à traiter avant de livrer", "à traiter avant de livrer"),
+            ("Sous réserve", (MINEUR, A_VERIFIER), "reserves", "sous réserve", "sous réserve"),
+            ("Non testés", (NON_TESTE, A_RELANCER, PAS_JOUE), "neutre", "non testé", "non testés"))
+LIRE = (
+    "Feu rouge : au moins un point à traiter avant de livrer. C'est un échec que l'IA attribue à l'application avec une "
+    "gravité bloquante ou majeure, un échec que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi.",
+    "Feu orange : rien de bloquant, mais tout n'est pas validé (anomalie mineure, échec à vérifier, cas non testé).",
+    "Feu vert : tous les cas joués sont réussis. Cela ne prouve pas l'absence de défaut ailleurs : la page ne parle que "
+    "des cas joués.",
+    "Un échec est constaté par le programme, sur une vérification réelle. Sa gravité et sa cause sont des avis de l'IA : "
+    "un testeur doit les confirmer avant la décision.",
+    "La priorité d'un cas est écrite par le testeur dans le cas (ligne « Priorité : haute »).",
+    "Pour chaque cas, seul son dernier passage de la période compte.",
+)
+
+
+class Lien(NamedTuple):
+    texte: str
+    adresse: str
+
+
+def _court(texte: str, limite: int = 200) -> str:
+    texte = " ".join(str(texte).split())
+    return texte if len(texte) <= limite else texte[: limite - 1].rstrip() + "…"
+
+
+def _nom(ligne: Ligne) -> str:
+    """Le code du cas s'il en a un (CT-02), sinon son titre."""
+    code = _CODE.match(ligne.titre)
+    return code.group(0).strip() if code else ligne.titre
+
+
+def _constat(ligne: Ligne) -> str:
+    """Ce qui s'est passé, en une phrase : le titre de l'anomalie, la vérification en échec, ou la conclusion."""
+    execution = ligne.execution
+    if execution is None:
+        return "Pas encore joué sur cette période."
+    if execution.interrompue:
+        return _court(f"Exécution interrompue : {execution.conclusion}")
+    if execution.statut == "FAIL":
+        avis = execution.diagnostic or {}
+        return _court(avis.get("titre") or (execution.echecs[0] if execution.echecs else execution.conclusion)
+                      or "Échec sans détail.")
+    return _court(execution.conclusion or "Non testé, sans détail.")
+
+
+def _pourquoi(ligne: Ligne) -> str:
+    libelle = MOTIFS[ligne.motif][0].capitalize()
+    return f"{libelle}, selon l'IA" if ligne.motif in ("bloquante", "majeure") else libelle
+
+
+def _etat(ligne: Ligne) -> str:
+    """Pour le tableau « à vérifier » : ce que le testeur doit regarder."""
+    if ligne.etat == A_VERIFIER:
+        cause = "l'environnement" if (ligne.execution.diagnostic or {}).get("nature") == "environnement" else "le test"
+        return f"Échec à vérifier : {cause}, selon l'IA"
+    return ligne.etat.capitalize()
+
+
+def _depuis_quand(ligne: Ligne) -> str:
+    if ligne.evolution == REGRESSION:
+        return f"Régression : réussi le {ligne.precedent.debut:%d/%m}"
+    if ligne.evolution == PERSISTE and ligne.depuis is not None:
+        return f"Depuis le {ligne.depuis:%d/%m}"
+    return "Premier passage" if ligne.evolution == NOUVEAU else ""
+
+
+def _detail(ligne: Ligne, liens: str) -> Lien | str:
+    """Le lien vers la fiche d'anomalie du passage, sinon vers son rapport."""
+    execution = ligne.execution
+    if execution is None:
+        return ""
+    if execution.anomalie:
+        return Lien("fiche d'anomalie", f"{liens}{execution.dossier}/{execution.anomalie}")
+    return Lien("rapport", f"{liens}{execution.dossier}/rapport.md")
+
+
+def _cas(ligne: Ligne) -> str:
+    return f"{ligne.titre} (priorité haute)" if ligne.priorite == "haute" else ligne.titre
+
+
+def periode(bilan: Synthese) -> str:
+    if bilan.depuis is None:
+        return "Aucune exécution"
+    if bilan.jusqua is None or bilan.jusqua == bilan.depuis:
+        return f"Exécutions du {bilan.depuis:%d/%m/%Y}"
+    return f"Exécutions du {bilan.depuis:%d/%m/%Y} au {bilan.jusqua:%d/%m/%Y}"
+
+
+def chiffres(bilan: Synthese) -> list[tuple[str, int, str, str]]:
+    """Réussis, à traiter avant de livrer, sous réserve, non testés : (libellé, nombre, classe, nombre en toutes lettres)."""
+    resultat = []
+    for libelle, etats, classe, un, plusieurs in CHIFFRES:
+        nombre = sum(1 for ligne in bilan.lignes if ligne.etat in etats)
+        resultat.append((libelle, nombre, classe, f"{nombre} {un if nombre == 1 else plusieurs}"))
+    return resultat
+
+
+def _changements(lignes: list[Ligne]) -> list[str]:
+    """Régressions, corrections, cas toujours pas réussis et nouveaux cas, en une ligne chacun."""
+    def noms(evolution, avec_date=False):
+        return [_nom(ligne) + (f" (depuis le {ligne.depuis:%d/%m})" if avec_date and ligne.depuis else "")
+                for ligne in lignes if ligne.evolution == evolution]
+
+    lignes_page = []
+    for trouves, formes in ((noms(REGRESSION), ("régression", "régressions")), (noms(CORRIGE), ("cas corrigé", "cas corrigés")),
+                            (noms(PERSISTE, True), ("cas toujours pas réussi", "cas toujours pas réussis")),
+                            (noms(NOUVEAU), ("nouveau cas", "nouveaux cas"))):
+        if trouves:
+            lignes_page.append(f"{_compte(len(trouves), formes)} : {', '.join(trouves)}")
+    return lignes_page
+
+
+def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
+    """Le contenu de la page, indépendant de sa forme : rendu_markdown et rendu_html l'écrivent chacun à leur façon.
+
+    liens : chemin du dossier des rapports vu depuis la page (vide si elle y est rangée, sinon « ../rapports/ »).
+    """
+    lignes = bilan.lignes
+    libelle = FEUX[bilan.niveau][0]
+    nombre = _compte(len(lignes), ("cas", "cas"))
+    page: list[tuple] = [
+        ("titre", "Point de recette" + (f" : {titre}" if titre else "")),
+        ("meta", f"{periode(bilan)} · {nombre} · page calculée sans IA, par des règles fixes"),
+        ("section", "Décision proposée"),
+        ("feu", bilan.niveau, libelle, bilan.phrase),
+    ]
+    if bilan.reserves:
+        page.append(("liste", bilan.reserves))
+    page += [("note", "C'est une proposition : la décision reste humaine."),
+             ("section", "En chiffres"), ("chiffres", chiffres(bilan))]
+
+    bloquants = [ligne for ligne in lignes if ligne.etat == BLOQUANT]
+    if bloquants:
+        page += [("section", "À traiter avant de livrer"),
+                 ("tableau", ["Cas", "Constat", "Pourquoi", "Depuis quand", "Détail"],
+                  [[_cas(l), _constat(l), _pourquoi(l), _depuis_quand(l), _detail(l, liens)] for l in bloquants])]
+    mineurs = [ligne for ligne in lignes if ligne.etat == MINEUR]
+    if mineurs:
+        page += [("section", "Anomalies mineures"),
+                 ("tableau", ["Cas", "Constat", "Depuis quand", "Détail"],
+                  [[_cas(l), _constat(l), _depuis_quand(l), _detail(l, liens)] for l in mineurs])]
+    a_voir = [ligne for ligne in lignes if ligne.etat in (A_VERIFIER, NON_TESTE, A_RELANCER)]
+    if a_voir:
+        page += [("section", "À vérifier par le testeur"),
+                 ("tableau", ["Cas", "Ce qui s'est passé", "État", "Depuis quand", "Détail"],
+                  [[_cas(l), _constat(l), _etat(l), _depuis_quand(l), _detail(l, liens)] for l in a_voir])]
+    pas_joues = [_cas(ligne) for ligne in lignes if ligne.etat == PAS_JOUE]
+    if pas_joues:
+        page += [("section", "Pas encore joués"), ("liste", pas_joues)]
+
+    if any(ligne.execution is not None for ligne in lignes):
+        page.append(("section", "Depuis le passage précédent"))
+        if any(ligne.precedent is not None for ligne in lignes):
+            page.append(("liste", _changements(lignes) or ["Rien n'a changé : les mêmes cas réussissent."]))
+        else:
+            page.append(("note", "Aucun passage plus ancien de ces cas : rien à comparer."))
+
+    for nom, groupes in (("Par exigence", par_exigence(lignes)), ("Par site", par_site(lignes))):
+        if groupes:
+            page += [("section", nom),
+                     ("tableau", [nom.removeprefix("Par ").capitalize(), "Cas", "Réussis", "État"],
+                      [[g.nom, str(g.cas), str(g.reussis), ETATS_GROUPE[g.etat]] for g in groupes])]
+            break  # les exigences d'abord ; les sites seulement si aucun cas ne nomme son exigence
+
+    if bilan.executions:
+        effort = [_compte(bilan.executions, ("exécution", "exécutions")), f"{duree(bilan.duree_s)} de machine",
+                  _compte(bilan.appels, ("appel à l'IA", "appels à l'IA")), *bilan.modeles]
+        page += [("section", "Effort"), ("note", " · ".join(effort))]
+    page += [("section", "Comment lire cette page"), ("liste", list(LIRE))]
+    return page
+
+
+def _md(cellule) -> str:
+    if isinstance(cellule, Lien):
+        return f"[{cellule.texte}]({cellule.adresse})"
+    return str(cellule).replace("|", "\\|")
+
+
+def rendu_markdown(page: list[tuple]) -> str:
+    """La page en Markdown : à coller dans un message, ou à relire dans un éditeur."""
+    sortie: list[str] = []
+    for genre, *contenu in page:
+        if genre == "titre":
+            sortie += [f"# {contenu[0]}", ""]
+        elif genre == "section":
+            sortie += [f"## {contenu[0]}", ""]
+        elif genre == "feu":
+            niveau, libelle, phrase = contenu
+            sortie += [f"**{FEUX[niveau][1]} {libelle}.** {phrase}", ""]
+        elif genre == "liste":
+            sortie += [f"- {element}" for element in contenu[0]] + [""]
+        elif genre == "chiffres":
+            sortie += ["| " + " | ".join(libelle for libelle, *_ in contenu[0]) + " |", "|---" * len(contenu[0]) + "|",
+                       "| " + " | ".join(str(nombre) for _, nombre, *_ in contenu[0]) + " |", ""]
+        elif genre == "tableau":
+            entetes, rangees = contenu
+            sortie += ["| " + " | ".join(entetes) + " |", "|---" * len(entetes) + "|"]
+            sortie += ["| " + " | ".join(_md(cellule) for cellule in rangee) + " |" for rangee in rangees] + [""]
+        else:  # meta, note
+            sortie += [contenu[0], ""]
+    return "\n".join(sortie).rstrip() + "\n"
+
+
+_STYLE = STYLE_RAPPORT + """
+.defile{overflow-x:auto}
+.barre{display:flex;gap:2px;height:14px;margin:.9rem 0 0}
+.barre span{border-radius:4px;min-width:6px}
+.carte{border-left-width:5px}
+.c-OK{border-left-color:#1e8449}.c-KO{border-left-color:#c0392b}.c-reserves{border-left-color:#d68910}.c-neutre{border-left-color:#616e7c}
+@media print{body{margin:0}a{color:inherit;text-decoration:none}}
+"""
+
+
+def _html(cellule) -> str:
+    if isinstance(cellule, Lien):
+        return f'<a href="{html.escape(cellule.adresse)}">{html.escape(cellule.texte, quote=False)}</a>'
+    return html.escape(str(cellule), quote=False)
+
+
+def rendu_html(page: list[tuple]) -> str:
+    """La page en HTML, autonome : rien à charger, elle s'ouvre, s'imprime et s'envoie telle quelle."""
+    e = _html
+    corps: list[str] = []
+    titre = ""
+    for genre, *contenu in page:
+        if genre == "titre":
+            titre = contenu[0]
+            corps.append(f"<h1>{e(titre)}</h1>")
+        elif genre == "meta":
+            corps.append(f'<p class="meta">{e(contenu[0])}</p>')
+        elif genre == "section":
+            corps.append(f"<h2>{e(contenu[0])}</h2>")
+        elif genre == "feu":
+            niveau, libelle, phrase = contenu
+            corps.append(f'<p><span class="verdict {FEUX[niveau][2]}">{e(libelle)}</span> {e(phrase)}</p>')
+        elif genre == "liste":
+            corps.append("<ul>" + "".join(f"<li>{e(element)}</li>" for element in contenu[0]) + "</ul>")
+        elif genre == "chiffres":
+            cartes = "".join(f'<div class="carte c-{classe}"><b>{nombre}</b>{e(libelle)}</div>'
+                             for libelle, nombre, classe, _ in contenu[0])
+            segments = "".join(f'<span class="{classe}" style="flex:{nombre}" title="{e(libelle)} : {nombre}"></span>'
+                               for libelle, nombre, classe, _ in contenu[0] if nombre)
+            resume = ", ".join(lettres for *_, lettres in contenu[0])
+            corps.append(f'<div class="indicateurs">{cartes}</div>'
+                         f'<div class="barre" role="img" aria-label="{html.escape(resume)}">{segments}</div>')
+        elif genre == "tableau":
+            entetes, rangees = contenu
+            corps.append('<div class="defile"><table><tr>' + "".join(f"<th>{e(entete)}</th>" for entete in entetes) + "</tr>"
+                         + "".join("<tr>" + "".join(f"<td>{e(cellule)}</td>" for cellule in rangee) + "</tr>"
+                                   for rangee in rangees) + "</table></div>")
+        else:  # note
+            corps.append(f"<p>{e(contenu[0])}</p>")
+    return (f'<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            f"<title>{e(titre)}</title><style>{_STYLE}</style></head><body>\n" + "\n".join(corps) + "\n</body></html>\n")
+
+
+# --- La commande ---------------------------------------------------------------------------------
+
+
+def cas_du_dossier(dossier: Path) -> list[TestCase]:
+    """Les cas d'un dossier, sous-dossiers compris : fichiers Markdown, puis scénarios des fichiers Gherkin."""
+    trouves: list[TestCase] = []
+    for chemin in sorted(dossier.rglob("*.md")):
+        try:
+            trouves.append(parse_test_case(chemin.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+        except ValueError as exc:
+            if str(exc).startswith("Priorité inconnue"):  # un vrai cas, mal noté : la décision en dépend, on le dit
+                raise ValueError(f"{chemin.name} : {exc}") from None
+            continue  # ni titre ni adresse : ce fichier n'est pas un cas de test
+    for chemin in sorted(dossier.rglob("*.feature")):
+        try:
+            trouves += feature_cases(chemin.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return list({cle(cas.title): cas for cas in reversed(trouves)}.values())[::-1]  # un titre en double : le premier
+
+
+def ecrire(bilan: Synthese, sortie: Path, *, rapports: Path, titre: str = "") -> tuple[Path, Path]:
+    """Écrit la page HTML et sa version texte, à côté. Les liens mènent aux rapports depuis l'endroit de la page."""
+    try:
+        relatif = Path(os.path.relpath(rapports.resolve(), sortie.resolve().parent)).as_posix()
+        liens = "" if relatif == "." else f"{relatif}/"
+    except ValueError:  # sous Windows, un autre lecteur : pas de chemin relatif
+        liens = rapports.resolve().as_uri() + "/"
+    page = blocs(bilan, titre=titre, liens=liens)
+    texte = sortie.with_suffix(".md")
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    sortie.write_text(rendu_html(page), encoding="utf-8")
+    texte.write_text(rendu_markdown(page), encoding="utf-8")
+    return sortie, texte
+
+
+def resume(bilan: Synthese, titre: str = "") -> list[str]:
+    """La synthèse en quelques lignes, pour le terminal."""
+    libelle, signe, _ = FEUX[bilan.niveau]
+    return ["Point de recette" + (f" : {titre}" if titre else ""),
+            f"{periode(bilan)}, {_compte(len(bilan.lignes), ('cas', 'cas'))}",
+            f"{signe} {libelle}. {bilan.phrase}",
+            *(f"  - {reserve}" for reserve in bilan.reserves),
+            " · ".join(f"{nom} : {nombre}" for nom, nombre, *_ in chiffres(bilan))]
+
+
+def _dire(texte: str) -> None:
+    """print, même quand la sortie n'est pas en UTF-8 (redirigée vers un fichier, sous Windows)."""
+    try:
+        print(texte)
+    except UnicodeEncodeError:
+        codage = sys.stdout.encoding or "ascii"
+        print(texte.encode(codage, "replace").decode(codage))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m agent.synthese",
+        description="Synthèse d'une campagne pour le chef de projet : un feu vert, orange ou rouge, et ce qu'il reste à traiter.",
+    )
+    parser.add_argument("--cas", help="dossier des cas du périmètre : ceux qui n'ont pas été joués apparaissent, les autres "
+                                      "cas sont ignorés (par défaut : tous les cas joués sur la période)")
+    parser.add_argument("--depuis", help="premier jour de la période (AAAA-MM-JJ ; par défaut : le dernier jour de tests)")
+    parser.add_argument("--jusqua", help="dernier jour de la période, inclus (AAAA-MM-JJ)")
+    parser.add_argument("--titre", default="", help="nom de la recette, repris en tête de page : \"Boutique v1.2\"")
+    parser.add_argument("--rapports", default=str(RAPPORTS), help="dossier des rapports (rapports par défaut)")
+    parser.add_argument("--sortie", help=f"fichier de la page ({SORTIE} dans le dossier des rapports par défaut)")
+    args = parser.parse_args(argv)
+
+    rapports = Path(args.rapports)
+    try:
+        depuis, jusqua = _jour(args.depuis, "--depuis"), _jour(args.jusqua, "--jusqua")
+        if depuis and jusqua and depuis > jusqua:
+            raise ValueError("la date de --depuis doit précéder celle de --jusqua.")
+        prevus = cas_du_dossier(Path(args.cas)) if args.cas else None
+        if args.cas and not prevus:
+            raise ValueError(f"aucun cas de test dans {args.cas}.")
+    except ValueError as exc:
+        print(f"Erreur : {exc}", file=sys.stderr)
+        return 3
+
+    bilan = synthetiser(lire_executions(rapports, code_obligatoire=False), depuis=depuis, jusqua=jusqua, prevus=prevus)
+    if bilan.niveau == AUCUN:
+        print(f"Erreur : {bilan.phrase} Lance d'abord des cas de test, ou élargis la période avec --depuis.", file=sys.stderr)
+        return 3
+    try:
+        page, texte = ecrire(bilan, Path(args.sortie) if args.sortie else rapports / SORTIE, rapports=rapports,
+                             titre=args.titre.strip())
+    except OSError as exc:
+        print(f"Erreur : impossible d'écrire la page ({exc}).", file=sys.stderr)
+        return 3
+    _dire("\n".join(resume(bilan, args.titre.strip())))
+    _dire(f"\nPage  : {page}\nTexte : {texte}")
+    return CODES[bilan.niveau]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

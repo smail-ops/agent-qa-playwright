@@ -192,6 +192,11 @@ class Execution:
     diagnostic: dict | None = None  # avis de l'IA sur l'échec
     modele: str = ""
     interruption: str = ""  # quota_jour, quota, modele, arret ou session (resultat.json depuis la version 0.10)
+    titre: str = ""  # titre complet du cas, pour la synthèse du chef de projet (voir synthese.py)
+    url: str = ""
+    priorite: str = ""  # haute, moyenne ou basse, si le cas le dit
+    exigence: str = ""  # l'exigence ou la user story que le cas vérifie
+    anomalie: str = ""  # nom de la fiche d'anomalie dans le dossier du rapport, s'il y en a une
 
     @property
     def interrompue(self) -> bool:
@@ -222,19 +227,24 @@ def _debut(data: dict, dossier: str) -> datetime | None:
         return datetime.strptime(stamp.group(1), "%Y%m%d-%H%M%S") if stamp else None
 
 
-def execution_depuis(data: object, dossier: str) -> Execution | None:
-    """Une exécution à partir du contenu d'un resultat.json, ou None s'il n'est pas exploitable."""
+def execution_depuis(data: object, dossier: str, code_obligatoire: bool = True) -> Execution | None:
+    """Une exécution à partir du contenu d'un resultat.json, ou None s'il n'est pas exploitable.
+
+    code_obligatoire : le bilan de campagne retrouve un cas par son code (CT-17) ; la synthèse, par son titre.
+    """
     if not isinstance(data, dict):
         return None
-    code = _TITLE_CODE.match(str(data.get("titre") or ""))
+    titre = " ".join(str(data.get("titre") or "").split())
+    code = _TITLE_CODE.match(titre)
     statut = verdict(str(data.get("statut") or ""))
-    if code is None or statut is None:
+    if statut is None or (code is None and (code_obligatoire or not titre)):
         return None
     echecs = data.get("verifications_echouees")
     diagnostic = data.get("diagnostic")
+    fichiers = data.get("fichiers")
     return Execution(
         dossier=dossier,
-        code=code.group(1),
+        code=code.group(1) if code else "",
         statut=statut,
         conclusion=" ".join(str(data.get("conclusion") or "").split()),
         debut=_debut(data, dossier),
@@ -246,6 +256,11 @@ def execution_depuis(data: object, dossier: str) -> Execution | None:
         diagnostic=diagnostic if isinstance(diagnostic, dict) else None,
         modele=str(data.get("modele") or ""),
         interruption=str(data.get("interruption") or ""),
+        titre=titre,
+        url=str(data.get("url") or ""),
+        priorite=str(data.get("priorite") or ""),
+        exigence=" ".join(str(data.get("exigence") or "").split()),
+        anomalie=str(fichiers.get("anomalie") or "") if isinstance(fichiers, dict) else "",
     )
 
 
@@ -253,7 +268,7 @@ def _ordre(execution: Execution) -> tuple[datetime, str]:
     return execution.debut or datetime.min, execution.dossier
 
 
-def lire_executions(dossier: str | Path) -> list[Execution]:
+def lire_executions(dossier: str | Path, code_obligatoire: bool = True) -> list[Execution]:
     """Les exécutions qui ont un resultat.json lisible, de la plus ancienne à la plus récente."""
     executions = []
     for chemin in Path(dossier).glob(f"*/{RESULT_FILE}"):
@@ -261,7 +276,7 @@ def lire_executions(dossier: str | Path) -> list[Execution]:
             data = json.loads(chemin.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
             continue
-        execution = execution_depuis(data, chemin.parent.name)
+        execution = execution_depuis(data, chemin.parent.name, code_obligatoire)
         if execution is not None:
             executions.append(execution)
     return sorted(executions, key=_ordre)

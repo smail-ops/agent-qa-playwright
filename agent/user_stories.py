@@ -166,6 +166,7 @@ _BACKGROUND = re.compile(r"^\s*(?:Contexte|Background)\s*:", re.IGNORECASE)
 _URL_COMMENT = re.compile(r"^\s*#\s*URL\s*:\s*(\S+)", re.IGNORECASE)
 _SESSION_COMMENT = re.compile(r"^\s*#\s*((?:Enregistrer\s+la\s+)?session\s*:\s*\S+)\s*$", re.IGNORECASE)
 _CODE_TAG = re.compile(r"@([A-Za-z]{2,}-\d+)\b")
+_PRIORITY_TAG = re.compile(r"@priorite-(haute|moyenne|basse)\b", re.IGNORECASE)
 _HTTP = re.compile(r"https?://[^\s\"'»]+")
 
 
@@ -177,7 +178,7 @@ def feature_cases(text: str) -> list[TestCase]:
     Les commentaires « # Session : nom » et « # Enregistrer la session : nom » valent
     pour chaque scénario (voir testcase.py).
     """
-    feature, code, url = "", "", None
+    feature, code, url, priority = "", "", None, None
     narrative: list[str] = []
     background: list[str] = []
     scenarios: list[tuple[str, list[str]]] = []
@@ -193,6 +194,8 @@ def feature_cases(text: str) -> list[TestCase]:
             continue
         if line.startswith("@"):
             code = code or next(iter(_CODE_TAG.findall(line)), "")
+            if section == "entete" and (match := _PRIORITY_TAG.search(line)):
+                priority = match.group(1).lower()  # la priorité de la user story vaut pour ses scénarios
             continue
         if match := _FEATURE.match(line):
             feature, section = match.group(1).strip(), "recit"
@@ -224,7 +227,8 @@ def feature_cases(text: str) -> list[TestCase]:
         if narrative:
             body += ["## User story", *narrative, ""]
         body += ["## Scénario Gherkin", *background, *steps]
-        cases.append(TestCase(title=title, url=url, text="\n".join(body), session=session, save_session=save_session))
+        cases.append(TestCase(title=title, url=url, text="\n".join(body), session=session, save_session=save_session,
+                              priorite=priority, exigence=name))  # la user story est l'exigence de ses scénarios
     return cases
 
 

@@ -32,6 +32,8 @@ def summary(run: RunResult) -> dict:
         "version": VERSION,
         "titre": run.case.title,
         "url": run.case.url,
+        "priorite": run.case.priorite,  # haute, moyenne ou basse, si le cas le dit : pour la synthèse du chef de projet
+        "exigence": run.case.exigence,
         "statut": run.status,
         "conclusion": run.summary,
         "debut": run.started_at.isoformat(timespec="seconds"),

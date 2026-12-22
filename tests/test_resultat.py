@@ -21,6 +21,14 @@ def test_bilan_ecrit_puis_relu(pw_page, demo_url, tmp_path):
     assert json.loads((run.out_dir / "resultat.json").read_text(encoding="utf-8"))["titre"] == "CT-07 Page d'accueil"
 
 
+def test_priorite_et_exigence_reprises_dans_le_resultat(pw_page, demo_url, tmp_path):
+    case = parse_test_case(f"# CT-08 Accueil\nURL : {demo_url}/index.html\nPriorité : haute\nExigence : US-01 Accueil\n")
+    scenario = [{"action": "check_text", "args": {"text": "Boutique Démo"}},
+                {"action": "finish", "args": {"status": "PASS", "summary": "Accueil affiché"}}]
+    data = summary(Agent(ScriptedProvider(scenario)).run(pw_page, case, tmp_path / "rapports" / "20261018-090600_ct_08"))
+    assert (data["statut"], data["priorite"], data["exigence"]) == ("PASS", "haute", "US-01 Accueil")
+
+
 def test_derniers_resultats_et_anciens_rapports(tmp_path):
     ancien = tmp_path / "20261017-101500_ct_01"
     ancien.mkdir()

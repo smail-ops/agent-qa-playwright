@@ -11,11 +11,17 @@ Format attendu :
     ## Résultats attendus
     - ...
 
-Seuls le titre, l'URL et deux lignes facultatives sont lus par le programme.
+Seuls le titre, l'URL et quelques lignes facultatives sont lus par le programme.
 Le reste du texte est transmis tel quel au modèle d'IA, qui l'interprète comme
 le ferait un testeur.
 
-Les deux lignes facultatives servent à ne se connecter qu'une fois :
+Deux lignes facultatives, placées avant les sections, servent à la synthèse pour le
+chef de projet (voir synthese.py) :
+
+    Priorité : haute                      (haute, moyenne ou basse : un cas de priorité haute non réussi bloque la livraison)
+    Exigence : US-12 Payer par carte      (l'exigence ou la user story que le cas vérifie)
+
+Deux autres servent à ne se connecter qu'une fois :
 
     Enregistrer la session : saucedemo    (le cas de connexion, une fois réussi, garde la session)
     Session : saucedemo                   (ce cas commence déjà connecté, avec cette session)
@@ -36,6 +42,12 @@ _SAVE_SESSION = re.compile(r"^\s*Enregistrer\s+la\s+session\s*:\s*(\S+)\s*$", re
 # « Le titre « Accounts Overview » s'affiche », « la page « Produits » s'affiche » : c'est un titre qui est attendu
 _TITRE = re.compile(r"""\b(?:titre|en-t[êe]te|page)(?:\s+(?:de\s+(?:la\s+)?page|principal))?\s*[«"“]\s*([^«»"“”]+?)\s*[»"”]""", re.IGNORECASE)
 SESSION_NAME = re.compile(r"[A-Za-z0-9][\w-]{0,39}")
+_PRIORITE = re.compile(r"^\s*(?:Priorit[ée]|Importance)\s*:\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+_EXIGENCE = re.compile(r"^\s*Exigence\s*:\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+PRIORITES = ("haute", "moyenne", "basse")
+_SYNONYMES = {"high": "haute", "elevee": "haute", "forte": "haute", "critique": "haute", "tres haute": "haute",
+              "medium": "moyenne", "moyen": "moyenne", "normale": "moyenne",
+              "low": "basse", "faible": "basse"}
 
 
 @dataclass
@@ -49,6 +61,8 @@ class TestCase:
     text: str
     session: str | None = None  # le cas commence avec cette session (déjà connecté)
     save_session: str | None = None  # le cas, une fois réussi, enregistre la session sous ce nom
+    priorite: str | None = None  # haute, moyenne ou basse : pour la synthèse du chef de projet
+    exigence: str | None = None  # l'exigence ou la user story que le cas vérifie
 
     @property
     def slug(self) -> str:
@@ -90,6 +104,22 @@ def session_names(text: str) -> tuple[str | None, str | None]:
     return names[0], names[1]
 
 
+def priorite(texte: str) -> str:
+    """« Haute », « élevée » ou « high » donnent « haute ». ValueError si ce n'est pas une priorité."""
+    valeur = " ".join(unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode().lower().split())
+    valeur = _SYNONYMES.get(valeur, valeur)
+    if valeur not in PRIORITES:
+        raise ValueError(f"Priorité inconnue : « {texte} ». Utilise haute, moyenne ou basse, par exemple : Priorité : haute")
+    return valeur
+
+
+def priorite_et_exigence(text: str) -> tuple[str | None, str | None]:
+    """Les lignes « Priorité : » et « Exigence : » du cas, lues avant la première section (« ## »)."""
+    entete = re.split(r"^\s*##", text, maxsplit=1, flags=re.MULTILINE)[0]
+    trouvee, exigence = _PRIORITE.search(entete), _EXIGENCE.search(entete)
+    return (priorite(trouvee.group(1)) if trouvee else None), (exigence.group(1) if exigence else None)
+
+
 def slugify(text: str, max_length: int = 60) -> str:
     """Transforme « CT-01 Connexion réussie » en « ct_01_connexion_reussie »."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -106,8 +136,9 @@ def parse_test_case(text: str) -> TestCase:
     if not url_match:
         raise ValueError("URL introuvable : ajoute une ligne « URL : https://... ».")
     session, save_session = session_names(text)
+    niveau, exigence = priorite_et_exigence(text)
     return TestCase(title=title_match.group(1).strip(), url=url_match.group(1), text=text.strip(), session=session,
-                    save_session=save_session)
+                    save_session=save_session, priorite=niveau, exigence=exigence)
 
 
 def load_test_case(path: str | Path) -> TestCase:
