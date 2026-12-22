@@ -665,6 +665,36 @@ python -m agent.smoke https://site-de-recette --identifiants admin:motdepasse --
 
 Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique), Sonnet 5.6 (plus fin) ou Opus 5.6 (le plus puissant) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
 
+## Audit d'un site
+
+Le bouton « Audit d'un site » visite quelques pages (5 par défaut) et les note sur cinq points, au choix. Aucune IA, donc zéro token, et des règles fixes : la même page donne toujours le même résultat.
+
+| Contrôle | Ce qui est vérifié |
+|---|---|
+| Performance des pages | affichage du contenu principal (LCP), stabilité (CLS), temps de blocage, poids ; sur ordinateur, et sur un téléphone simulé en réseau lent ; médiane de 3 chargements |
+| Performance des API | les lectures (GET) faites par les pages, rejouées 20 fois l'une après l'autre : lentes, irrégulières ou en erreur ; les écritures ne sont jamais rejouées |
+| Accessibilité | contrastes, textes d'images, étiquettes, intitulés, titres, langue, puis un parcours au clavier avec la touche Tab ; chaque défaut renvoie à un critère du RGAA |
+| Résistance aux pannes | les API de la page tombent en erreur, ne répondent plus ou deviennent très lentes : l'utilisateur voit-il un message, une page blanche, rien du tout ? Les pannes sont simulées dans le navigateur de test, le vrai serveur n'est pas touché |
+| Aspect des pages | captures comparées à celles de l'audit précédent, différences surlignées ; les zones qui bougent toutes seules sont ignorées |
+
+**Comparaison automatique** : dès le deuxième audit d'un site, le rapport dit ce qui est corrigé, nouveau, plus lent ou plus rapide. « Comparer avec » permet de choisir un autre audit, par exemple celui de la production pour juger la recette.
+
+Limites : les contrôles automatiques ne couvrent qu'une partie du RGAA et ne prouvent pas une conformité ; l'aspect n'est comparé qu'entre deux audits faits sur le même ordinateur. Les valeurs des paramètres d'adresse et les en-têtes des API ne sont jamais écrits dans le rapport.
+
+```bash
+python -m agent.audit http://localhost:8000
+python -m agent.audit https://site-de-recette --pages /,/produits --controles front,accessibilite
+python -m agent.audit https://site-de-recette --reference 20261222-101500
+```
+
+Tout est rangé dans `rapports/audit/AAAAMMJJ-HHMMSS/` : ne supprime pas ces dossiers, ils servent aux comparaisons.
+
+## Test de stabilité d'un cas
+
+Un test qui échoue une fois sur cinq sans raison fait douter de toute la campagne. Sous « Lancer la mission », le bouton « Tester la stabilité » joue le cas choisi 3, 5 ou 10 fois de suite, puis conclut : **stable**, **instable** (avec l'endroit où il échoue le plus souvent), **échec constant** (sans doute un vrai bug) ou **non concluant**. On peut aussi le demander à Alfred : « teste la stabilité ».
+
+Après un premier passage réussi, les suivants rejouent le parcours mémorisé, sans appel au modèle. Un passage en échec peut demander un diagnostic au modèle.
+
 ## Test de tension
 
 Le bouton « Test de tension » répond à une question : combien d'utilisateurs simultanés le site supporte-t-il ? Alfred simule des visiteurs qui ouvrent des pages l'une après l'autre, avec environ une seconde de lecture entre deux pages. Leur nombre monte par paliers : 1, 5, 10, 25, 50, puis 100 au maximum. Aucune IA, donc zéro token.
@@ -748,6 +778,10 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/postman.py` | appels d'API de la page notés pendant le test, collection Postman et son environnement, secrets en variables |
 | `agent/squash.py` | import des cas de test dans Squash TM : fichier Excel au format du modèle d'import |
 | `agent/smoke.py` | smoke test d'un site piloté par Claude : règles de gravité, rapport pour un PO, import Squash TM |
+| `agent/audit.py` | audit d'un site : enchaînement, comparaison avec l'audit précédent, rapport |
+| `agent/controles.py` | contrôles de l'audit : performance, API, accessibilité, pannes simulées, comparaison d'images |
+| `alfred/audit.py` | audit lancé depuis l'interface, suivi étape par étape |
+| `alfred/stabilite.py` | test de stabilité : conclusions tirées de plusieurs passages du même cas |
 | `agent/tension.py` | test de tension : visiteurs simultanés par paliers jusqu'à 100, arrêt automatique, rapport avec courbe |
 | `alfred/tension.py` | test de tension lancé depuis l'interface, suivi palier par palier |
 | `alfred/smoke.py` | smoke test lancé depuis l'interface : un à la fois, suivi en direct, fichiers servis par Alfred |

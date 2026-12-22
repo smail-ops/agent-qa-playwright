@@ -8,7 +8,8 @@ peut tout relire depuis le début.
 
 Une série enchaîne plusieurs missions, l'une après l'autre : c'est la relance
 des tests en échec (« relance les tests en échec »). Le verdict de chaque
-mission donne l'identifiant de la suivante, que la page suit à son tour.
+mission donne l'identifiant de la suivante, que la page suit à son tour. Le test de
+stabilité est une série aussi : le même cas, joué plusieurs fois.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from agent.report import memory_note
 from agent.runner import STOPPED_SUMMARY, RunResult, Step
 from agent.testcase import TestCase
 
-from . import narration
+from . import narration, stabilite
 
 PROVIDER_LABELS = {"gemini": "Gemini", "claude": "Claude", "scripted": "la démo sans IA"}
 MAX_SERIES = 20  # missions d'une série au plus
@@ -58,11 +59,13 @@ def failed_cases(cases: list[dict], results: list[dict]) -> list[dict]:
 
 @dataclass
 class Serie:
-    """Plusieurs missions l'une après l'autre : la relance des tests en échec."""
+    """Plusieurs missions l'une après l'autre : la relance des tests en échec, ou un cas joué plusieurs fois."""
 
     total: int
     stop: threading.Event = field(default_factory=threading.Event)
     results: list[tuple[str, str]] = field(default_factory=list)  # (cas, statut) de chaque mission terminée
+    mode: str = "relance"  # relance ou stabilite
+    passages: list[dict] = field(default_factory=list)  # test de stabilité : ce qu'a donné chaque passage
 
 
 @dataclass
@@ -166,14 +169,14 @@ class MissionManager:
         threading.Thread(target=self._run, args=(mission,), name=f"mission-{mission.id}", daemon=True).start()
         return mission
 
-    def start_series(self, items: list[tuple[TestCase, Provider]], options: Options) -> Mission:
+    def start_series(self, items: list[tuple[TestCase, Provider]], options: Options, mode: str = "relance") -> Mission:
         """Lance les missions l'une après l'autre (au plus MAX_SERIES). Renvoie la première, déjà partie."""
         items = items[:MAX_SERIES]
         if not items:
             raise ValueError("Aucun cas à relancer.")
         with self._lock:
             self._busy()
-            serie = Serie(len(items))
+            serie = Serie(len(items), mode=mode)
             first = self._create(*items[0], options, serie, 1)
         threading.Thread(target=self._run_series, args=(first, items, options), name=f"serie-{first.id}",
                          daemon=True).start()
@@ -200,6 +203,8 @@ class MissionManager:
         start = {}
         if mission.serie is not None:  # relance des tests en échec : « Test 2 sur 3. »
             start["serie"] = {"position": mission.position, "total": mission.serie.total}
+            if mission.serie.mode != "relance":
+                start["serie"]["mode"] = mission.serie.mode
             say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
         mission.emit(
             "start",
@@ -237,6 +242,9 @@ class MissionManager:
             message = f"{type(exc).__name__} : {exc}".strip()
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, "ERREUR"))
+                mission.serie.passages.append({"statut": "ERREUR", "utile": False, "duree_s": 0, "lieu": message[:160], "repare": False})
+                if mission.serie.mode == "stabilite":  # navigateur absent... : les passages suivants échoueraient aussi
+                    mission.serie.stop.set()
             following_mission = following() if following is not None else None
             info = self._series_info(mission, following_mission)
             say = "La mission n'a pas pu se dérouler. Le détail est affiché à l'écran."
@@ -244,6 +252,9 @@ class MissionManager:
         else:
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, result.status))
+                mission.serie.passages.append(stabilite.passage(result))
+                if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session"):
+                    mission.serie.stop.set()  # inutile d'insister : le passage suivant s'arrêterait au même point
             following_mission = following() if following is not None else None
             done = self._done(mission, result)
             info = self._series_info(mission, following_mission)
@@ -261,11 +272,16 @@ class MissionManager:
         if serie is None:
             return {}
         info = {"position": mission.position, "total": serie.total, "suivante": following.id if following else None}
+        if serie.mode != "relance":
+            info["mode"] = serie.mode
         if following is not None:
             info["say"] = narration.series_next_speech(following.position, serie.total)
         else:
             info["bilan"] = {"lances": len(serie.results), "reussis": sum(1 for _, s in serie.results if s == "PASS")}
             info["say"] = narration.series_done_speech(serie.results, serie.total, serie.stop.is_set())
+            if serie.mode == "stabilite":
+                info["stabilite"] = stabilite.conclure(serie.passages, serie.total)
+                info["say"] = info["stabilite"]["phrase"]
         return {"serie": info}
 
     def _relay(self, mission: Mission, kind: str, data: dict) -> None:

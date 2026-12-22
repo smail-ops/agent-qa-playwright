@@ -67,7 +67,8 @@ from agent.resultat import read_results
 from agent.testcase import TestCase, parse_test_case, slugify
 from agent.user_stories import UserStory, feature_cases, story_from_dict
 
-from . import maitre, modeles, narration
+from . import maitre, modeles, narration, stabilite
+from .audit import AuditManager
 from .conversation import MAX_TEXT, build_context, converse, default_url, secrets_of
 from .missions import MAX_SERIES, MissionBusy, MissionManager, Options, failed_cases
 from .smoke import TYPES as SMOKE_TYPES
@@ -187,6 +188,7 @@ class AlfredServer(ThreadingHTTPServer):
         self.missions = MissionManager(Path(reports_dir), max_steps, memory_dir, self.env_path)
         self.smoke = SmokeManager(Path(reports_dir))  # smoke test d'un site : un à la fois, comme les missions
         self.tension = TensionManager(Path(reports_dir))  # test de tension : jamais en même temps qu'un autre test
+        self.audit = AuditManager(Path(reports_dir))  # audit : performance, API, accessibilité, chaos, aspect
         self.memory = Memory(self.missions.memory_dir)
         self.proposing = threading.Lock()  # une proposition à la fois : chacune coûte une requête au modèle
         self.talking = threading.Lock()  # une phrase à la fois dans la conversation libre
@@ -212,8 +214,8 @@ class AlfredServer(ThreadingHTTPServer):
         return (current is not None and not current.finished) or self.essai_en_cours()
 
     def essai_en_cours(self) -> bool:
-        """Un smoke test ou un test de tension est en cours."""
-        return self.smoke.en_cours() or self.tension.en_cours()
+        """Un smoke test, un test de tension ou un audit est en cours."""
+        return self.smoke.en_cours() or self.tension.en_cours() or self.audit.en_cours()
 
     def occupe(self) -> str | None:
         """Ce qui empêche de lancer autre chose : une mission, un smoke test ou un test de tension en cours."""
@@ -221,6 +223,8 @@ class AlfredServer(ThreadingHTTPServer):
             return "Un smoke test est en cours : attendez la fin ou arrêtez-le."
         if self.tension.en_cours():
             return "Un test de tension est en cours : attendez la fin ou arrêtez-le."
+        if self.audit.en_cours():
+            return "Un audit est en cours : attendez la fin ou arrêtez-le."
         current = self.missions.current
         if current is not None and not current.finished:
             return "Une mission est déjà en cours : attendez la fin ou arrêtez-la."
@@ -230,6 +234,7 @@ class AlfredServer(ThreadingHTTPServer):
         """Demande l'arrêt de la mission en cours, et des missions suivantes d'une série."""
         self.smoke.arreter()
         self.tension.arreter()
+        self.audit.arreter()
         current = self.missions.current
         if current is not None and not current.finished:
             current.stop_event.set()
@@ -269,6 +274,7 @@ class AlfredServer(ThreadingHTTPServer):
             "modeles": modeles.SUGGESTIONS,
             "smoke": self.smoke.current.resume() if self.smoke.current else None,
             "tension": self.tension.current.resume() if self.tension.current else None,
+            "audit": self.audit.current.resume() if self.audit.current else None,
             "maitre": {"nom": nom, "suggestion": maitre.suggestion(), "ordinateur": socket.gethostname()},
             "salutation": maitre.salutation(nom),
             "identite": maitre.identite(nom),
@@ -311,6 +317,12 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._smoke_status(match.group(1), self.server.tension)
         if match := re.fullmatch(r"/tension/(\d{8}-\d{6}b*)/([\w.-]+)", path):
             return self._smoke_file(match.group(1), match.group(2), self.server.tension)
+        if path == "/api/audits":
+            return self._json(200, {"audits": self.server.audit.precedents()})
+        if match := re.fullmatch(r"/api/audit/(\d{8}-\d{6}b*)", path):
+            return self._smoke_status(match.group(1), self.server.audit)
+        if match := re.fullmatch(r"/audit/(\d{8}-\d{6}b*)/([\w.-]+)", path):
+            return self._smoke_file(match.group(1), match.group(2), self.server.audit)
         self._json(404, {"error": "Adresse inconnue."})
 
     def do_POST(self):
@@ -335,6 +347,12 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._start_tension()
         if match := re.fullmatch(r"/api/tension/(\d{8}-\d{6}b*)/stop", path):
             return self._stop_smoke(match.group(1), self.server.tension)
+        if path == "/api/audit":
+            return self._start_audit()
+        if match := re.fullmatch(r"/api/audit/(\d{8}-\d{6}b*)/stop", path):
+            return self._stop_smoke(match.group(1), self.server.audit)
+        if path == "/api/stabilite":
+            return self._start_stability()
         if match := re.fullmatch(rf"/api/missions/({MISSION_ID})/stop", path):
             return self._stop_mission(match.group(1))
         if path == "/api/propositions/stories":
@@ -456,6 +474,26 @@ class AlfredHandler(BaseHTTPRequestHandler):
         titles = [case.title for case, _ in items[:MAX_SERIES]]
         self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "cas": titles,
                          "say": narration.relaunch_speech(titles, skipped)})
+
+    def _start_stability(self):
+        """Test de stabilité : le même cas joué plusieurs fois, l'un après l'autre."""
+        if self.server.essai_en_cours():
+            self._vider()
+            return self._json(409, {"error": self.server.occupe()})
+        try:
+            body = self._body()
+            fois = stabilite.verifier_fois(body.get("fois", 5))
+            case, scenario = self._case_from(body)
+            if body.get("url"):
+                case = case.with_url(str(body["url"]))
+            # un moteur neuf par passage : celui de la démo avance dans son scénario
+            items = [(case, self._provider_from(body.get("provider", "gemini"), scenario)) for _ in range(fois)]
+            mission = self.server.missions.start_series(items, self._options(body), "stabilite")
+        except MissionBusy as exc:
+            return self._json(409, {"error": str(exc)})
+        except (ValueError, TypeError, ProviderError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "fois": fois})
 
     def _case_from(self, body: dict) -> tuple[TestCase, Path | None]:
         if body.get("case"):
@@ -768,6 +806,25 @@ class AlfredHandler(BaseHTTPRequestHandler):
         except SmokeBusy as exc:
             return self._json(409, {"error": str(exc)})
         except (ValueError, TypeError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(201, job.resume())
+
+    def _start_audit(self):
+        try:
+            body = self._body()
+            occupe = self.server.occupe()
+            if occupe:
+                return self._json(409, {"error": occupe})
+            controles = body.get("controles")
+            if controles is not None and not isinstance(controles, list):
+                raise ValueError("Liste de contrôles attendue.")
+            pages = [ligne.strip() for ligne in str(body.get("pages") or "").splitlines() if ligne.strip()]
+            job = self.server.audit.start(str(body.get("url") or ""), [str(x) for x in controles] if controles is not None else None,
+                                          body.get("max_pages", 5), pages or None, self._identifiants(body),
+                                          str(body.get("reference") or "") or None, bool(body.get("fenetre")))
+        except SmokeBusy as exc:
+            return self._json(409, {"error": str(exc)})
+        except (ValueError, TypeError, OSError) as exc:
             return self._json(400, {"error": str(exc)})
         self._json(201, job.resume())
 

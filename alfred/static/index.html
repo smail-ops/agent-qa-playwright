@@ -346,9 +346,23 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
 #fenetre-propositions { width: min(880px, 94vw); }
 #fenetre-propositions .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
 #fenetre-propositions .reglage { margin-bottom: 0; }
-#fenetre-smoke, #fenetre-tension { width: min(720px, 94vw); }
-#fenetre-smoke .fenetre-corps, #fenetre-tension .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
-#fenetre-smoke .reglage, #fenetre-tension .reglage { margin-bottom: 0; }
+#fenetre-smoke, #fenetre-tension, #fenetre-audit { width: min(720px, 94vw); }
+#fenetre-smoke .fenetre-corps, #fenetre-tension .fenetre-corps, #fenetre-audit .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
+#fenetre-smoke .reglage, #fenetre-tension .reglage, #fenetre-audit .reglage { margin-bottom: 0; }
+.audit-choix { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.audit-choix legend { font-size: 14px; margin-bottom: 8px; padding: 0; }
+.audit-choix label { display: grid; grid-template-columns: 16px 1fr; gap: 2px 10px; align-items: center; font-size: 14px; }
+.audit-choix input { width: 16px; height: 16px; accent-color: var(--holo); margin: 0; }
+.audit-choix small { grid-column: 2; font-size: 12px; color: var(--brume); }
+.audit-bulletin td:nth-child(2) { white-space: nowrap; font-weight: 600; }
+.audit-bulletin tr[data-note="Bon"] td:nth-child(2), .audit-bulletin tr[data-note="Identique"] td:nth-child(2) { color: var(--vert); }
+.audit-bulletin tr[data-note="À améliorer"] td:nth-child(2), .audit-bulletin tr[data-note="À vérifier"] td:nth-child(2) { color: var(--ambre); }
+.audit-bulletin tr[data-note="Mauvais"] td:nth-child(2) { color: var(--rouge); }
+.ligne-stabilite { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--brume); }
+.ligne-stabilite select { background: var(--abysse-2); border: 1px solid var(--trait-fort); border-radius: 3px; padding: 4px 6px; }
+.verdict-stabilite { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--ambre); background: var(--holo-voile); font-size: 14px; line-height: 1.5; }
+.verdict-stabilite[data-verdict="Stable"] { border-color: var(--vert); }
+.verdict-stabilite[data-verdict="Échec constant"] { border-color: var(--rouge); }
 .tension-tableau { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tension-tableau th, .tension-tableau td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--trait); }
 .tension-tableau th { color: var(--brume); font-weight: 500; }
@@ -471,6 +485,7 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
     <button class="bouton-trait" id="bouton-ecrire" type="button">Écrire un cas de test</button>
     <button class="bouton-trait" id="bouton-proposer" type="button">Proposer des user stories et des tests</button>
     <button class="bouton-trait" id="bouton-smoke" type="button">Smoke test d'un site</button>
+    <button class="bouton-trait" id="bouton-audit" type="button">Audit d'un site</button>
     <button class="bouton-trait" id="bouton-tension" type="button">Test de tension</button>
     <div class="detail" id="detail" hidden></div>
     <fieldset class="moteurs">
@@ -551,6 +566,10 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>
           </button>
           <button class="bouton-arret" id="bouton-arret" type="button" hidden>Arrêter</button>
+        </div>
+        <div class="ligne-stabilite" id="ligne-stabilite" hidden>
+          <button class="bouton-fichier" id="bouton-stabilite" type="button" title="Joue le même cas plusieurs fois pour savoir si le test est fiable">Tester la stabilité</button>
+          <label>Passages <select id="stabilite-fois"><option>3</option><option selected>5</option><option>10</option></select></label>
         </div>
         <form class="dialogue" id="dialogue" autocomplete="off">
           <label class="invisible" for="dialogue-texte">Écrire à Alfred</label>
@@ -695,6 +714,67 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
       <p class="message" id="smoke-avancement"></p>
       <div class="smoke-jauge"><span id="smoke-jauge"></span></div>
       <pre class="smoke-journal" id="smoke-journal"></pre>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="fenetre-audit" aria-labelledby="audit-titre">
+  <div class="fenetre-tete">
+    <h2 id="audit-titre">Audit d'un site</h2>
+    <div><button class="bouton-fichier" id="audit-fermer" type="button">Fermer</button></div>
+  </div>
+  <div class="fenetre-corps">
+    <p class="reglage-note">Alfred visite les pages du site et note ce qui va et ce qui ne va pas. Dès le deuxième audit, il dit aussi ce qui a changé depuis le précédent. Sans IA, donc zéro token.</p>
+    <label class="reglage">Adresse du site
+      <input id="audit-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://...">
+    </label>
+    <fieldset class="audit-choix">
+      <legend>À contrôler</legend>
+      <label><input type="checkbox" name="audit-controle" value="front" checked> Performance des pages<small>Vitesse d'affichage, stabilité et poids, sur ordinateur et sur mobile en réseau lent</small></label>
+      <label><input type="checkbox" name="audit-controle" value="back" checked> Performance des API<small>Les lectures d'API de chaque page, rejouées 20 fois</small></label>
+      <label><input type="checkbox" name="audit-controle" value="accessibilite" checked> Accessibilité<small>Contrastes, textes d'images, étiquettes, navigation au clavier</small></label>
+      <label><input type="checkbox" name="audit-controle" value="chaos" checked> Résistance aux pannes<small>Ce que voit l'utilisateur quand une API tombe. Panne simulée ici, le vrai site n'est pas touché</small></label>
+      <label><input type="checkbox" name="audit-controle" value="visuel" checked> Aspect des pages<small>Captures comparées à l'audit précédent, différences surlignées</small></label>
+    </fieldset>
+    <div class="prop-grille">
+      <label class="reglage">Pages au maximum
+        <select id="audit-max"><option value="1">1</option><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option><option value="15">15</option></select>
+      </label>
+      <label class="reglage">Comparer avec
+        <select id="audit-reference"><option value="">Dernier audit de ce site</option></select>
+      </label>
+    </div>
+    <details>
+      <summary>Pages précises et identifiants (facultatif)</summary>
+      <div style="display:grid;gap:14px;margin-top:12px">
+        <label class="reglage">Pages à visiter, une par ligne
+          <textarea id="audit-pages" rows="3" spellcheck="false" placeholder="/produits"></textarea>
+        </label>
+        <div class="prop-grille">
+          <label class="reglage">Identifiant de test
+            <input id="audit-identifiant" type="text" spellcheck="false" autocomplete="off">
+          </label>
+          <label class="reglage">Mot de passe de test
+            <input id="audit-mot-de-passe" type="password" autocomplete="off">
+          </label>
+        </div>
+      </div>
+    </details>
+    <div class="prop-actions">
+      <button class="bouton-principal" id="audit-lancer" type="button">Lancer l'audit</button>
+      <button class="bouton-fichier" id="audit-arreter" type="button" hidden>Arrêter</button>
+      <p class="message" id="audit-message" role="status"></p>
+    </div>
+    <div class="smoke-suivi" id="audit-resultat" hidden>
+      <p class="smoke-verdict" id="audit-verdict"></p>
+      <p class="smoke-synthese" id="audit-synthese"></p>
+      <table class="tension-tableau audit-bulletin"><tbody id="audit-bulletin"></tbody></table>
+      <div class="smoke-liens" id="audit-liens"></div>
+    </div>
+    <div class="smoke-suivi" id="audit-suivi" hidden>
+      <p class="message" id="audit-avancement"></p>
+      <div class="smoke-jauge"><span id="audit-jauge"></span></div>
+      <p class="message" id="audit-pages-faites"></p>
     </div>
   </div>
 </dialog>
@@ -1154,7 +1234,8 @@ URL : https://www.saucedemo.com/
     $("bouton-lancer").disabled = !peutLancer();
     $("bouton-lancer").hidden = enCours;
     $("bouton-arret").hidden = !enCours;
-    for (const b of document.querySelectorAll(".carte-cas, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-tension, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
+    $("ligne-stabilite").hidden = enCours || !peutLancer();
+    for (const b of document.querySelectorAll(".carte-cas, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-audit, #bouton-tension, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
       if (b.name === "moteur" && b.value === "scripted" && !(etat.selection && etat.selection.demo)) continue;
       b.disabled = enCours;
     }
@@ -1191,6 +1272,26 @@ URL : https://www.saucedemo.com/
     try {
       const reponse = await api("/api/missions", { method: "POST", corps });
       suivre(reponse.id);
+    } catch (erreur) {
+      changerEtat("erreur");
+      annoncer(erreur.message, { important: true });
+    }
+  }
+
+  // Test de stabilité : le même cas joué plusieurs fois, pour savoir si son résultat est fiable
+  async function testerStabilite() {
+    if (!peutLancer()) return annoncer(etat.mission && !etat.mission.fini ? "Une mission est déjà en cours." : raisonBlocage(), { important: true });
+    const corps = { ...reglagesMission(), fois: Number($("stabilite-fois").value) };
+    if (etat.selection.custom) corps.markdown = $("editeur-texte").value;
+    else {
+      corps.case = etat.selection.id;
+      const adresse = $("url-mission").value.trim();
+      if (adresse !== etat.selection.url) corps.url = adresse;
+    }
+    try {
+      const r = await api("/api/stabilite", { method: "POST", corps });
+      annoncer(`Je joue ce test ${r.fois} fois de suite pour voir s'il est fiable.`, { important: true, interrompre: true });
+      suivre(r.id);
     } catch (erreur) {
       changerEtat("erreur");
       annoncer(erreur.message, { important: true });
@@ -1274,13 +1375,19 @@ URL : https://www.saucedemo.com/
     etat.chrono = setInterval(majChrono, 500);
     majChrono();
     changerEtat("observe");
-    if (d.serie) ajouterNote(`Relance des tests en échec : test ${d.serie.position} sur ${d.serie.total}, ${d.title}.`);
+    if (d.serie && d.serie.mode === "stabilite") ajouterNote(`Test de stabilité : passage ${d.serie.position} sur ${d.serie.total}.`);
+    else if (d.serie) ajouterNote(`Relance des tests en échec : test ${d.serie.position} sur ${d.serie.total}, ${d.title}.`);
     if (d.navigateur && (d.navigateur !== "chromium" || d.appareil)) ajouterNote(`Navigateur : ${d.navigateur_libelle}.`);
     annoncer(d.say, { important: true, parler: recent(d) });
   }
 
   // Relance en série : le test suivant démarre quand Alfred a fini d'annoncer le verdict
   function suivant(d) {
+    if (d.serie && d.serie.stabilite) {
+      const bilan = element("p", "verdict-stabilite", d.serie.stabilite.phrase);
+      bilan.dataset.verdict = d.serie.stabilite.verdict;
+      $("verdict").prepend(bilan);
+    }
     if (!d.serie || !d.serie.suivante) return;
     clearTimeout(etat.suivante);
     etat.suivante = setTimeout(() => suivre(d.serie.suivante), recent(d) ? 3000 : 0);
@@ -1502,6 +1609,8 @@ URL : https://www.saucedemo.com/
     if (/\b(relance|relancer|relances|rejoue|rejouer|refais|refaire|reexecute|reexecuter|repasse|repasser)\b.*\b(echec|echecs|echoue|echoues|echouee|echouees|rate|rates|ratees|ko|fail|failed)\b/.test(t)) {
       return { type: "relancer_echecs" };
     }
+    // « Teste la stabilité », « ce test est-il instable » : le cas choisi, joué plusieurs fois
+    if (/\b(stabilite|instable|flaky)\b/.test(t)) return { type: "stabilite" };
     if (/^(vas y|go|c est parti|on y va|allez y|lance|lance le|lance la mission|lance le test|demarre)$/.test(t)) return { type: "lancer_courant" };
     if (/\b(ouvre|ouvrir|montre|affiche|lis)\b/.test(t)) {  // « ouvre le rapport du test 3 » : un fichier, pas un lancement
       const fichier = fichierDemande(t);
@@ -1536,6 +1645,7 @@ URL : https://www.saucedemo.com/
   function executer(commande, texte = "") {
     if (commande.type === "arreter") return arreter();
     if (commande.type === "relancer_echecs") return relancerEchecs();
+    if (commande.type === "stabilite") return testerStabilite();
     if (commande.type === "lancer_courant") return lancer();
     if (commande.type === "lancer") {
       const cas = etat.cas.find((c) => c.code === commande.code);
@@ -1548,7 +1658,7 @@ URL : https://www.saucedemo.com/
     if (commande.type === "ouvrir") return ouvrirFichier(commande.fichier);
     if (commande.type === "saluer") return annoncer(salutation(), { important: true });
     if (commande.type === "presenter") return annoncer(identite(), { important: true });
-    if (commande.type === "aide") return annoncer("Dites par exemple : lance la démo, lance le cas 1, relance les tests en échec, arrête, ou ouvre le rapport. Vous pouvez aussi me parler librement : pourquoi le dernier test a échoué ? Ou dictez-moi un cas de test.", { important: true });
+    if (commande.type === "aide") return annoncer("Dites par exemple : lance la démo, lance le cas 1, relance les tests en échec, teste la stabilité, arrête, ou ouvre le rapport. Vous pouvez aussi me parler librement : pourquoi le dernier test a échoué ? Ou dictez-moi un cas de test.", { important: true });
     if (texte) return converser(texte);
     return annoncer("Je n'ai pas compris. Dites par exemple : lance la démo, ou lance le cas 1.", { important: true });
   }
@@ -1790,6 +1900,111 @@ URL : https://www.saucedemo.com/
     async arreter() {
       if (!this.id) return;
       try { await api(`/api/smoke/${this.id}/stop`, { method: "POST", corps: {} }); this.message("Arrêt demandé : Alfred termine la vérification en cours."); }
+      catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+  };
+
+  // --- Audit d'un site : performance, API, accessibilité, pannes, aspect, et comparaison ------
+  const Audit = {
+    id: null, minuterie: null,
+    CHAMPS: ["url", "max", "reference", "pages", "identifiant", "mot-de-passe", "lancer"],
+    fenetre() { return $("fenetre-audit"); },
+    async ouvrir() {
+      if (!$("audit-url").value) $("audit-url").value = memoire.lire("audit-url") || (etat.selection && etat.selection.url) || "";
+      this.fenetre().showModal();
+      if (this.id) return;
+      $("audit-url").focus();
+      this.chargerReferences();
+    },
+    async chargerReferences() {
+      const liste = $("audit-reference"), choix = liste.value;
+      try {
+        const { audits } = await api("/api/audits");
+        const options = [new Option("Dernier audit de ce site", ""), new Option("Ne pas comparer", "aucune")];
+        for (const a of audits) {
+          const date = new Date(a.date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+          options.push(new Option(`${date}, ${a.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}`, a.id));
+        }
+        liste.replaceChildren(...options);
+        liste.value = options.some((o) => o.value === choix) ? choix : "";
+      } catch { /* la liste reste sur « dernier audit » */ }
+    },
+    message(texte, ton = "") { $("audit-message").dataset.ton = ton; $("audit-message").textContent = texte; },
+    occuper(oui) {
+      for (const nom of this.CHAMPS) $(`audit-${nom}`).disabled = oui;
+      for (const c of document.querySelectorAll("input[name='audit-controle']")) c.disabled = oui;
+      $("audit-lancer").hidden = oui;
+      $("audit-arreter").hidden = !oui;
+      $("bouton-audit").textContent = oui ? "Audit en cours…" : "Audit d'un site";
+    },
+    async lancer() {
+      const url = $("audit-url").value.trim();
+      if (!/^https?:\/\/\S+/.test(url)) return this.message("L'adresse à tester doit commencer par http:// ou https://.", "alerte");
+      const controles = Array.from(document.querySelectorAll("input[name='audit-controle']:checked"), (c) => c.value);
+      if (!controles.length) return this.message("Cochez au moins un contrôle.", "alerte");
+      memoire.ecrire("audit-url", url);
+      const corps = { url, controles, max_pages: Number($("audit-max").value), reference: $("audit-reference").value,
+                      pages: $("audit-pages").value, identifiant: $("audit-identifiant").value.trim(), mot_de_passe: $("audit-mot-de-passe").value };
+      try {
+        const job = await api("/api/audit", { method: "POST", corps });
+        $("audit-mot-de-passe").value = "";
+        this.suivre(job);
+        Parole.dire("Je lance l'audit du site.");
+      } catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+    suivre(job) {
+      this.id = job.id;
+      this.occuper(true);
+      $("audit-resultat").hidden = true;
+      $("audit-suivi").hidden = false;
+      this.message("");
+      this.afficher(job);
+      clearInterval(this.minuterie);
+      this.minuterie = setInterval(() => this.actualiser(), 1500);
+    },
+    async actualiser() {
+      if (!this.id) return;
+      try { this.afficher(await api(`/api/audit/${this.id}`)); }
+      catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+    afficher(job) {
+      const fini = job.statut !== "en_cours";
+      $("audit-jauge").style.width = `${fini ? 100 : job.total ? Math.min(98, Math.round(100 * job.fait / job.total)) : 2}%`;
+      const duree = job.duree_s >= 60 ? `${Math.floor(job.duree_s / 60)} min ${String(job.duree_s % 60).padStart(2, "0")} s` : `${job.duree_s} s`;
+      $("audit-avancement").textContent = fini ? `Audit terminé en ${duree}.` : `${job.etape} · ${duree}`;
+      $("audit-pages-faites").textContent = job.pages.map((p) => `${p.page} : ${p.problemes} problème${p.problemes > 1 ? "s" : ""}`).join(" · ");
+      if (!fini) return;
+      clearInterval(this.minuterie);
+      this.id = null;
+      this.occuper(false);
+      if (job.statut !== "termine") {
+        $("audit-suivi").hidden = true;
+        this.message(job.erreur || "Audit interrompu.", "alerte");
+        return;
+      }
+      this.message("");
+      $("audit-resultat").hidden = false;
+      $("audit-verdict").dataset.verdict = job.verdict;
+      $("audit-verdict").textContent = `${job.verdict} : ${job.phrase}`;
+      $("audit-synthese").textContent = job.synthese;
+      $("audit-bulletin").replaceChildren(...job.bulletin.map((b) => {
+        const tr = element("tr");
+        tr.dataset.note = b.note;
+        tr.append(element("td", "", b.libelle), element("td", "", b.note), element("td", "", b.phrase));
+        return tr;
+      }));
+      const lien = element("a", "bouton-fichier", "Ouvrir le rapport");
+      lien.href = job.fichiers.rapport;
+      lien.target = "_blank";
+      lien.rel = "noopener";
+      $("audit-liens").replaceChildren(lien);
+      this.chargerReferences();
+      Parole.dire(`Audit terminé. Verdict : ${job.verdict}.${job.tendance ? ` Par rapport au précédent : ${job.tendance.toLowerCase()}.` : ""}`, { important: true });
+      annoncer(`Audit de ${job.url} : ${job.verdict}, ${job.phrase}.`, { parler: false });
+    },
+    async arreter() {
+      if (!this.id) return;
+      try { await api(`/api/audit/${this.id}/stop`, { method: "POST", corps: {} }); this.message("Arrêt demandé : Alfred termine la mesure en cours."); }
       catch (erreur) { this.message(erreur.message, "alerte"); }
     },
   };
@@ -2169,6 +2384,11 @@ URL : https://www.saucedemo.com/
     $("smoke-fermer").addEventListener("click", () => Smoke.fenetre().close());
     $("smoke-lancer").addEventListener("click", () => Smoke.lancer());
     $("smoke-arreter").addEventListener("click", () => Smoke.arreter());
+    $("bouton-stabilite").addEventListener("click", testerStabilite);
+    $("bouton-audit").addEventListener("click", () => Audit.ouvrir());
+    $("audit-fermer").addEventListener("click", () => Audit.fenetre().close());
+    $("audit-lancer").addEventListener("click", () => Audit.lancer());
+    $("audit-arreter").addEventListener("click", () => Audit.arreter());
     $("bouton-tension").addEventListener("click", () => Tension.ouvrir());
     $("tension-fermer").addEventListener("click", () => Tension.fenetre().close());
     $("tension-url").addEventListener("input", () => Tension.majAutorisation());
@@ -2295,6 +2515,7 @@ URL : https://www.saucedemo.com/
       const enCours = etat.statut.mission;
       if (enCours && enCours.running) suivre(enCours.id);  // page rechargée pendant une mission
       if (etat.statut.smoke && etat.statut.smoke.statut === "en_cours") Smoke.suivre(etat.statut.smoke);
+      if (etat.statut.audit && etat.statut.audit.statut === "en_cours") Audit.suivre(etat.statut.audit);
       if (etat.statut.tension && etat.statut.tension.statut === "en_cours") Tension.suivre(etat.statut.tension);
     } catch (erreur) {
       Cadran.construire(etat.maxEtapes);
@@ -2303,7 +2524,7 @@ URL : https://www.saucedemo.com/
     }
   }
 
-  window.Alfred = { comprendre, etat, Propositions, Smoke, Tension, Modele, converser, executerAction };  // utilisé par les tests de l'interface
+  window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Modele, converser, executerAction };  // utilisé par les tests de l'interface
   demarrer();
 })();
 </script>
