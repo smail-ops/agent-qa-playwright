@@ -110,7 +110,7 @@ Ces 20 cas ont aussi servi à améliorer Alfred. J'ai donc fait une [deuxième m
 | Appels à l'IA | 104 | 93 |
 | Durée | 4 min 31 s | 4 min 09 s |
 
-Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, et une longue page qu'il ne lisait pas en entier. C'est corrigé depuis, et trois sites neufs attendent la prochaine mesure. [Le détail, cas par cas](docs/GUIDE.md#la-campagne-jamais-vus).
+Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, et une longue page qu'il ne lisait pas en entier. C'est corrigé depuis, et trois sites neufs attendent la prochaine mesure. [Le détail, cas par cas](docs/GUIDE.md#la-campagne--jamais-vus-).
 
 ## Ses limites
 
