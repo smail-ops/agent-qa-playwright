@@ -6,8 +6,8 @@
 | Modèle | scripted (scénario simulé) |
 | Appels au modèle | aucun (démo sans IA) |
 | Vision | non |
-| Navigateur | Chromium 141.0.7390.37 |
-| Date | 24/10/2026 08:13 |
+| Navigateur | Chromium 158.0.8127.107 |
+| Date | 22/12/2026 16:32 |
 | Durée | 1 s |
 | Actions | 8 |
 
@@ -22,14 +22,14 @@
 | 3 | fill | `#password` ← « [mot de passe] » | OK | Étape 2 : saisie du mot de passe | [voir](captures/etape-03.png) |
 | 4 | click | `[data-test="login-button"]` | OK | Étape 3 : clic sur Connexion | [voir](captures/etape-04.png) |
 | 5 | check_url | « inventory » | ✅ vérifié | Résultat attendu : page des produits | [voir](captures/etape-05.png) |
-| 6 | check_text | « Produits » | ✅ vérifié | Résultat attendu : titre Produits visible | [voir](captures/etape-06.png) |
+| 6 | check_text | « Produits » (titre) | ✅ vérifié | Résultat attendu : titre Produits visible | [voir](captures/etape-06.png) |
 | 7 | click | `button:has-text("Ajouter au panier")` (n°1) | OK | Étape 4 : ajout du premier produit | [voir](captures/etape-07.png) |
 | 8 | check_text | « Panier (1) » | ✅ vérifié | Résultat attendu : compteur du panier à 1 | [voir](captures/etape-08.png) |
 
 ## Vérifications
 
 - ✅ L'URL contient « inventory »
-- ✅ Texte « Produits » présent
+- ✅ Titre « Produits » présent
 - ✅ Texte « Panier (1) » présent
 
 ## Tests générés

@@ -28,6 +28,6 @@ def test_ct_00_demo_locale_connexion_et_panier(page: Page):
     page.get_by_placeholder('Mot de passe', exact=True).fill(secret('MOT_DE_PASSE_LOCALHOST'))
     page.get_by_role('button', name='Connexion', exact=True).click()
     expect(page).to_have_url(re.compile(re.escape('inventory')))
-    expect(page.locator('body')).to_contain_text('Produits', ignore_case=True, use_inner_text=True)
+    expect(page.get_by_role('heading', name='Produits').first).to_be_visible()
     page.get_by_role('button', name='Ajouter au panier', exact=True).nth(0).click()
     expect(page.locator('body')).to_contain_text('Panier (1)', ignore_case=True, use_inner_text=True)

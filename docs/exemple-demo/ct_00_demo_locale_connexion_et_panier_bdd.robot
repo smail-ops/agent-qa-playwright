@@ -24,7 +24,7 @@ CT-00 Démo locale : connexion et panier
     Et je saisis le mot de passe "MOT_DE_PASSE_LOCALHOST" dans le champ "Mot de passe"
     Et je clique sur le bouton "Connexion"
     Alors l'URL contient "inventory"
-    Et la page affiche "Produits"
+    Et la page a pour titre "Produits"
     Quand je clique sur le bouton "Ajouter au panier" n°1
     Alors la page affiche "Panier (1)"
 
@@ -44,11 +44,14 @@ je clique sur le bouton "Connexion"
 l'URL contient "${texte}"
     Wait Until Location Contains    ${texte}
 
-la page affiche "${texte}"
-    La page affiche    ${texte}
+la page a pour titre "${texte}"
+    La page a pour titre    ${texte}
 
 je clique sur le bouton "Ajouter au panier" n°1
     Cliquer    xpath:(//button[contains(normalize-space(.), "Ajouter au panier")])[1]
+
+la page affiche "${texte}"
+    La page affiche    ${texte}
 
 Ouvrir le navigateur
     [Documentation]    Ouvre le navigateur sur la page, à la taille de la fenêtre de l'agent.
@@ -70,6 +73,32 @@ Cliquer
     ...    le clic est retenté, avec l'élément cherché de nouveau.
     [Arguments]    ${localisateur}
     Wait Until Keyword Succeeds    ${DELAI}    200ms    Click Element    ${localisateur}
+
+La page a pour titre
+    [Documentation]    Attend que le texte soit affiché comme un titre : un mot du menu ne suffit pas, comme pour l'agent.
+    [Arguments]    ${texte}
+    Wait Until Keyword Succeeds    ${DELAI}    200ms    Le titre visible est    ${texte}
+
+Le titre visible est
+    [Arguments]    ${texte}
+    ${genre}=    Execute Javascript
+    ...    const net = (t) => (t || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+    ...    const cherche = net(arguments[0]);
+    ...    const titres = 'h1, h2, h3, h4, h5, h6, [role=heading]';
+    ...    const liens = 'a, button, nav, option, [role=button], [role=link], [role=menu], [role=menubar], [role=menuitem], [role=navigation], [role=tab]';
+    ...    const vus = new Set();
+    ...    const visiter = (racine) => racine.querySelectorAll('*').forEach((el) => {
+    ...    if (el.shadowRoot) visiter(el.shadowRoot);
+    ...    if (['HEAD', 'TITLE', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName)) return;
+    ...    if (!net(el.textContent).includes(cherche)) return;
+    ...    if (Array.from(el.children).some((c) => net(c.textContent).includes(cherche))) return;
+    ...    if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return;
+    ...    vus.add(el.closest(titres) ? 'heading' : el.closest(liens) ? 'lien' : 'texte');
+    ...    });
+    ...    visiter(document);
+    ...    return ['heading', 'texte', 'lien'].find((genre) => vus.has(genre)) || null;
+    ...    ARGUMENTS    ${texte}
+    Should Be True    $genre in ('heading', 'texte')    msg=Le titre « ${texte} » n'est pas affiché.
 
 La page affiche
     [Documentation]    Attend que le texte soit affiché. La casse et les espaces ne comptent pas, comme pour l'agent.

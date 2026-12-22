@@ -10,6 +10,6 @@ Fonctionnalité: CT-00 Démo locale : connexion et panier
     Et je saisis le mot de passe "MOT_DE_PASSE_LOCALHOST" dans le champ "Mot de passe"
     Et je clique sur le bouton "Connexion"
     Alors l'URL contient "inventory"
-    Et la page affiche "Produits"
+    Et la page a pour titre "Produits"
     Quand je clique sur le bouton "Ajouter au panier" n°1
     Alors la page affiche "Panier (1)"

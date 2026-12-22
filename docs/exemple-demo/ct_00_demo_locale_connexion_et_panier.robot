@@ -21,7 +21,7 @@ CT-00 Démo locale : connexion et panier
     Input Password    css:#password    %{MOT_DE_PASSE_LOCALHOST}
     Cliquer    css:[data-test="login-button"]
     Wait Until Location Contains    inventory
-    La page affiche    Produits
+    La page a pour titre    Produits
     Cliquer    xpath:(//button[contains(normalize-space(.), "Ajouter au panier")])[1]
     La page affiche    Panier (1)
 
@@ -46,6 +46,32 @@ Cliquer
     ...    le clic est retenté, avec l'élément cherché de nouveau.
     [Arguments]    ${localisateur}
     Wait Until Keyword Succeeds    ${DELAI}    200ms    Click Element    ${localisateur}
+
+La page a pour titre
+    [Documentation]    Attend que le texte soit affiché comme un titre : un mot du menu ne suffit pas, comme pour l'agent.
+    [Arguments]    ${texte}
+    Wait Until Keyword Succeeds    ${DELAI}    200ms    Le titre visible est    ${texte}
+
+Le titre visible est
+    [Arguments]    ${texte}
+    ${genre}=    Execute Javascript
+    ...    const net = (t) => (t || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+    ...    const cherche = net(arguments[0]);
+    ...    const titres = 'h1, h2, h3, h4, h5, h6, [role=heading]';
+    ...    const liens = 'a, button, nav, option, [role=button], [role=link], [role=menu], [role=menubar], [role=menuitem], [role=navigation], [role=tab]';
+    ...    const vus = new Set();
+    ...    const visiter = (racine) => racine.querySelectorAll('*').forEach((el) => {
+    ...    if (el.shadowRoot) visiter(el.shadowRoot);
+    ...    if (['HEAD', 'TITLE', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName)) return;
+    ...    if (!net(el.textContent).includes(cherche)) return;
+    ...    if (Array.from(el.children).some((c) => net(c.textContent).includes(cherche))) return;
+    ...    if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return;
+    ...    vus.add(el.closest(titres) ? 'heading' : el.closest(liens) ? 'lien' : 'texte');
+    ...    });
+    ...    visiter(document);
+    ...    return ['heading', 'texte', 'lien'].find((genre) => vus.has(genre)) || null;
+    ...    ARGUMENTS    ${texte}
+    Should Be True    $genre in ('heading', 'texte')    msg=Le titre « ${texte} » n'est pas affiché.
 
 La page affiche
     [Documentation]    Attend que le texte soit affiché. La casse et les espaces ne comptent pas, comme pour l'agent.
