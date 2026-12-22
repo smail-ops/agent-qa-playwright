@@ -102,6 +102,8 @@ def describe_step(step: Step) -> str:
     value = f" {value}" if value else ""
     if args.get("absent"):
         value += " (absent)"
+    if args.get("titre"):
+        value += " (titre)"
     if args.get("regex"):
         value += " (motif)"
     if args.get("double"):

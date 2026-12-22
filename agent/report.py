@@ -72,7 +72,7 @@ def _target(step: Step) -> str:
         return f"« {args['text']} » ({args['count']} fois)"
     for key in ("url", "text", "contains", "expected", "ref"):
         if key in action.args:
-            suffix = " (absent)" if action.args.get("absent") else ""
+            suffix = " (absent)" if action.args.get("absent") else " (titre)" if action.args.get("titre") else ""
             return f"« {action.args[key]} »{suffix}"
     return " "
 

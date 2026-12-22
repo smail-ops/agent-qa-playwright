@@ -53,12 +53,14 @@ _STATE_ALIASES = {"actif": "enabled", "activé": "enabled", "grisé": "disabled"
 
 # Arguments facultatifs. « absent » transforme une vérification en vérification
 # négative : « le message d'erreur ne s'affiche pas », « l'URL ne contient pas ».
+# « titre » de check_text : le texte doit être un titre de la page, pas un lien ni un mot du menu. C'est le
+# programme qui l'ajoute, d'après le cas de test (runner.py) : le modèle n'a pas à y penser.
 # « regex » : la valeur attendue est un motif (un code généré, une date), pas un texte exact.
 # « text » de wait : le texte dont on attend l'affichage ; « text » de dialog : la saisie d'une fenêtre prompt.
 # « double » et « button » de click : double-clic, clic droit. « ref » de press : la touche est tapée dans cet élément.
 # scroll : « ref » (jusqu'à un élément) ou « to » (bottom, top).
 OPTIONAL_ARGS: dict[str, dict[str, type]] = {
-    "check_text": {"absent": bool},
+    "check_text": {"absent": bool, "titre": bool},
     "check_url": {"absent": bool},
     "check_value": {"regex": bool},
     "wait": {"text": str},

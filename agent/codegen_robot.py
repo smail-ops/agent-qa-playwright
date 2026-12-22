@@ -61,7 +61,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from .browser import AD_DOMAINS, OPEN_SHADOW_JS
+from .browser import AD_DOMAINS, OPEN_SHADOW_JS, TITRE_JS
 from .coffre import env_names, split
 from .donnees import FORMAT, morceaux
 from .navigateur import NOMS, SELENIUM, appareils
@@ -286,6 +286,23 @@ Le texte visible contient
     Should Contain    ${visible}    ${texte}    msg=Le texte « ${texte} » n'est pas affiché.    values=False
     ...    ignore_case=True    strip_spaces=True    collapse_spaces=True
 """
+
+# Un titre : le code JavaScript de l'agent (browser.py), une ligne par instruction, avec les barres obliques inversées
+# doublées, comme le demande un fichier Robot
+_TITRE = ("""La page a pour titre
+    [Documentation]    Attend que le texte soit affiché comme un titre : un mot du menu ne suffit pas, comme pour l'agent.
+    [Arguments]    ${texte}
+    Wait Until Keyword Succeeds    ${DELAI}    200ms    Le titre visible est    ${texte}
+
+Le titre visible est
+    [Arguments]    ${texte}
+    ${genre}=    Execute Javascript
+"""
+          + "\n".join("    ...    " + ligne.replace("\\", "\\\\") for ligne in TITRE_JS.strip().splitlines())
+          + """
+    ...    ARGUMENTS    ${texte}
+    Should Be True    $genre in ('heading', 'texte')    msg=Le titre « ${texte} » n'est pas affiché.
+""")
 
 _HIDES = """La page n'affiche pas
     [Documentation]    Attend que le texte ne soit plus affiché. Un texte caché compte comme absent.
@@ -760,8 +777,9 @@ def _step_lines(action, result, lines: list[str], enter, need, names: dict | Non
         else:
             enter(result.frame)
             # Texte tel qu'il apparaît sur la page (casse exacte), plus lisible dans le test
-            lines.append(_keyword("La page affiche", cell(result.value or args["text"])))
-            need(_SHOWS)
+            titre = args.get("titre") and result.titre
+            lines.append(_keyword("La page a pour titre" if titre else "La page affiche", cell(result.value or args["text"])))
+            need(_TITRE if titre else _SHOWS)
     elif action.name == "check_url":
         keyword = "Wait Until Location Does Not Contain" if args.get("absent") else "Wait Until Location Contains"
         lines.append(_keyword(keyword, cell(args["contains"])))

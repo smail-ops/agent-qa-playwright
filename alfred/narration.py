@@ -120,7 +120,7 @@ def action_label(action: Action | None, element: Element | None = None, target: 
         return f"Choix de {q(args['value'])} dans {element_name(element)}"
     if action.name == "check_text":
         verb = "ne s'affiche pas" if args.get("absent") else "s'affiche"
-        return f"Vérification : {q(args['text'])} {verb}"
+        return f"Vérification : {'le titre ' if args.get('titre') else ''}{q(args['text'])} {verb}"
     if action.name == "check_url":
         verb = "ne contient pas" if args.get("absent") else "contient"
         return f"Vérification : l'URL {verb} {q(args['contains'])}"
@@ -187,7 +187,7 @@ def action_speech(action: Action, element: Element | None = None, number: int = 
         return f"Je choisis {q(args['value'])}."
     if action.name == "check_text":
         verb = "ne s'affiche pas" if args.get("absent") else "s'affiche"
-        return f"Je vérifie que {q(args['text'])} {verb}."
+        return f"Je vérifie que {'le titre ' if args.get('titre') else ''}{q(args['text'])} {verb}."
     if action.name == "check_url":
         return "Je vérifie l'adresse de la page."
     if action.name == "check_order":

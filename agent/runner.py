@@ -168,6 +168,7 @@ class Agent:
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
         self.interruption: str | None = None
+        self.case: TestCase | None = None  # le cas en cours, avec la valeur de {unique} de cette exécution
 
     def _emit(self, kind: str, **data) -> None:
         if self.on_event is not None:
@@ -222,6 +223,7 @@ class Agent:
         action = remplacer_action(action, self.unique)
         # L'étape garde le repère « [mot de passe] » ; seule l'action exécutée porte le vrai mot de passe
         action = self.coffre.hide_action(action)
+        action = self._exiger_un_titre(action)
         self._emit("phase", phase="act", number=number, action=action, observation=observation)
         result = execute(page, self.coffre.reveal_action(action), observation)
         if result.page is not None:  # nouvel onglet, ou retour à un autre onglet : l'agent continue là
@@ -237,6 +239,15 @@ class Agent:
         except PlaywrightError:
             screenshot = None
         return Step(number, action, result, screenshot, raw, source)
+
+    def _exiger_un_titre(self, action: Action) -> Action:
+        """« Le titre « X » s'affiche » : le programme demande un vrai titre, quoi qu'en dise le modèle."""
+        if action.name != "check_text":
+            return action
+        args = {nom: valeur for nom, valeur in action.args.items() if nom != "titre"}
+        if not args.get("absent") and self.case is not None and self.case.attend_un_titre(args["text"]):
+            args["titre"] = True
+        return Action(action.name, args, action.reason)
 
     def _cookies(self, page: Page, steps: list[Step], out_dir: Path, wait_s: float = 0.0) -> None:
         """Un bandeau de cookies couvre la page : le programme l'accepte, sans le modèle (voir cookies.py)."""
@@ -287,7 +298,7 @@ class Agent:
         # la mémoire et les tests générés, eux, gardent {unique} (case reste le cas tel qu'il est écrit).
         self.unique = valeur_unique() if contient(case.text) or contient(case.url) else None
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
-        self.coffre = Coffre.from_case(model_case.text)
+        self.case, self.coffre = model_case, Coffre.from_case(model_case.text)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
         out_dir = Path(out_dir)
         (out_dir / "captures").mkdir(parents=True, exist_ok=True)

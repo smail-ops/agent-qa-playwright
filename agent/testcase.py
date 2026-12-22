@@ -33,6 +33,8 @@ from pathlib import Path
 
 _SESSION = re.compile(r"^\s*Session\s*:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
 _SAVE_SESSION = re.compile(r"^\s*Enregistrer\s+la\s+session\s*:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
+# « Le titre « Accounts Overview » s'affiche », « la page « Produits » s'affiche » : c'est un titre qui est attendu
+_TITRE = re.compile(r"""\b(?:titre|en-t[êe]te|page)(?:\s+(?:de\s+(?:la\s+)?page|principal))?\s*[«"“]\s*([^«»"“”]+?)\s*[»"”]""", re.IGNORECASE)
 SESSION_NAME = re.compile(r"[A-Za-z0-9][\w-]{0,39}")
 
 
@@ -52,6 +54,15 @@ class TestCase:
     def slug(self) -> str:
         """Version du titre utilisable dans un nom de fichier ou de fonction."""
         return slugify(self.title)
+
+    def attend_un_titre(self, texte: str) -> bool:
+        """Le cas parle-t-il de ce texte comme d'un titre, ou du nom d'une page ?
+
+        Un menu contient souvent le même mot que le titre. Le programme s'en sert pour exiger un vrai titre :
+        sans cela, « le titre « Comptes » s'affiche » serait vérifié par le lien « Comptes » du menu.
+        """
+        cherche = " ".join(texte.split()).lower()
+        return any(" ".join(trouve.split()).lower() == cherche for trouve in _TITRE.findall(self.text))
 
     def with_url(self, url: str) -> TestCase:
         """Le même cas de test sur une autre adresse : autre site, recette, adresse IP.

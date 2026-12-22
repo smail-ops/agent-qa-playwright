@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from .actions import STATE_LABELS, au, jusqua, key_label
 from .codegen_robot import (_ADS, _ALERTS, _CLICK, _CLOSED, _COOKIES, _COOKIES_FRAME, _COUNT, _DRAG, _HIDES, _OPEN, _ORDER,
-                            _SECRETS, _SESSION_LOAD, _SESSION_SAVE, _SHOWS, _UNIQUE, _VISIBLE, ADS_VARIABLE, CLOSED_VARIABLE,
+                            _SECRETS, _SESSION_LOAD, _SESSION_SAVE, _SHOWS, _TITRE, _UNIQUE, _VISIBLE, ADS_VARIABLE, CLOSED_VARIABLE,
                             SECRETS_SETUP, TEXT_BLOCKS, UNIQUE_SETUP, _state_keyword, frame_locator, open_block, robot_arg,
                             robot_locator, robot_variables, secret_cell, selenium_keys, typing_keyword, value_keyword)
 from .coffre import env_names, split
@@ -71,6 +71,7 @@ _COMMON = {
     "open": ('je suis sur la page "${url}"', ["Ouvrir le navigateur    ${url}"], _OPEN),
     "goto": ('je vais sur la page "${url}"', ["Go To    ${url}"], None),
     "shows": ('la page affiche "${texte}"', ["La page affiche    ${texte}"], _SHOWS),
+    "title": ('la page a pour titre "${texte}"', ["La page a pour titre    ${texte}"], _TITRE),
     "hides": ('la page n\'affiche pas "${texte}"', ["La page n'affiche pas    ${texte}"], _HIDES),
     "url": ('l\'URL contient "${texte}"', ["Wait Until Location Contains    ${texte}"], None),
     "no_url": ('l\'URL ne contient pas "${texte}"', ["Wait Until Location Does Not Contain    ${texte}"], None),
@@ -371,6 +372,8 @@ def _action_step(scenario: _Scenario, names: _Names, frames: _Frames, action, re
             scenario.define(f'le cadre "{frame}" affiche "${{texte}}"', _in_frame(result.frame, ["La page affiche    ${texte}"]),
                             _SHOWS)
             scenario.add("résultat", f"le cadre \"{frame}\" affiche {scenario.quote(result.value or args['text'])}")
+        elif args.get("titre") and result.titre:
+            scenario.common("title", "résultat", f"la page a pour titre {scenario.quote(result.value or args['text'])}")
         else:
             scenario.common("shows", "résultat", f"la page affiche {scenario.quote(result.value or args['text'])}")
     elif action.name == "check_url":

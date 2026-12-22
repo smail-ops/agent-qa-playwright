@@ -534,6 +534,7 @@ class ActionResult:
     by_ai: bool = False  # vérification visuelle : c'est l'avis du modèle sur la capture, pas une mesure
     frame: list | None = None  # cadre où le texte attendu a été trouvé (vérification ou attente)
     in_shadow: bool = False  # texte trouvé dans un Shadow DOM, que document.body.innerText ne contient pas
+    titre: str | None = None  # titre vérifié : « heading » (h1 à h6), ou « texte » mis en avant sans balise de titre
     dialog: dict | None = None  # fenêtre JavaScript ouverte par l'action : type, message, réponse donnée
     target: Element | None = None  # glisser-déposer : l'élément où l'on dépose
     page: object | None = field(default=None, repr=False, compare=False)  # onglet où continuer, s'il a changé
@@ -891,6 +892,53 @@ def recommend(scope, element: Element) -> str | None:
     return None if _stable(element) else fallback
 
 
+# Le texte est-il un titre de la page, ou seulement un lien du menu ? On cherche le plus petit élément qui le
+# contient : « heading » dans un h1 à h6, « texte » s'il est affiché hors d'un lien, « lien » sinon.
+# Le même code est repris dans les tests Robot Framework générés (codegen_robot.py).
+TITRE_JS = r"""
+const net = (t) => (t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const cherche = net(arguments[0]);
+const titres = 'h1, h2, h3, h4, h5, h6, [role=heading]';
+const liens = 'a, button, nav, option, [role=button], [role=link], [role=menu], [role=menubar], [role=menuitem], [role=navigation], [role=tab]';
+const vus = new Set();
+const visiter = (racine) => racine.querySelectorAll('*').forEach((el) => {
+if (el.shadowRoot) visiter(el.shadowRoot);
+if (['HEAD', 'TITLE', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName)) return;
+if (!net(el.textContent).includes(cherche)) return;
+if (Array.from(el.children).some((c) => net(c.textContent).includes(cherche))) return;
+if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return;
+vus.add(el.closest(titres) ? 'heading' : el.closest(liens) ? 'lien' : 'texte');
+});
+visiter(document);
+return ['heading', 'texte', 'lien'].find((genre) => vus.has(genre)) || null;
+"""
+
+
+def _genre_du_texte(page: Page, text: str, path: list | None) -> str | None:
+    """« heading », « texte » ou « lien » (voir TITRE_JS), dans la page ou dans le cadre donné."""
+    cadre = page.main_frame if path is None else next((f for f, p in _frames(page) if p == path), None)
+    if cadre is None:
+        return None
+    try:
+        return cadre.evaluate("(texte) => (function () {" + TITRE_JS + "}).call(null, texte)", text)
+    except PlaywrightError:  # la page change au même moment : on réessaie au tour suivant
+        return None
+
+
+def _wait_titre(page: Page, text: str, timeout_s: float) -> tuple[bool, tuple | None, str | None]:
+    """Attend que le texte soit affiché comme un titre : (réussi, où il est, son genre)."""
+    limite = time.monotonic() + timeout_s
+    while True:
+        where = _locate_text(page, text)
+        # Genre inconnu (texte coupé entre plusieurs balises, par exemple) : pas de preuve contre le titre, on l'accepte
+        genre = _genre_du_texte(page, text, where[0]) if where else None
+        if where is not None and genre != "lien":
+            return True, where, genre
+        if time.monotonic() > limite:
+            return False, where, genre
+        page.wait_for_timeout(100)
+
+
 def visible_text(page: Page) -> str:
     """Texte visible de la page, Shadow DOM compris, espaces regroupés, comme le lit un utilisateur."""
     data = page.main_frame.evaluate(_TEXT_JS)
@@ -1108,6 +1156,17 @@ def _run(page: Page, action: Action, observation: Observation | None, timeout_ms
                 place = f" (dans le cadre « {where[0][-1]['label']} »)" if where and where[0] else ""
                 return ActionResult(True, f"Texte « {text} » présent{place} alors qu'il devrait être absent", check=False,
                                     frames_checked=frames)
+            if args.get("titre"):  # le cas attend un titre : un lien du menu ne suffit pas
+                found, where, genre = _wait_titre(page, text, CHECK_TIMEOUT_MS / 1000)
+                if not found and where is not None:
+                    return ActionResult(True, f"Titre « {text} » absent : la page n'affiche ces mots que dans un lien ou un menu",
+                                        check=False)
+                if found:
+                    path, in_shadow, exact = where
+                    place = f" dans le cadre « {path[-1]['label']} »" if path else ""
+                    return ActionResult(True, f"Titre « {text} » présent{place}", check=True, value=exact, frame=path,
+                                        in_shadow=in_shadow, titre=genre)
+                return ActionResult(True, f"Titre « {text} » absent de la page", check=False)
             found, where, _ = _wait_text(page, text, CHECK_TIMEOUT_MS / 1000)
             if not found:
                 return ActionResult(True, f"Texte « {text} » absent de la page", check=False)

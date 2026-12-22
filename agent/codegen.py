@@ -100,6 +100,20 @@ def _text_code(text_code: str, frame: list | None, in_shadow: bool, timeout: str
     return f"expect({scope_code(frame)}.locator('body')).to_contain_text({text_code}, ignore_case=True, use_inner_text=True{timeout})"
 
 
+# Un titre sans balise de titre (un span mis en avant) : le texte affiché, hors des liens et des menus
+_HORS_MENU = ":not(a, a *, button, button *, nav *, option)"
+
+
+def _titre_code(gen: _Generation, text: str, result) -> str:
+    """Le titre est affiché : un mot du menu ne suffit pas, comme pour l'agent."""
+    if result.titre == "heading":  # le localisateur que recommande Playwright
+        return f"expect({scope_code(result.frame)}.get_by_role('heading', name={gen.value(text)}).first).to_be_visible()"
+    if gen.value(text) == repr(text):
+        selecteur = f":text({json.dumps(text, ensure_ascii=False)}){_HORS_MENU}"
+        return f"expect({scope_code(result.frame)}.locator({selecteur!r}).locator('visible=true').first).to_be_visible()"
+    return _text_code(gen.value(text), result.frame, result.in_shadow)  # valeur créée à chaque lancement
+
+
 def _dialog_code(dialog: dict) -> list[str]:
     """La réponse de l'agent à une fenêtre JavaScript, préparée avant l'action qui l'ouvre."""
     if not dialog["accepted"]:
@@ -281,6 +295,8 @@ def generate_script(run: RunResult) -> str:
                 for frame in getattr(result, "frames_checked", None) or []:  # ni dans la page, ni dans ses cadres
                     lines.append(f"expect({scope_code(frame)}.locator('body')).not_to_contain_text({gen.value(args['text'])}, "
                                  "ignore_case=True, use_inner_text=True)")
+            elif args.get("titre") and result.titre:
+                lines.append(_titre_code(gen, args["text"], result))
             else:
                 lines.append(_text_code(gen.value(args["text"]), result.frame, result.in_shadow))
         elif action.name == "check_url":
