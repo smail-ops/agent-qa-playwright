@@ -70,14 +70,18 @@ class FausseAPI:
         json.dumps(payload)  # la conversation renvoyée à l'API doit rester du JSON
         assert [o["name"] for o in payload["tools"]] == ["verifier_page", "lister_liens", "lire_formulaires",
                                                           "soumettre_formulaire"]
+        assert not {"temperature", "top_p", "top_k", "tool_choice"} & payload.keys()  # refusés par les modèles 5.6
         self.requetes.append(payload)
         usage = {"input_tokens": 1000, "output_tokens": 100}
         if len(self.requetes) == 1:
             return {"stop_reason": "tool_use", "usage": usage, "content": [
+                {"type": "thinking", "thinking": "", "signature": "sig"},
                 {"type": "text", "text": "Je récupère les liens."},
                 {"type": "tool_use", "id": "t1", "name": "lister_liens", "input": {"url": f"{self.base}/index.html"}}]}
         if len(self.requetes) == 2:
-            assert payload["messages"][1]["content"][1]["type"] == "tool_use"  # le tour précédent, tel quel
+            # le tour précédent est renvoyé tel quel, réflexion comprise : l'API l'exige
+            assert payload["messages"][1]["content"][0] == {"type": "thinking", "thinking": "", "signature": "sig"}
+            assert payload["messages"][1]["content"][2]["type"] == "tool_use"
             liens = json.loads(payload["messages"][2]["content"][0]["content"])
             assert f"{self.base}/page1.html" in json.dumps(liens)
             chemins = ["/index.html", "/page1.html", "/page2.html", "/absent.html", "/protege/index.html"]
@@ -137,6 +141,7 @@ def test_smoke_complet(fausse_api, site, tmp_path):
     assert bilan["anomalies"] == {"Bloquante": 0, "Majeure": 2, "Mineure": 0}
     assert bilan["protegees"] == [f"{site}/protege/index.html"]
     rapport = (resultat["dossier"] / "rapport.html").read_text(encoding="utf-8")
+    assert set(smoke.TARIFS) == {m["id"] for m in modeles.SUGGESTIONS["claude"]}  # coût estimé pour chaque modèle
     assert "OK avec réserves" in rapport and "Corriger la page absente." in rapport
     assert "Relancer avec des identifiants" in rapport and "—" not in rapport
     assert len(list((resultat["dossier"] / "captures").glob("*.jpg"))) == 2
@@ -168,9 +173,9 @@ def test_modele_enregistre_sans_toucher_aux_cles(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_MODEL", "claude-haiku-5-5")
     env = tmp_path / ".env"
     env.write_text("GEMINI_API_KEY=g\nANTHROPIC_API_KEY=a\nCLAUDE_MODEL=claude-haiku-5-5\n", encoding="utf-8")
-    assert modeles.enregistrer("claude", "claude-sonnet-5-5", env) == "claude-sonnet-5-5"
-    assert env.read_text(encoding="utf-8") == "GEMINI_API_KEY=g\nANTHROPIC_API_KEY=a\nCLAUDE_MODEL=claude-sonnet-5-5\n"
-    assert smoke.modele_claude() == "claude-sonnet-5-5"
+    assert modeles.enregistrer("claude", "claude-sonnet-5-6", env) == "claude-sonnet-5-6"
+    assert env.read_text(encoding="utf-8") == "GEMINI_API_KEY=g\nANTHROPIC_API_KEY=a\nCLAUDE_MODEL=claude-sonnet-5-6\n"
+    assert smoke.modele_claude() == "claude-sonnet-5-6"
     for moteur, modele in (("claude", "Claude Sonnet"), ("claude", "x\nANTHROPIC_API_KEY=pirate"), ("autre", "abc")):
         with pytest.raises(ValueError):
             modeles.enregistrer(moteur, modele, env)
@@ -218,10 +223,10 @@ def attendre_fin(server, job_id, delai=90):
 
 def test_api_modele(alfred, fausse_api):
     status, data = request(alfred, "GET", "/api/status")
-    assert [m["id"] for m in data["modeles"]["claude"]][:2] == ["claude-haiku-5-5", "claude-sonnet-5-5"]
-    status, data = request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "claude-sonnet-5-5"})
-    assert status == 200 and data["providers"]["claude"]["model"] == "claude-sonnet-5-5"
-    assert alfred.env_path.read_text(encoding="utf-8") == "ANTHROPIC_API_KEY=cle-de-test\nCLAUDE_MODEL=claude-sonnet-5-5\n"
+    assert [m["id"] for m in data["modeles"]["claude"]][:2] == ["claude-haiku-5-5", "claude-sonnet-5-6"]
+    status, data = request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "claude-sonnet-5-6"})
+    assert status == 200 and data["providers"]["claude"]["model"] == "claude-sonnet-5-6"
+    assert alfred.env_path.read_text(encoding="utf-8") == "ANTHROPIC_API_KEY=cle-de-test\nCLAUDE_MODEL=claude-sonnet-5-6\n"
     assert request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "pas valide !"})[0] == 400
 
 
@@ -278,15 +283,15 @@ def test_interface_modele_et_smoke(alfred, fausse_api, site, pw_page):
     liste = pw_page.locator("#option-modele")
     expect(liste).to_be_visible()
     expect(liste).to_have_value("claude-haiku-5-5")
-    liste.select_option("claude-sonnet-5-5")
+    liste.select_option("claude-sonnet-5-6")
     expect(pw_page.locator("#ligne-modele")).to_be_visible()
-    pw_page.wait_for_function("() => window.Alfred.etat.statut.providers.claude.model === 'claude-sonnet-5-5'")
-    assert "CLAUDE_MODEL=claude-sonnet-5-5" in alfred.env_path.read_text(encoding="utf-8")
+    pw_page.wait_for_function("() => window.Alfred.etat.statut.providers.claude.model === 'claude-sonnet-5-6'")
+    assert "CLAUDE_MODEL=claude-sonnet-5-6" in alfred.env_path.read_text(encoding="utf-8")
     pw_page.locator("label", has_text="Gemini").first.click()
     expect(liste).to_have_value("gemini-flash-latest")
 
     pw_page.click("#bouton-smoke")
-    expect(pw_page.locator("#smoke-message")).to_contain_text("claude-sonnet-5-5")
+    expect(pw_page.locator("#smoke-message")).to_contain_text("claude-sonnet-5-6")
     pw_page.fill("#smoke-url", f"{site}/index.html")
     pw_page.fill("#smoke-max", "10")
     pw_page.click("#smoke-lancer")
@@ -295,4 +300,4 @@ def test_interface_modele_et_smoke(alfred, fausse_api, site, pw_page):
     lien = pw_page.locator("#smoke-liens a", has_text="Ouvrir le rapport")
     assert lien.get_attribute("href").endswith("/rapport.html")
     expect(pw_page.locator("#smoke-lancer")).to_be_visible()
-    assert fausse_api.requetes[0]["model"] == "claude-sonnet-5-5"
+    assert fausse_api.requetes[0]["model"] == "claude-sonnet-5-6"

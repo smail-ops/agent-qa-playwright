@@ -663,7 +663,7 @@ python -m agent.smoke https://site-de-recette --identifiants admin:motdepasse --
 
 ### Choisir le modèle
 
-Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique) ou Sonnet 5.5 (plus fin) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
+Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique), Sonnet 5.6 (plus fin) ou Opus 5.6 (le plus puissant) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
 
 ## Import dans Squash TM
 

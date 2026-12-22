@@ -17,8 +17,10 @@ NOM = re.compile(r"[a-z0-9][a-z0-9.\-]{2,63}")
 SUGGESTIONS = {
     "claude": [
         {"id": "claude-haiku-5-5", "libelle": "Haiku 5.5 (économique)"},
-        {"id": "claude-sonnet-5-5", "libelle": "Sonnet 5.5 (plus fin)"},
-        {"id": "claude-opus-5-5", "libelle": "Opus 5.5 (le plus puissant)"},
+        {"id": "claude-sonnet-5-6", "libelle": "Sonnet 5.6 (plus fin)"},
+        {"id": "claude-opus-5-6", "libelle": "Opus 5.6 (le plus puissant)"},
+        {"id": "claude-sonnet-5-5", "libelle": "Sonnet 5.5 (précédent)"},
+        {"id": "claude-opus-5-5", "libelle": "Opus 5.5 (précédent)"},
     ],
     "gemini": [
         {"id": "gemini-flash-latest", "libelle": "Gemini Flash (gratuit)"},

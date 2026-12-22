@@ -34,6 +34,18 @@ def test_claude_requete(monkeypatch):
     assert headers["x-api-key"] == "cle-de-test"
     assert payload["model"] == providers.DEFAULT_CLAUDE_MODEL
     assert payload["messages"] == [{"role": "user", "content": "message"}]
+    # Refusés par les modèles récents (erreur 400), et la réflexion compte dans max_tokens
+    assert not {"temperature", "top_p", "top_k"} & payload.keys()
+    assert payload["max_tokens"] == 1024 + providers.MARGE_REFLEXION
+
+
+def test_claude_reponse_avec_reflexion():
+    """Les modèles récents commencent par un bloc de réflexion : seul le texte est lu."""
+    data = {"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": "", "signature": "x"},
+                                                   {"type": "text", "text": '{"action": "finish"}'}]}
+    assert ClaudeProvider.parse_response(data) == '{"action": "finish"}'
+    with pytest.raises(ProviderError, match="réfléchir"):
+        ClaudeProvider.parse_response({"stop_reason": "max_tokens", "content": data["content"][:1]})
 
 
 def test_claude_reponse():
@@ -136,7 +148,7 @@ def test_claude_avec_image():
     content = payload["messages"][0]["content"]
     assert content[0]["type"] == "image" and content[0]["source"]["media_type"] == "image/jpeg"
     assert content[1] == {"type": "text", "text": "message"}
-    assert payload["max_tokens"] == 4000
+    assert payload["max_tokens"] == 4000 + providers.MARGE_REFLEXION
 
 
 def test_next_action_joint_la_capture(monkeypatch):

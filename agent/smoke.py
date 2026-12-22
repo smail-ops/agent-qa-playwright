@@ -59,6 +59,9 @@ SEUIL_LENT_MS = 3_000   # au-delà, une page est considérée comme lente
 
 # Dollars par million de tokens (entrée, sortie), tarifs publics de décembre 2026.
 TARIFS = {
+    "claude-opus-5-6": (4.00, 20.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
 }
@@ -534,7 +537,7 @@ def lancer_mission(client, outils_alfred: OutilsAlfred, mission: str, avec_ptc: 
             raise ArretDemande("Test arrêté à votre demande.")
         params = {
             "model": modele,
-            "max_tokens": 8_000,
+            "max_tokens": 16_000,  # la réflexion du modèle compte dedans
             "system": systeme,
             "tools": outils,  # toujours le même tableau, sinon le code en pause ne peut pas reprendre
             "messages": messages,
@@ -576,6 +579,8 @@ def lancer_mission(client, outils_alfred: OutilsAlfred, mission: str, avec_ptc: 
         if reponse.stop_reason == "pause_turn":
             continue  # tour long mis en pause par l'API : on renvoie la conversation telle quelle
 
+        if reponse.stop_reason != "end_turn":  # refus, réponse coupée... : le rapport garde les pages déjà vérifiées
+            journal(f"Attention : réponse de Claude incomplète ({reponse.stop_reason}). Le verdict reste calculé par Alfred.")
         texte = "\n".join(b.text for b in reponse.content if b.type == "text").strip()
         duree = time.monotonic() - debut
         journal(f"Tokens facturés : {tokens_entree} en entrée, {tokens_sortie} en sortie, en {numero} requêtes.")

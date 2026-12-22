@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 # continue de fonctionner quand Google retire un ancien modèle.
 DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
 DEFAULT_CLAUDE_MODEL = "claude-haiku-5-5"
+# Les modèles Claude récents réfléchissent avant de répondre, et cette réflexion compte dans
+# max_tokens : sans cette marge, la réponse peut être coupée avant le premier mot.
+MARGE_REFLEXION = 8000
 RETRY_CODES = {500, 502, 503, 529}  # serveur surchargé : on réessaie après une courte pause
 
 
@@ -125,7 +128,7 @@ class Provider(Protocol):
         ...
 
 
-def post_json(url: str, headers: dict, payload: dict, timeout: float = 60, retries: int = 3) -> dict:
+def post_json(url: str, headers: dict, payload: dict, timeout: float = 180, retries: int = 3) -> dict:
     """Envoie une requête POST JSON, avec nouvelles tentatives si le quota est atteint."""
     body = json.dumps(payload).encode("utf-8")
     for attempt in range(retries + 1):
@@ -148,6 +151,8 @@ def post_json(url: str, headers: dict, payload: dict, timeout: float = 60, retri
                 time.sleep(3)
                 continue
             raise ProviderError(f"Connexion impossible à l'API : {exc.reason}") from exc
+        except TimeoutError as exc:  # réponse trop longue à venir : ne pas relancer une requête déjà facturée
+            raise ProviderError(f"L'API n'a pas répondu en {timeout:.0f} s. Réessaie, ou choisis un modèle plus rapide.") from exc
     raise ProviderError("Nombre maximal de tentatives atteint")
 
 
@@ -215,8 +220,8 @@ class ClaudeProvider:
                        for mime, data in images] + [{"type": "text", "text": user}]
         payload = {
             "model": self.model,
-            "max_tokens": max_tokens or 1024,
-            "temperature": 0,
+            # pas de temperature : les modèles Claude récents la refusent (erreur 400)
+            "max_tokens": (max_tokens or 1024) + MARGE_REFLEXION,
             "system": system,
             "messages": [{"role": "user", "content": content}],
         }
@@ -227,7 +232,11 @@ class ClaudeProvider:
         blocks = data.get("content") if isinstance(data, dict) else None
         if not blocks:
             raise ProviderError(f"Réponse Claude inattendue : {json.dumps(data)[:300]}")
-        return "".join(block.get("text", "") for block in blocks if block.get("type") == "text")
+        text = "".join(block.get("text", "") for block in blocks if block.get("type") == "text")
+        if not text and data.get("stop_reason") == "max_tokens":
+            raise ProviderError("Claude a utilisé toute la longueur permise pour réfléchir, sans répondre. Relance, "
+                                "ou choisis un autre modèle.")
+        return text
 
     def complete(self, system: str, user: str, images: list[Image] = (), max_tokens: int | None = None) -> str:
         return self.parse_response(post_json(*self.build_request(system, user, images, max_tokens)))
