@@ -396,7 +396,28 @@ _OBSERVE_JS = r"""
   roots.forEach(({root}) => root.querySelectorAll('[' + CAND + ']').forEach((e) => e.removeAttribute(CAND)));
   const elements = kept.map(({el, index, screen, ...rest}, position) => ({ref: start + position + 1, ...rest}));
   const shadowTexts = roots.slice(1).map(({root}) => shownText(root)).filter(Boolean);
-  return {elements, more: found.length - kept.length, text: clean(document.body ? document.body.innerText : ''),
+  // Longue page : l'extrait envoyé au modèle s'arrête à 1 500 caractères. On relève aussi ce qui est à l'écran et
+  // juste en dessous (une hauteur d'écran), pour que de longs filtres ne cachent pas la suite, et qu'un défilement
+  // la montre. Les libellés des cases à cocher sont déjà dans la liste des éléments.
+  const bodyText = clean(document.body ? document.body.innerText : '');
+  const screen = [];
+  if (bodyText.length > 1500) {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let size = 0;
+    for (let node = walker.nextNode(); node && size < 2000; node = walker.nextNode()) {
+      const piece = clean(node.textContent);
+      const el = node.parentElement;
+      if (!piece || !el) continue;
+      const label = el.closest('label');
+      if (label && label.control && ['checkbox', 'radio'].includes(label.control.type)) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.right <= 0 || r.left >= window.innerWidth) continue;
+      if (r.bottom <= 0 || r.top >= 2 * window.innerHeight || getComputedStyle(el).visibility === 'hidden') continue;
+      screen.push(piece);
+      size += piece.length + 1;
+    }
+  }
+  return {elements, more: found.length - kept.length, text: bodyText, screen: screen.join(' ').slice(0, 2000),
           shadow_text: shadowTexts.join(' '), closed: window.agentClosedShadows || 0};
 }
 """
@@ -568,6 +589,7 @@ class Observation:
     tab: int = 1  # onglet observé, à partir de 1
     closed_shadows: int = 0  # composants web fermés, ouverts pour le test
     more: int = 0  # éléments interactifs laissés de côté (au-delà de la limite), hors de l'écran
+    screen_text: str = ""  # longue page : le texte à l'écran et juste en dessous
 
     def find(self, ref: int) -> Element | None:
         return next((e for e in self.elements if e.ref == ref), None)
@@ -579,6 +601,8 @@ class Observation:
             lines.append("Onglets ouverts : " + " ; ".join(f"{index}. {title}" + (" (actif)" if index == self.tab else "")
                                                           for index, title in enumerate(self.tabs, 1)))
         lines += ["Texte visible (extrait) :", text or "(vide)", ""]
+        if self.screen_text and self.screen_text not in text:
+            lines += ["Texte à l'écran et juste en dessous :", self.screen_text, ""]
         for label, frame_text in self.frame_texts:
             short = frame_text if len(frame_text) <= 600 else frame_text[:600] + " [...]"
             lines += [f"Texte du cadre « {label} » :", short, ""]
@@ -791,7 +815,8 @@ def observe(page: Page, max_elements: int = 80, scan: int = 250) -> Observation:
             titles.append(other.url)
     return Observation(url=page.url, title=page.title(), text=_joined(data), elements=elements,
                        frame_texts=frame_texts, frames=frames, tabs=titles,
-                       tab=pages.index(page) + 1 if page in pages else 1, closed_shadows=data.get("closed", 0), more=more)
+                       tab=pages.index(page) + 1 if page in pages else 1, closed_shadows=data.get("closed", 0), more=more,
+                       screen_text=data.get("screen", ""))
 
 
 def _short_error(exc: Exception) -> str:

@@ -189,3 +189,24 @@ def test_case_transparente_observee(pw_page):
         <a href="#" style="opacity: 0">Lien caché</a>""")
     selectors = [e.selector for e in observe(pw_page).elements]
     assert selectors == ["#newsletter"]
+
+
+def test_longue_page_texte_a_l_ecran(pw_page):
+    """Au-delà de l'extrait, le texte à l'écran suit le défilement : de longs filtres ne cachent plus les prix."""
+    marques = "".join(f"<label style='display:block'><input type=checkbox> Marque de test {i:03}</label>" for i in range(90))
+    prix = "".join(f"<div style='height:200px'>Outil {i} {i},50 €</div>" for i in range(1, 7))
+    pw_page.set_content(f"<div style='display:flex'><div>{marques}</div><div>{prix}</div></div>"
+                        "<div style='height:3000px'></div><p>Mentions en bas de page</p>")
+    prompt = observe(pw_page).to_prompt()
+    assert all(f"{i},50 €" in prompt for i in range(1, 7))
+    assert "Mentions en bas de page" not in prompt
+    pw_page.mouse.wheel(0, 20000)
+    pw_page.wait_for_function("window.scrollY > 2000")
+    assert "Mentions en bas de page" in observe(pw_page).to_prompt()
+
+
+def test_page_courte_texte_inchange(pw_page):
+    """Une page courte n'envoie que son texte, une seule fois."""
+    pw_page.set_content("<h1>Accueil</h1><p>Bienvenue</p>")
+    prompt = observe(pw_page).to_prompt()
+    assert prompt.count("Bienvenue") == 1 and "à l'écran" not in prompt
