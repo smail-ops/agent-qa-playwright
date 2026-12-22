@@ -89,6 +89,7 @@ Ce que fait l'agent que tu pilotes :
 - Tu peux relancer d'une phrase tous les tests en échec, l'un après l'autre. Une campagne entière se lance en une commande (python -m agent.campagne) et reprend où elle s'était arrêtée quand le quota du jour est épuisé.
 - Le test pytest généré désigne les éléments comme le recommande Playwright : par leur rôle et leur nom (get_by_role), leur libellé ou leur texte d'aide.
 - Il prépare l'import des cas de test dans Squash TM, en une commande (python -m agent.squash) : un fichier Excel au format du modèle d'import, sans les mots de passe.
+- Il prépare un point pour le chef de projet, sans IA : un feu vert, orange ou rouge calculé à partir des derniers résultats, avec ce qu'il faut traiter avant de livrer. Il s'ouvre avec le bouton « Point pour le chef de projet », ou en disant « on peut livrer ? ».
 - Ses limites : il ne passe pas une authentification HTTP du navigateur, ne glisse-dépose pas d'un cadre à un autre, et s'arrête après vingt actions ou trois erreurs de suite."""
 
 

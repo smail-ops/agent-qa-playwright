@@ -56,6 +56,7 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
 .smoke-synthese { margin: 0; font-size: 14px; line-height: 1.5; }
 .smoke-liens { display: flex; flex-wrap: wrap; gap: 10px; }
 .smoke-liens a { text-decoration: none; }
+.synthese-reserves { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
 .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--trait); }
 .onglet { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--brume); font-size: 14px; }
 .onglet[aria-selected="true"] { color: var(--glace); border-bottom-color: var(--holo); }

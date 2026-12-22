@@ -10,8 +10,9 @@ le même résultat à chaque fois.
 - Feu rouge : au moins un point à traiter avant de livrer. C'est un échec que
   l'IA attribue à l'application avec une gravité bloquante ou majeure, un échec
   que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi.
-- Feu orange : rien de bloquant, mais tout n'est pas validé (anomalie mineure,
-  échec à vérifier, cas non testé, à relancer ou pas encore joué).
+- Feu orange : pas de point bloquant connu, mais tout n'est pas validé (anomalie
+  mineure, échec à vérifier, cas non testé, à relancer ou pas encore joué). Ce n'est
+  pas un feu vert : une personne doit regarder ces points avant de livrer.
 - Feu vert : tous les cas joués sont réussis.
 
 La gravité et la cause d'un échec viennent du diagnostic de l'IA (voir anomalie.py) :
@@ -174,7 +175,7 @@ def decider(lignes: list[Ligne]) -> tuple[str, str, list[str]]:
         return VERT, phrase, reserves
     restants = len(lignes) - reussis
     accord = "n'est pas validé" if restants == 1 else "ne sont pas validés"
-    return ORANGE, f"Rien de bloquant, mais {restants} cas sur {len(lignes)} {accord}.", reserves
+    return ORANGE, f"Pas de point bloquant connu, mais {restants} cas sur {len(lignes)} {accord}.", reserves
 
 
 def _tri(titre: str) -> tuple:
@@ -291,7 +292,8 @@ CHIFFRES = (("Réussis", (REUSSI,), "OK", "réussi", "réussis"),
 LIRE = (
     "Feu rouge : au moins un point à traiter avant de livrer. C'est un échec que l'IA attribue à l'application avec une "
     "gravité bloquante ou majeure, un échec que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi.",
-    "Feu orange : rien de bloquant, mais tout n'est pas validé (anomalie mineure, échec à vérifier, cas non testé).",
+    "Feu orange : pas de point bloquant connu, mais tout n'est pas validé (anomalie mineure, échec à vérifier, cas non "
+    "testé). Une personne doit regarder ces points avant de livrer.",
     "Feu vert : tous les cas joués sont réussis. Cela ne prouve pas l'absence de défaut ailleurs : la page ne parle que "
     "des cas joués.",
     "Un échec est constaté par le programme, sur une vérification réelle. Sa gravité et sa cause sont des avis de l'IA : "
@@ -311,10 +313,15 @@ def _court(texte: str, limite: int = 200) -> str:
     return texte if len(texte) <= limite else texte[: limite - 1].rstrip() + "…"
 
 
-def _nom(ligne: Ligne) -> str:
-    """Le code du cas s'il en a un (CT-02), sinon son titre."""
-    code = _CODE.match(ligne.titre)
-    return code.group(0).strip() if code else ligne.titre
+def _code(titre: str) -> str:
+    trouve = _CODE.match(titre)
+    return trouve.group(0).strip() if trouve else ""
+
+
+def _noms(lignes: list[Ligne]) -> dict[str, str]:
+    """Le nom court de chaque cas : son code (CT-02), ou son titre s'il n'en a pas ou le partage (scénarios d'une user story)."""
+    codes = [_code(ligne.titre) for ligne in lignes]
+    return {ligne.titre: code if code and codes.count(code) == 1 else ligne.titre for ligne, code in zip(lignes, codes)}
 
 
 def _constat(ligne: Ligne) -> str:
@@ -385,8 +392,10 @@ def chiffres(bilan: Synthese) -> list[tuple[str, int, str, str]]:
 
 def _changements(lignes: list[Ligne]) -> list[str]:
     """Régressions, corrections, cas toujours pas réussis et nouveaux cas, en une ligne chacun."""
+    courts = _noms(lignes)
+
     def noms(evolution, avec_date=False):
-        return [_nom(ligne) + (f" (depuis le {ligne.depuis:%d/%m})" if avec_date and ligne.depuis else "")
+        return [courts[ligne.titre] + (f" (depuis le {ligne.depuis:%d/%m})" if avec_date and ligne.depuis else "")
                 for ligne in lignes if ligne.evolution == evolution]
 
     lignes_page = []
@@ -417,21 +426,24 @@ def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
     page += [("note", "C'est une proposition : la décision reste humaine."),
              ("section", "En chiffres"), ("chiffres", chiffres(bilan))]
 
-    bloquants = [ligne for ligne in lignes if ligne.etat == BLOQUANT]
-    if bloquants:
-        page += [("section", "À traiter avant de livrer"),
-                 ("tableau", ["Cas", "Constat", "Pourquoi", "Depuis quand", "Détail"],
-                  [[_cas(l), _constat(l), _pourquoi(l), _depuis_quand(l), _detail(l, liens)] for l in bloquants])]
-    mineurs = [ligne for ligne in lignes if ligne.etat == MINEUR]
-    if mineurs:
-        page += [("section", "Anomalies mineures"),
-                 ("tableau", ["Cas", "Constat", "Depuis quand", "Détail"],
-                  [[_cas(l), _constat(l), _depuis_quand(l), _detail(l, liens)] for l in mineurs])]
-    a_voir = [ligne for ligne in lignes if ligne.etat in (A_VERIFIER, NON_TESTE, A_RELANCER)]
-    if a_voir:
-        page += [("section", "À vérifier par le testeur"),
-                 ("tableau", ["Cas", "Ce qui s'est passé", "État", "Depuis quand", "Détail"],
-                  [[_cas(l), _constat(l), _etat(l), _depuis_quand(l), _detail(l, liens)] for l in a_voir])]
+    def detail(ligne: Ligne):
+        return _detail(ligne, liens)
+
+    def tableau(titre_section: str, etats: tuple, colonnes: dict) -> list[tuple]:
+        """Une section et son tableau, une rangée par cas dans l'un de ces états. Rien si aucun cas n'y est."""
+        choisies = [ligne for ligne in lignes if ligne.etat in etats]
+        if not choisies:
+            return []
+        return [("section", titre_section),
+                ("tableau", list(colonnes), [[valeur(ligne) for valeur in colonnes.values()] for ligne in choisies])]
+
+    page += tableau("À traiter avant de livrer", (BLOQUANT,),
+                    {"Cas": _cas, "Constat": _constat, "Pourquoi": _pourquoi, "Depuis quand": _depuis_quand, "Détail": detail})
+    page += tableau("Anomalies mineures", (MINEUR,),
+                    {"Cas": _cas, "Constat": _constat, "Depuis quand": _depuis_quand, "Détail": detail})
+    page += tableau("À vérifier par le testeur", (A_VERIFIER, NON_TESTE, A_RELANCER),
+                    {"Cas": _cas, "Ce qui s'est passé": _constat, "État": _etat, "Depuis quand": _depuis_quand,
+                     "Détail": detail})
     pas_joues = [_cas(ligne) for ligne in lignes if ligne.etat == PAS_JOUE]
     if pas_joues:
         page += [("section", "Pas encore joués"), ("liste", pas_joues)]
@@ -445,9 +457,11 @@ def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
 
     for nom, groupes in (("Par exigence", par_exigence(lignes)), ("Par site", par_site(lignes))):
         if groupes:
+            mots = {etat: mot.replace("Validée", "Validé") if nom == "Par site" else mot
+                    for etat, mot in ETATS_GROUPE.items()}  # une exigence est validée, un site est validé
             page += [("section", nom),
                      ("tableau", [nom.removeprefix("Par ").capitalize(), "Cas", "Réussis", "État"],
-                      [[g.nom, str(g.cas), str(g.reussis), ETATS_GROUPE[g.etat]] for g in groupes])]
+                      [[groupe.nom, str(groupe.cas), str(groupe.reussis), mots[groupe.etat]] for groupe in groupes])]
             break  # les exigences d'abord ; les sites seulement si aucun cas ne nomme son exigence
 
     if bilan.executions:

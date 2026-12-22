@@ -75,7 +75,7 @@ def test_anomalie_mineure_feu_orange():
     bilan = synthetiser([execution("CT-01 Connexion"), execution("CT-02 Panier", "FAIL", diagnostic=avis("bug", "mineure"))])
     assert etats(bilan)["CT-02"] == synthese.MINEUR
     assert bilan.niveau == synthese.ORANGE
-    assert bilan.phrase == "Rien de bloquant, mais 1 cas sur 2 n'est pas validé."
+    assert bilan.phrase == "Pas de point bloquant connu, mais 1 cas sur 2 n'est pas validé."
     assert bilan.reserves == ["1 anomalie mineure"]
 
 
@@ -183,7 +183,7 @@ def test_perimetre_les_cas_prevus():
                         prevus=prevus)
     assert etats(bilan) == {"CT-01": synthese.NON_TESTE, "CT-02": synthese.PAS_JOUE}  # la priorité est celle du cas d'aujourd'hui
     assert bilan.niveau == synthese.ORANGE
-    assert bilan.phrase == "Rien de bloquant, mais 2 cas sur 2 ne sont pas validés."
+    assert bilan.phrase == "Pas de point bloquant connu, mais 2 cas sur 2 ne sont pas validés."
     assert bilan.reserves == ["1 cas non testé", "1 cas pas encore joué"]
     assert (bilan.lignes[0].priorite, bilan.lignes[0].exigence) == ("basse", "US-01 Compte")
     assert bilan.lignes[1].url == "https://boutique.exemple.fr/"
@@ -264,6 +264,7 @@ def test_page_en_markdown():
     assert "| Sans exigence | 2 | 0 | ❌ En échec |" in page
     assert "8 exécutions" not in page and "5 exécutions · 1 min 25 s de machine · 17 appels à l'IA · claude (claude-haiku-5-5)" in page
     assert "## Comment lire cette page" in page
+    assert "Une personne doit regarder ces points avant de livrer." in page  # le feu orange n'est pas un feu vert
     assert "—" not in page  # pas de tiret cadratin dans un document
 
 
@@ -296,6 +297,21 @@ def test_page_html_autonome_et_echappee():
     assert 'aria-label="2 réussis, 1 à traiter avant de livrer, 1 sous réserve, 1 non testé"' in page
     assert "<script" not in page and "<link" not in page and "http" not in page  # rien à charger : la page s'envoie telle quelle
     assert '<div class="defile"><table>' in page  # sur un téléphone, un tableau large défile sans élargir la page
+
+
+def test_page_par_site_et_scenarios_d_une_meme_user_story():
+    """Deux scénarios d'une user story ont le même code : la page les distingue par leur titre. Un site est « validé »."""
+    bilan = synthetiser([
+        execution("US-03 Panier : Ajouter un article", "PASS", jour=18, url="https://boutique.exemple.fr/"),
+        execution("US-03 Panier : Retirer un article", "PASS", jour=18, heure=10, url="https://boutique.exemple.fr/"),
+        execution("US-03 Panier : Ajouter un article", "FAIL", diagnostic=avis(), url="https://boutique.exemple.fr/"),
+        execution("US-03 Panier : Retirer un article", "PASS", heure=10, url="https://boutique.exemple.fr/"),
+        execution("CT-07 Virement", "PASS", heure=11, url="https://banque.exemple.fr/"),
+    ])
+    page = synthese.rendu_markdown(synthese.blocs(bilan))
+    assert "- 1 régression : US-03 Panier : Ajouter un article\n" in page
+    assert "- 1 nouveau cas : CT-07\n" in page
+    assert "| banque.exemple.fr | 1 | 1 | ✅ Validé |" in page and "| boutique.exemple.fr | 2 | 1 | ❌ En échec |" in page
 
 
 def test_liens_vers_les_rapports_depuis_un_autre_dossier():
@@ -381,3 +397,63 @@ def test_commande_sortie_redirigee_vers_un_fichier_windows(tmp_path, monkeypatch
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(tampon, encoding="cp1252", write_through=True))
     assert synthese.main(["--rapports", str(rapports_d_exemple(tmp_path / "rapports"))]) == 1
     assert "Feu rouge. 1 point à traiter avant de livrer." in tampon.getvalue().decode("cp1252")
+
+
+# --- Dans Alfred -----------------------------------------------------------------------------------
+
+from playwright.sync_api import expect  # noqa: E402
+
+from test_alfred import alfred, request  # noqa: E402, F401  (alfred : le serveur des tests, avec ses cas de démo)
+
+
+def test_api_synthese(alfred):  # noqa: F811
+    rapports_d_exemple(alfred.missions.reports_dir)
+    status, data = request(alfred, "POST", "/api/synthese", {"titre": "Boutique v1.2"})
+    assert status == 200, data
+    assert (data["niveau"], data["libelle"], data["phrase"]) == ("rouge", "Feu rouge", "1 point à traiter avant de livrer.")
+    assert data["reserves"] == ["1 anomalie majeure", "1 cas non testé"]
+    assert (data["periode"], data["cas"]) == ("Exécutions du 22/12/2026", 3)
+    assert [(c["libelle"], c["nombre"]) for c in data["chiffres"]] == [
+        ("Réussis", 1), ("À traiter avant de livrer", 1), ("Sous réserve", 0), ("Non testés", 1)]
+    status, page = request(alfred, "GET", data["fichiers"]["page"])
+    assert status == 200 and "<h1>Point de recette : Boutique v1.2</h1>" in page.decode()
+    lien = re.search(r'<a href="([^"]+anomalie\.md)">', page.decode()).group(1)  # relatif à la page : il mène au rapport du cas
+    assert data["fichiers"]["page"].rsplit("/", 1)[0] + "/" + lien == "/rapports/20261222-091000_ct_02/anomalie.md"
+    status, texte = request(alfred, "GET", data["fichiers"]["texte"])
+    assert status == 200 and texte.decode().startswith("# Point de recette : Boutique v1.2\n")
+
+
+def test_api_synthese_perimetre_et_demandes_refusees(alfred):  # noqa: F811
+    rapports_d_exemple(alfred.missions.reports_dir)
+    assert request(alfred, "GET", "/rapports/synthese.html")[0] == 404  # pas encore de page
+    status, data = request(alfred, "POST", "/api/synthese", {"dossier": "demo"})  # aucun cas du dossier n'a tourné
+    assert status == 200 and data["niveau"] == "aucun" and data["phrase"] == "Aucun cas joué sur cette période."
+    assert "fichiers" not in data and request(alfred, "GET", "/rapports/synthese.html")[0] == 404
+    status, data = request(alfred, "POST", "/api/synthese", {"depuis": "2026-12-23"})
+    assert status == 200 and data["niveau"] == "aucun"
+    for corps, message in (({"dossier": "../.."}, "Dossier de cas inconnu"), ({"dossier": "absent"}, "Dossier de cas inconnu"),
+                           ({"depuis": "22/12"}, "AAAA-MM-JJ")):
+        status, data = request(alfred, "POST", "/api/synthese", corps)
+        assert status == 400 and message in data["error"], corps
+
+
+def test_interface_point_pour_le_chef_de_projet(alfred, pw_page):  # noqa: F811
+    rapports_d_exemple(alfred.missions.reports_dir)
+    pw_page.goto(alfred.url)
+    pw_page.click("#bouton-synthese")
+    expect(pw_page.locator("#synthese-dossier option")).to_have_text(["Tous les cas joués", "demo"])
+    pw_page.fill("#synthese-titre", "Boutique v1.2")
+    pw_page.click("#synthese-lancer")
+    expect(pw_page.locator("#synthese-verdict")).to_have_text("Feu rouge : 1 point à traiter avant de livrer.")
+    expect(pw_page.locator("#synthese-reserves li")).to_have_text(["1 anomalie majeure", "1 cas non testé"])
+    expect(pw_page.locator("#synthese-chiffres")).to_have_text(
+        "Exécutions du 22/12/2026, 3 cas. Réussis : 1 · À traiter avant de livrer : 1 · Sous réserve : 0 · Non testés : 1")
+    liens = pw_page.locator("#synthese-liens a")
+    expect(liens).to_have_text(["Ouvrir la page", "Version texte"])
+    assert request(alfred, "GET", liens.first.get_attribute("href"))[0] == 200
+    pw_page.select_option("#synthese-dossier", "demo")
+    pw_page.click("#synthese-lancer")
+    expect(pw_page.locator("#synthese-message")).to_have_text("Aucun cas joué sur cette période.")
+    expect(pw_page.locator("#synthese-resultat")).to_be_hidden()
+    for phrase in ("Alfred, on peut livrer ?", "fais le point", "Prépare la synthèse pour le chef de projet"):
+        assert pw_page.evaluate("(t) => window.Alfred.comprendre(t).type", phrase) == "synthese", phrase

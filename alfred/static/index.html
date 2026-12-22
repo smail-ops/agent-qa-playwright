@@ -48,6 +48,7 @@
     <button class="bouton-trait" id="bouton-smoke" type="button">Smoke test d'un site</button>
     <button class="bouton-trait" id="bouton-audit" type="button">Audit d'un site</button>
     <button class="bouton-trait" id="bouton-tension" type="button">Test de tension</button>
+    <button class="bouton-trait" id="bouton-synthese" type="button">Point pour le chef de projet</button>
     <div class="detail" id="detail" hidden></div>
     <fieldset class="moteurs">
       <legend>Moteur de l'agent</legend>
@@ -401,6 +402,38 @@
         <thead><tr><th>Utilisateurs</th><th>État</th><th>95 % des pages en moins de</th><th>Échecs</th></tr></thead>
         <tbody id="tension-paliers"></tbody>
       </table>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="fenetre-synthese" aria-labelledby="synthese-nom">
+  <div class="fenetre-tete">
+    <h2 id="synthese-nom">Point pour le chef de projet</h2>
+    <div><button class="bouton-fichier" id="synthese-fermer" type="button">Fermer</button></div>
+  </div>
+  <div class="fenetre-corps">
+    <p class="reglage-note">Alfred relit les derniers résultats et propose un feu, vert, orange ou rouge : ce qu'il faut traiter avant de livrer, ce qui n'a pas été testé, ce qui a changé depuis la fois précédente. La page est calculée par des règles fixes, sans IA : elle ne coûte rien, et la décision reste la vôtre.</p>
+    <div class="prop-grille">
+      <label class="reglage">Cas à prendre en compte
+        <select id="synthese-dossier"><option value="">Tous les cas joués</option></select>
+      </label>
+      <label class="reglage">Depuis le (facultatif)
+        <input id="synthese-depuis" type="date">
+      </label>
+    </div>
+    <label class="reglage">Nom de la recette (facultatif)
+      <input id="synthese-titre" type="text" maxlength="120" autocomplete="off" placeholder="Boutique v1.2">
+    </label>
+    <p class="reglage-note">Sans date, Alfred prend le dernier jour où des tests ont tourné. Avec un dossier, les cas qui n'ont pas encore été joués apparaissent aussi. Une ligne « Priorité : haute » dans un cas le rend bloquant tant qu'il n'est pas réussi.</p>
+    <div class="prop-actions">
+      <button class="bouton-principal" id="synthese-lancer" type="button">Préparer le point</button>
+      <p class="message" id="synthese-message" role="status"></p>
+    </div>
+    <div class="smoke-suivi" id="synthese-resultat" hidden>
+      <p class="smoke-verdict" id="synthese-verdict"></p>
+      <ul class="synthese-reserves" id="synthese-reserves"></ul>
+      <p class="smoke-synthese" id="synthese-chiffres"></p>
+      <div class="smoke-liens" id="synthese-liens"></div>
     </div>
   </div>
 </dialog>

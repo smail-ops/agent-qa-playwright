@@ -17,6 +17,7 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir ce qui a changé depuis hier | **Audit** : vitesse, API, accessibilité, pannes, aspect des pages | non |
 | Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
+| Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, et ce qu'il reste à traiter | non |
 | Partir d'une page blanche | **Proposer** : il lit le site et écrit les user stories et les cas de test | oui |
 
 Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
@@ -79,6 +80,10 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 ![Le résultat d'un audit](docs/audit.png)
 
+Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA :
+
+![Le point pour le chef de projet](docs/point_de_recette.png)
+
 ## Pourquoi lui faire confiance
 
 **L'IA propose, le code vérifie.** Une IA se trompe, alors elle ne décide jamais du verdict.
@@ -127,6 +132,7 @@ La liste complète est [dans le guide](docs/GUIDE.md#limites-et-pistes).
 - [Écrire un cas de test](docs/GUIDE.md#écrire-un-cas-de-test)
 - [Les garde-fous](docs/GUIDE.md#les-garde-fous)
 - [La campagne de 20 cas sur 5 sites](docs/GUIDE.md#la-campagne-terrain)
+- [Le point pour le chef de projet](docs/GUIDE.md#le-point-pour-le-chef-de-projet)
 - [Le code, fichier par fichier](docs/GUIDE.md#structure-du-code)
 - [Un exemple de rapport](docs/exemple-demo/rapport.md)
 

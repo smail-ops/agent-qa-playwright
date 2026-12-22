@@ -24,6 +24,7 @@ Tout le détail est ici. Pour l'essentiel, le [README](../README.md) suffit.
 - [Audit d'un site](#audit-dun-site)
 - [Test de stabilité d'un cas](#test-de-stabilité-dun-cas)
 - [Test de tension](#test-de-tension)
+- [Le point pour le chef de projet](#le-point-pour-le-chef-de-projet)
 - [Import dans Squash TM](#import-dans-squash-tm)
 - [Tests du projet](#tests-du-projet)
 - [Structure du code](#structure-du-code)
@@ -42,6 +43,7 @@ On lui donne l'adresse d'un site, ou un cas de test écrit en français comme da
 | **Industrialiser** | Chaque exécution génère un test **pytest-playwright** (éléments désignés comme le recommande Playwright, par leur rôle et leur nom), un test **Robot Framework** (SeleniumLibrary), un **scénario Gherkin** exécutable et, si la page appelle son API, une **collection Postman** que **Newman** rejoue. Une **donnée unique** à chaque exécution (`{unique}`) et une **session réutilisée** évitent de recréer un compte ou de se reconnecter. Un parcours réussi est **mémorisé** et rejoué sans IA ; si le site change, l'IA répare le parcours (**auto-réparation**). Les cas de test s'importent dans **Squash TM**. |
 | **Analyser** | Quand un test échoue, il rédige la **fiche d'anomalie** (étapes pour reproduire, résultat obtenu et attendu, capture), avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique, le diagnostic s'appuie sur la **documentation officielle** de Playwright, liens à l'appui. |
 | **Piloter** | **Alfred**, une interface vocale, commente la mission en direct et répond aux questions : « pourquoi le dernier test a échoué ? », « refais le test de connexion sur le site de recette », « relance les tests en échec », « comment gère-t-on une iframe avec Robot Framework ? » (réponse tirée de la documentation officielle, avec le lien). |
+| **Décider** | Un **point pour le chef de projet** : un feu vert, orange ou rouge calculé sans IA à partir des derniers résultats, avec ce qu'il faut traiter avant de livrer, les cas non testés, les régressions et l'état de chaque exigence. |
 | **Se mesurer** | Une **campagne terrain** de 20 cas sur cinq sites d'entraînement, avec un verdict attendu pour chacun, lancée en **une commande** qui reprend où elle s'était arrêtée quand le quota du jour est épuisé, et un **bilan** qui compte les verdicts justes, les faux PASS, les faux FAIL, les appels au modèle et la durée. |
 
 L'IA propose, le programme vérifie : le verdict vient toujours des vérifications réelles, jamais de l'avis du modèle (voir [Les garde-fous](#les-garde-fous)).
@@ -384,6 +386,8 @@ Pour chaque résultat attendu, l'agent choisit la vérification la plus précise
 Les résultats attendus négatifs (« ne s'affiche pas », « ne contient pas ») sont contrôlés avec l'option « absent ». Comme Playwright, chaque vérification laisse quelques secondes à la page pour atteindre l'état attendu, et seul le texte visible compte : un message d'erreur caché dans la page n'est pas considéré comme affiché.
 
 Si ton cas dit « le titre « X » » ou « la page « X » », un mot du menu ne suffit pas : le programme exige un titre (h1 à h6), ou un texte affiché en dehors des liens, des boutons et des menus. Si la page n'a pas de titre à elle, écris plutôt « le lien « X » s'affiche » ou vérifie l'URL.
+
+Deux lignes facultatives, sous l'adresse, servent au [point pour le chef de projet](#le-point-pour-le-chef-de-projet) : `Priorité : haute` (ou `moyenne`, `basse`) et `Exigence : US-07 Paiement`.
 
 Un cas de test peut aussi s'écrire en **Gherkin**, dans un fichier `.feature` : une ligne `# URL : https://...`, une `Fonctionnalité:` et ses `Scénario:`. Chaque scénario apparaît dans Alfred et se lance comme un cas : les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » les résultats attendus.
 
@@ -809,6 +813,56 @@ python -m agent.tension https://site-de-recette --autorise-par "Prénom Nom, mai
 
 Tout est rangé dans `rapports/tension/AAAAMMJJ-HHMMSS/`.
 
+## Le point pour le chef de projet
+
+Le rapport d'un cas parle au testeur. Le chef de projet, lui, veut une réponse : est-ce qu'on peut livrer ? Le bouton « Point pour le chef de projet » relit les derniers résultats et écrit une page qui se lit en une minute :
+
+- **un feu**, vert, orange ou rouge, avec sa raison ;
+- **ce qu'il faut traiter avant de livrer**, puis les anomalies mineures ;
+- **ce qui reste à vérifier** : les cas non testés, et les échecs que l'IA attribue au test ou à l'environnement ;
+- **ce qui a changé** depuis le passage précédent : régressions, corrections, cas toujours pas réussis ;
+- **l'état de chaque exigence**, si les cas la nomment (sinon, de chaque site) ;
+- **l'effort** : exécutions, temps de machine, appels à l'IA.
+
+![Le point pour le chef de projet, calculé sur les sites jamais vus](point_de_recette.png)
+
+Tout est calculé par des règles fixes, sans IA : la page ne coûte rien et donne le même résultat à chaque fois.
+
+| Feu | Quand |
+|---|---|
+| Rouge | Au moins un point à traiter avant de livrer : un échec que l'IA attribue à l'application avec une gravité bloquante ou majeure, un échec que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi. |
+| Orange | Pas de point bloquant connu, mais tout n'est pas validé : anomalie mineure, échec à vérifier, cas non testé, à relancer ou pas encore joué. Ce n'est pas un feu vert : une personne doit regarder ces points avant de livrer. |
+| Vert | Tous les cas joués sont réussis. Cela ne prouve pas l'absence de défaut ailleurs : la page ne parle que des cas joués. |
+
+C'est une proposition, la décision reste humaine. Un échec est constaté par le programme, sur une vérification réelle. Sa gravité et sa cause, elles, viennent du diagnostic de l'IA : un testeur doit les confirmer. Exemple du 22 décembre 2026 : sur un vrai défaut de BlazeDemo, le verdict était juste (échec), mais l'IA a mis le test en cause. La page a rangé ce cas dans « à vérifier par le testeur », pas dans les réussites.
+
+Deux lignes facultatives, sous l'adresse du cas, rendent la page plus juste :
+
+```markdown
+# CT-12 Payer par carte
+URL : https://boutique.exemple.fr/panier
+Priorité : haute
+Exigence : US-07 Paiement
+```
+
+- `Priorité :` vaut `haute`, `moyenne` ou `basse`. C'est toi qui dis ce qui compte : un cas de priorité haute qui n'est pas réussi met le feu au rouge, quel que soit l'avis de l'IA.
+- `Exigence :` nomme l'exigence ou la user story que le cas vérifie. La page dit alors, pour chacune, si elle est validée, en échec ou à confirmer.
+- Dans un fichier Gherkin, la `Fonctionnalité:` est l'exigence de ses scénarios, et `@priorite-haute` leur priorité.
+
+Sans date, la page prend le dernier jour où des tests ont tourné, et pour chaque cas son dernier passage. Avec un dossier de cas, ceux qui n'ont pas encore été joués apparaissent aussi. On peut aussi le demander à Alfred : « on peut livrer ? », « fais le point ».
+
+En ligne de commande :
+
+```bash
+python -m agent.synthese
+python -m agent.synthese --cas cas_de_test/boutique --titre "Boutique v1.2"
+python -m agent.synthese --depuis 2026-12-20 --jusqua 2026-12-22
+```
+
+La page est écrite dans `rapports/synthese.html`, avec sa version texte (`synthese.md`) à coller dans un message. Le code de sortie suit le feu : 0 vert, 1 rouge, 2 orange. Une chaîne de livraison peut donc s'arrêter dessus.
+
+Limites : la page ne connaît que les cas joués par l'agent. Elle ne lit pas l'état des anomalies dans Jira ou Squash TM, et ses liens mènent aux rapports de cet ordinateur.
+
 ## Import dans Squash TM
 
 ```bash
@@ -817,7 +871,7 @@ python -m agent.squash
 
 La commande prépare l'import des cas de test dans Squash TM : un fichier Excel, `rapports/import_squash_tm.xlsx`, au format du modèle d'import (onglets `TEST_CASES` et `STEPS`). Dans Squash TM : espace Cas de test, Importer, format Excel.
 
-- Un cas Markdown devient un cas de test classique : sa référence est son code (CT-01), ses étapes deviennent des pas de test, ses résultats attendus le résultat attendu du dernier pas, ses préconditions le prérequis.
+- Un cas Markdown devient un cas de test classique : sa référence est son code (CT-01), ses étapes deviennent des pas de test, ses résultats attendus le résultat attendu du dernier pas, ses préconditions le prérequis. Sa ligne `Priorité :` donne l'importance.
 - Un fichier Gherkin devient un cas de test Gherkin, avec son script ; sa priorité (`@priorite-haute`) donne l'importance.
 - Les dossiers de `cas_de_test/` deviennent des dossiers de la bibliothèque, sous le projet : `--projet "Recette boutique"` donne son nom (le projet doit exister dans Squash TM). Un dossier précis s'exporte seul : `python -m agent.squash cas_de_test/terrain`.
 - Les mots de passe ne sont pas recopiés : « [mot de passe] » les remplace, et le prérequis indique où les trouver.
@@ -830,7 +884,7 @@ Les 528 tests du projet utilisent le site de démo local et le fournisseur `scri
 pytest
 ```
 
-Ils couvrent la lecture des cas de test (Markdown et Gherkin) et des réponses du modèle, la construction des requêtes Gemini et Claude (avec ou sans image), l'observation de la page (cadres, composants web, listes maison, libellés posés à côté des champs, cadres de publicité ignorés), les fenêtres JavaScript, l'attente d'un texte, le masquage des données personnelles, les familles de vérifications (dont l'attente d'une page qui change encore, les motifs et l'avis visuel), les règles de statut (FAIL forcé, PASS sans vérification refusé, arrêt après erreurs), la mémoire (rejeu sans appel au modèle, auto-réparation, cas modifié, autre site), la fiche d'anomalie, les mots de passe (repérés dans le cas, remplacés par un repère pour le modèle, tapés par le programme, absents du rapport, de la mémoire et des tests générés, rangés dans le `.env`), le masquage des noms et adresses, les actions au clavier et à la souris (touches, survol, double-clic, clic droit, défilement, nouvel onglet suivi puis quitté, fichier joint et chemin refusé, glisser-déposer, composant fermé ouvert par script, rejeu depuis la mémoire), le bandeau de cookies (outils connus, bandeau fait par le site, bouton « Accepter » hors bandeau jamais cliqué, attente d'un bandeau tardif, cas qui porte sur le bandeau, analyse d'un site), la recherche dans la documentation officielle (choix des pages, lecture des pages Docusaurus, docutils et libdoc, classement des parties, sources citées contrôlées, page injoignable, quota épuisé), les tests générés, l'analyse d'un site (connexion avec un compte de test, liens risqués jamais suivis, mot de passe jamais transmis), le contrôle des user stories et des cas proposés, le bilan de campagne (lecture du fichier de campagne, choix de la dernière exécution, classement des écarts, exécution coupée par le quota, période et site, rendu), la campagne en une commande (reprise après le quota, attente de son renouvellement), la donnée unique (remplacée pendant l'exécution, recréée par les tests générés, gardée comme `{unique}` dans la mémoire), les sessions (enregistrée, reprise, absente), les localisateurs recommandés par Playwright (vérifiés dans la page), Firefox, WebKit et l'iPhone émulé, la collection Postman (appels retenus, secrets en variables, rejeu), les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée de la vision (couleur des pixels lue dans la capture), la vérification « absent » dans les cadres et l'import Squash TM (relu avec openpyxl, sans mot de passe). Ils vérifient aussi la campagne terrain elle-même : vingt cas, quatre par site, un fichier par cas sur la bonne adresse, et aucun verdict ni piège annoncé dans le texte d'un cas. Le script pytest est rejoué tel quel. Les fichiers `.robot`, classique et Gherkin, sont exécutés par Robot Framework, avec un double de SeleniumLibrary piloté par Playwright (`tests/robot_double`) pour se passer de Chrome.
+Ils couvrent la lecture des cas de test (Markdown et Gherkin) et des réponses du modèle, la construction des requêtes Gemini et Claude (avec ou sans image), l'observation de la page (cadres, composants web, listes maison, libellés posés à côté des champs, cadres de publicité ignorés), les fenêtres JavaScript, l'attente d'un texte, le masquage des données personnelles, les familles de vérifications (dont l'attente d'une page qui change encore, les motifs et l'avis visuel), les règles de statut (FAIL forcé, PASS sans vérification refusé, arrêt après erreurs), la mémoire (rejeu sans appel au modèle, auto-réparation, cas modifié, autre site), la fiche d'anomalie, les mots de passe (repérés dans le cas, remplacés par un repère pour le modèle, tapés par le programme, absents du rapport, de la mémoire et des tests générés, rangés dans le `.env`), le masquage des noms et adresses, les actions au clavier et à la souris (touches, survol, double-clic, clic droit, défilement, nouvel onglet suivi puis quitté, fichier joint et chemin refusé, glisser-déposer, composant fermé ouvert par script, rejeu depuis la mémoire), le bandeau de cookies (outils connus, bandeau fait par le site, bouton « Accepter » hors bandeau jamais cliqué, attente d'un bandeau tardif, cas qui porte sur le bandeau, analyse d'un site), la recherche dans la documentation officielle (choix des pages, lecture des pages Docusaurus, docutils et libdoc, classement des parties, sources citées contrôlées, page injoignable, quota épuisé), les tests générés, l'analyse d'un site (connexion avec un compte de test, liens risqués jamais suivis, mot de passe jamais transmis), le contrôle des user stories et des cas proposés, le bilan de campagne (lecture du fichier de campagne, choix de la dernière exécution, classement des écarts, exécution coupée par le quota, période et site, rendu), la campagne en une commande (reprise après le quota, attente de son renouvellement), la donnée unique (remplacée pendant l'exécution, recréée par les tests générés, gardée comme `{unique}` dans la mémoire), les sessions (enregistrée, reprise, absente), les localisateurs recommandés par Playwright (vérifiés dans la page), Firefox, WebKit et l'iPhone émulé, la collection Postman (appels retenus, secrets en variables, rejeu), les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée de la vision (couleur des pixels lue dans la capture), la vérification « absent » dans les cadres, l'import Squash TM (relu avec openpyxl, sans mot de passe) et le point pour le chef de projet (règles du feu, période et périmètre, évolution depuis le passage précédent, état par exigence, page échappée, code de sortie de la commande, fenêtre d'Alfred). Ils vérifient aussi la campagne terrain elle-même : vingt cas, quatre par site, un fichier par cas sur la bonne adresse, et aucun verdict ni piège annoncé dans le texte d'un cas. Le script pytest est rejoué tel quel. Les fichiers `.robot`, classique et Gherkin, sont exécutés par Robot Framework, avec un double de SeleniumLibrary piloté par Playwright (`tests/robot_double`) pour se passer de Chrome.
 
 Les tests d'Alfred vérifient l'API, le flux en direct, l'arrêt d'une mission, la mémoire, l'annonce du diagnostic, les propositions, la conversation libre (contexte envoyé au modèle, actions contrôlées, mot de passe jamais prononcé, réponses tirées de la documentation et liens affichés), les protections du serveur et la compréhension des commandes vocales, puis pilotent dans l'interface des missions complètes, une analyse de site et un cas de test dicté puis lancé sur « vas-y ».
 
@@ -865,6 +919,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/resultat.py` | bilan lisible par un programme (`resultat.json`), relu par Alfred |
 | `agent/bilan.py` | bilan d'une campagne : verdicts obtenus comparés aux verdicts attendus, appels au modèle, durée |
 | `agent/campagne.py` | campagne entière en une commande, reprise après le quota du jour |
+| `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, règles fixes sans IA, page HTML et version texte |
 | `agent/codegen.py` | génération du script pytest-playwright |
 | `agent/codegen_robot.py` | génération du test Robot Framework (SeleniumLibrary) |
 | `agent/codegen_gherkin.py` | génération du scénario Gherkin et de sa version Robot Framework |
@@ -896,7 +951,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
 | `alfred/static/index.html` | la structure de la page et de ses fenêtres |
 | `alfred/static/css/` | l'apparence, en trois feuilles : la page, le poste d'Alfred, les fenêtres |
-| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js`, `commandes.js`, `conversation.js`, `reglages.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `propositions.js`) |
+| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js`, `commandes.js`, `conversation.js`, `reglages.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`) |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
 | `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |

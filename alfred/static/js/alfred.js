@@ -12,6 +12,7 @@ import { converser, executerAction } from "./conversation.js";
 import { Smoke } from "./smoke.js";
 import { Audit } from "./audit.js";
 import { Tension } from "./tension.js";
+import { Synthese } from "./synthese.js";
 import { Propositions } from "./propositions.js";
 import { majBoutonVoix, majRole, Reglages } from "./reglages.js";
 
@@ -45,6 +46,9 @@ function brancher() {
   $("tension-lancer").addEventListener("click", () => Tension.lancer());
   $("tension-demo").addEventListener("click", () => Tension.lancer(true));
   $("tension-arreter").addEventListener("click", () => Tension.arreter());
+  $("bouton-synthese").addEventListener("click", () => Synthese.ouvrir());
+  $("synthese-fermer").addEventListener("click", () => Synthese.fenetre().close());
+  $("synthese-lancer").addEventListener("click", () => Synthese.lancer());
   $("option-modele").addEventListener("change", () => Modele.choisir());
   $("propositions-fermer").addEventListener("click", () => Propositions.fenetre().close());
   $("onglet-site").addEventListener("click", () => Propositions.choisirOnglet("site"));
@@ -175,5 +179,5 @@ async function demarrer() {
 }
 
 // Utilisé par les tests de l'interface
-window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Modele, converser, executerAction };
+window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Synthese, Modele, converser, executerAction };
 demarrer();

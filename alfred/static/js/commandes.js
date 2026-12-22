@@ -7,6 +7,7 @@ import { ajusterMoteur } from "./moteur.js";
 import { arreter, lancer, relancerEchecs, testerStabilite } from "./mission.js";
 import { ouvrirFichier } from "./fichiers.js";
 import { converser } from "./conversation.js";
+import { Synthese } from "./synthese.js";
 
 // --- Commandes vocales ----------------------------------------------------------------
 const NOMBRES = { zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
@@ -19,6 +20,8 @@ export function comprendre(texte) {
   if (/^(qui es tu|qui etes vous|tu es qui|vous etes qui|t es qui|presente toi|presentez vous|comment tu t appelles|comment vous appelez vous|c est quoi ton nom|quel est ton nom|quel est votre nom|qui t a (cree|concu|fait|programme)|qui vous a (cree|concu|fait|programme)|qui est ton (createur|auteur))$/.test(t)) {
     return { type: "presenter" };
   }
+  // « On peut livrer ? », « fais le point », « la synthèse pour le chef de projet » : le point de recette, calculé sans IA
+  if (/\b(synthese|point de recette|(fais|faites|faire) le point|(on peut|peut on|pouvons nous) livrer)\b/.test(t)) return { type: "synthese" };
   const question = /\?\s*$/.test(texte.trim()) || /\b(pourquoi|comment|combien|quand|quel|quelle|quels|quelles|est ce que|qu est ce|lequel|laquelle)\b/.test(t);
   if (question) return { type: "inconnu" };
   if (/\b(arrete|arreter|stop|annule|annuler|interromps)\b/.test(t)) return { type: "arreter" };
@@ -63,6 +66,7 @@ export function executer(commande, texte = "") {
   if (commande.type === "arreter") return arreter();
   if (commande.type === "relancer_echecs") return relancerEchecs();
   if (commande.type === "stabilite") return testerStabilite();
+  if (commande.type === "synthese") return Synthese.preparer();
   if (commande.type === "lancer_courant") return lancer();
   if (commande.type === "lancer") {
     const cas = etat.cas.find((c) => c.code === commande.code);
@@ -75,7 +79,7 @@ export function executer(commande, texte = "") {
   if (commande.type === "ouvrir") return ouvrirFichier(commande.fichier);
   if (commande.type === "saluer") return annoncer(salutation(), { important: true });
   if (commande.type === "presenter") return annoncer(identite(), { important: true });
-  if (commande.type === "aide") return annoncer("Dites par exemple : lance la démo, lance le cas 1, relance les tests en échec, teste la stabilité, arrête, ou ouvre le rapport. Vous pouvez aussi me parler librement : pourquoi le dernier test a échoué ? Ou dictez-moi un cas de test.", { important: true });
+  if (commande.type === "aide") return annoncer("Dites par exemple : lance la démo, lance le cas 1, relance les tests en échec, teste la stabilité, fais le point, arrête, ou ouvre le rapport. Vous pouvez aussi me parler librement : pourquoi le dernier test a échoué ? Ou dictez-moi un cas de test.", { important: true });
   if (texte) return converser(texte);
   return annoncer("Je n'ai pas compris. Dites par exemple : lance la démo, ou lance le cas 1.", { important: true });
 }

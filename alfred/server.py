@@ -20,6 +20,8 @@ Routes :
     POST /api/quitter                   arrête la mission en cours, puis Alfred
     GET  /missions/<id>/<fichier>       captures, rapport et tests générés
     GET  /rapports/<dossier>/<fichier>  fichiers d'une exécution passée (Alfred les ouvre quand on les lui demande)
+    POST /api/synthese                  prépare le point pour le chef de projet (feu vert, orange ou rouge), sans IA
+    GET  /rapports/synthese.html        la page de ce point, et sa version texte (synthese.md)
 
 Sécurité : Alfred n'écoute que sur 127.0.0.1, refuse les requêtes dont l'en-tête
 Host n'est pas local (protection contre le « DNS rebinding »), refuse les POST
@@ -39,14 +41,16 @@ import socket
 import sys
 import threading
 import time
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 
-from agent import documentation
+from agent import documentation, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
+from agent.bilan import lire_executions
 from agent.memoire import Memory
 from agent.navigateur import choisir
 from agent.propositions import (
@@ -326,6 +330,9 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._mission_file(match.group(1), unquote(match.group(2)))
         if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/([\w.-]+)", path):
             return self._report_file(match.group(1), match.group(2))
+        if path in ("/rapports/synthese.html", "/rapports/synthese.md"):  # à côté des rapports : ses liens y mènent
+            return self._send_file(self.server.missions.reports_dir / path.rpartition("/")[2],
+                                   "text/html; charset=utf-8" if path.endswith(".html") else TEXT)
         if match := re.fullmatch(r"/api/smoke/(\d{8}-\d{6}b*)", path):
             return self._smoke_status(match.group(1))
         if match := re.fullmatch(r"/smoke/(\d{8}-\d{6}b*)/((?:captures/)?[\w.-]+)", path):
@@ -370,6 +377,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._stop_smoke(match.group(1), self.server.audit)
         if path == "/api/stabilite":
             return self._start_stability()
+        if path == "/api/synthese":
+            return self._synthese()
         if match := re.fullmatch(rf"/api/missions/({MISSION_ID})/stop", path):
             return self._stop_mission(match.group(1))
         if path == "/api/propositions/stories":
@@ -593,6 +602,44 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if not self._servable(path, root):
             return self._json(404, {"error": "Fichier introuvable."})
         self._send_file(path, MISSION_FILE_TYPES[path.suffix])
+
+    # --- Point pour le chef de projet ----------------------------------------------
+
+    def _synthese(self):
+        """Le point de recette, calculé à la demande et sans IA à partir des résultats, puis écrit avec les rapports.
+
+        « dossier » : un dossier de cas (sans sortir de cas_de_test/), pour voir aussi les cas pas encore joués ;
+        « depuis » : le premier jour de la période (AAAA-MM-JJ), sinon le dernier jour de tests ; « titre » : la recette.
+        """
+        try:
+            body = self._body()
+            try:
+                depuis = date.fromisoformat(str(body["depuis"])) if body.get("depuis") else None
+            except ValueError:
+                raise ValueError("La date doit être au format AAAA-MM-JJ, par exemple 2026-12-22.") from None
+            prevus = None
+            if body.get("dossier"):
+                racine = self.server.cases_dir.resolve()
+                dossier = (racine / str(body["dossier"])).resolve()
+                if not dossier.is_relative_to(racine) or not dossier.is_dir():
+                    raise ValueError("Dossier de cas inconnu.")
+                prevus = synthese.cas_du_dossier(dossier)
+                if not prevus:
+                    raise ValueError("Aucun cas de test dans ce dossier.")
+        except (ValueError, TypeError) as exc:
+            return self._json(400, {"error": str(exc)})
+        rapports = self.server.missions.reports_dir
+        bilan = synthese.synthetiser(lire_executions(rapports, code_obligatoire=False), depuis=depuis, prevus=prevus)
+        point = {"niveau": bilan.niveau, "libelle": synthese.FEUX[bilan.niveau][0], "phrase": bilan.phrase,
+                 "reserves": bilan.reserves, "periode": synthese.periode(bilan), "cas": len(bilan.lignes),
+                 "chiffres": [{"libelle": libelle, "nombre": nombre} for libelle, nombre, *_ in synthese.chiffres(bilan)]}
+        if bilan.niveau != synthese.AUCUN:
+            try:
+                synthese.ecrire(bilan, rapports / synthese.SORTIE, rapports=rapports, titre=str(body.get("titre") or "").strip()[:120])
+            except OSError as exc:
+                return self._json(500, {"error": f"Impossible d'écrire la page ({exc})."})
+            point["fichiers"] = {"page": "/rapports/synthese.html", "texte": "/rapports/synthese.md"}
+        self._json(200, point)
 
     # --- Cas de test -------------------------------------------------------------
 
