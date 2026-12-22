@@ -101,7 +101,16 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 Les 3 écarts viennent du même site, ParaBank, qui affichait sa propre erreur interne ce jour-là. Sur les 4 autres, c'est 16 sur 16.
 
-À savoir : ces 20 cas ont aussi servi à améliorer Alfred. Sur un site qu'il n'a jamais vu, attends-toi à un peu moins bien. Une [deuxième campagne](cas_de_test/jamais_vus/campagne_jamais_vus.md) est prête pour le mesurer : 10 cas sur 10 sites inconnus. [Le détail, cas par cas](docs/GUIDE.md#le-résultat-du-22-décembre-2026).
+Ces 20 cas ont aussi servi à améliorer Alfred. J'ai donc fait une [deuxième mesure](cas_de_test/jamais_vus/campagne_jamais_vus.md) le même jour, sur 10 sites qu'il n'avait jamais vus, au premier passage :
+
+| | Claude Haiku 5.5 | Claude Opus 5.6 |
+|---|---|---|
+| Verdicts justes | **7 sur 10** | **8 sur 10** |
+| « Réussi » annoncé à tort | **0** | **0** |
+| Appels à l'IA | 104 | 93 |
+| Durée | 4 min 31 s | 4 min 09 s |
+
+Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, et une longue page qu'il ne lisait pas en entier. C'est corrigé depuis, et trois sites neufs attendent la prochaine mesure. [Le détail, cas par cas](docs/GUIDE.md#la-campagne-jamais-vus).
 
 ## Ses limites
 

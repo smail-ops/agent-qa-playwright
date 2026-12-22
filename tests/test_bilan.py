@@ -44,17 +44,20 @@ SITES = {  # site de la campagne : adresse de ses cas
 
 JAMAIS_VUS = TERRAIN.parent / "jamais_vus" / "campagne_jamais_vus.md"
 SITES_JAMAIS_VUS = {
-    "Toolshop": "practicesoftwaretesting.com",
     "To Do List": "todolist.james.am",
     "BlazeDemo": "blazedemo.com",
     "TodoMVC": "demo.playwright.dev",
-    "Coffee Cart": "coffee-cart.app",
     "Automation Bookstore": "automationbookstore.dev",
     "XYZ Bank": "www.globalsqa.com",
     "Hotel Planisphere": "hotel-example-site.takeyaqa.dev",
-    "Sweet Shop": "sweetshop.netlify.app",
     "Parking Calculator": "www.shino.de",
+    "React Shopping Cart": "react-shopping-cart-67954.firebaseapp.com",
+    "Super Calculator": "juliemr.github.io",
+    "Demoblaze": "www.demoblaze.com",
 }
+
+# Cas qui ont révélé un défaut d'Alfred : rejoués pour vérifier qu'il ne revient pas
+NON_REGRESSION = TERRAIN.parent / "non_regression" / "campagne_non_regression.md"
 
 MINI = """# Campagne d'essai
 
@@ -115,7 +118,7 @@ def test_campagne_jamais_vus():
     """Dix cas, un fichier par cas, sur des sites absents de tout le reste du projet."""
     texte = JAMAIS_VUS.read_text(encoding="utf-8")
     cas = lire_campagne(texte)
-    assert [c.code for c in cas] == [f"CT-{numero}" for numero in range(41, 51)]
+    assert [c.code for c in cas] == [f"CT-{numero}" for numero in (42, 43, 44, 46, 47, 48, 50, 51, 52, 53)]
     assert sorted((JAMAIS_VUS.parent / c.fichier).resolve() for c in cas) == sorted(
         path.resolve() for path in JAMAIS_VUS.parent.glob("CT-*.md"))
     verdicts = Counter(c.verdict for c in cas)
@@ -134,8 +137,16 @@ def test_campagne_jamais_vus():
     assert len(sans_adresse) == 1 and {c.verdict for c in cas if c.code in textes} == {"PASS", "FAIL"}
 
 
-@pytest.mark.parametrize("fichier", sorted([*TERRAIN.rglob("CT-*.md"), *JAMAIS_VUS.parent.glob("CT-*.md")]),
-                         ids=lambda path: path.name[:5])
+def test_campagne_non_regression():
+    """Les cas sortis de la campagne « jamais vus » gardent leur fichier et leur verdict attendu."""
+    cas = lire_campagne(NON_REGRESSION.read_text(encoding="utf-8"))
+    assert [(c.code, c.verdict) for c in cas] == [("CT-41", "PASS"), ("CT-45", "PASS"), ("CT-49", "FAIL")]
+    assert sorted((NON_REGRESSION.parent / c.fichier).resolve() for c in cas) == sorted(
+        path.resolve() for path in NON_REGRESSION.parent.glob("CT-*.md"))
+
+
+@pytest.mark.parametrize("fichier", sorted([*TERRAIN.rglob("CT-*.md"), *JAMAIS_VUS.parent.glob("CT-*.md"),
+                                            *NON_REGRESSION.parent.glob("CT-*.md")]), ids=lambda path: path.name[:5])
 def test_un_cas_ne_trahit_pas_son_verdict(fichier):
     """Le modèle lit tout le texte du cas : il ne doit y trouver ni le verdict attendu, ni l'annonce d'un piège."""
     texte = fichier.read_text(encoding="utf-8")

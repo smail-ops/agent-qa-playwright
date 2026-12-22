@@ -577,13 +577,31 @@ Deux précautions pour lire ce score. Les 20 cas ont servi à améliorer l'agent
 
 ### La campagne « jamais vus »
 
-[`cas_de_test/jamais_vus/campagne_jamais_vus.md`](../cas_de_test/jamais_vus/campagne_jamais_vus.md) contient 10 cas sur 10 sites qu'Alfred n'a jamais vus : 6 parcours qui marchent et 4 vrais défauts. Elle mesure ce qu'il vaut sur un site inconnu. Seul le premier passage compte : dès qu'un cas sert à corriger Alfred, il rejoint la campagne terrain et un nouveau cas le remplace.
+[`cas_de_test/jamais_vus/campagne_jamais_vus.md`](../cas_de_test/jamais_vus/campagne_jamais_vus.md) contient 10 cas sur 10 sites qu'Alfred n'a jamais vus : 6 parcours qui marchent et 4 vrais défauts. Elle mesure ce qu'il vaut sur un site inconnu. Seul le premier passage compte : dès qu'un cas sert à corriger Alfred, il rejoint la [campagne de non-régression](../cas_de_test/non_regression/campagne_non_regression.md) et un nouveau cas le remplace.
 
 ```bash
 python -m agent.campagne --campagne cas_de_test/jamais_vus/campagne_jamais_vus.md --headed --provider claude
 ```
 
 Chaque campagne a son propre bilan (`rapports/bilan_campagne_jamais_vus.md`) et sa propre reprise : en lancer une n'efface pas l'autre.
+
+Premier passage, le 22 décembre 2026, sans la mémoire des parcours :
+
+| Cas | Site | Attendu | Haiku 5.5 | Opus 5.6 |
+|---|---|---|---|---|
+| CT-41 | Toolshop, tri par prix | PASS | BLOQUÉ | PASS |
+| CT-42 | To Do List | FAIL | FAIL | FAIL |
+| CT-43 | BlazeDemo | FAIL | FAIL | FAIL |
+| CT-44 | TodoMVC | PASS | PASS | PASS |
+| CT-45 | Coffee Cart | PASS | BLOQUÉ | BLOQUÉ |
+| CT-46 | Automation Bookstore | PASS | PASS | PASS |
+| CT-47 | XYZ Bank | PASS | PASS | PASS |
+| CT-48 | Hotel Planisphere | PASS | PASS | PASS |
+| CT-49 | Sweet Shop | FAIL | BLOQUÉ | BLOQUÉ |
+| CT-50 | Parking Calculator | FAIL | FAIL | FAIL |
+| **Justes** | | | **7 sur 10** | **8 sur 10** |
+
+Aucun faux PASS et aucun faux FAIL : quand Alfred se trompe ici, c'est en disant qu'il est bloqué. Les trois cas bloqués ont montré trois défauts d'Alfred, corrigés ensuite : il ne voyait pas les liens sans adresse ni les éléments qui écoutent le clic, et ne lisait que le début d'une longue page. CT-41, CT-45 et CT-49 ont rejoint la campagne de non-régression, remplacés par CT-51, CT-52 et CT-53.
 
 ## Résultats
 
@@ -871,6 +889,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `donnees_de_test/` | les fichiers que l'agent peut joindre à un formulaire (action upload) |
 | `cas_de_test/terrain/` | campagne terrain : 20 cas sur cinq sites, et `campagne.md`, leurs verdicts attendus |
 | `cas_de_test/jamais_vus/` | campagne « jamais vus » : 10 cas sur 10 sites inconnus, et `campagne_jamais_vus.md`, leurs verdicts attendus |
+| `cas_de_test/non_regression/` | cas qui ont révélé un défaut, rejoués pour vérifier qu'il ne revient pas |
 | `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections |
 | `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
 | `alfred/narration.py` | phrases affichées et prononcées par Alfred |
