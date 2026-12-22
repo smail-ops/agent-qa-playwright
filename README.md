@@ -88,6 +88,21 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - Plus de 500 tests automatiques vérifient Alfred lui-même.
 
+## Son score
+
+20 cas sur 5 sites d'entraînement, avec la bonne réponse écrite à l'avance. Lancés le 22 décembre 2026 avec Claude Haiku 5.5 :
+
+| | |
+|---|---|
+| Verdicts justes | **17 sur 20** |
+| « Réussi » annoncé à tort | **0** |
+| Appels à l'IA | 149, soit 7 ou 8 par cas |
+| Durée | 7 minutes |
+
+Les 3 écarts viennent du même site, ParaBank, qui affichait sa propre erreur interne ce jour-là. Sur les 4 autres, c'est 16 sur 16.
+
+À savoir : ces 20 cas ont aussi servi à améliorer Alfred. Sur un site qu'il n'a jamais vu, attends-toi à un peu moins bien. [Le détail, cas par cas](docs/GUIDE.md#le-résultat-du-22-décembre-2026).
+
 ## Ses limites
 
 - Il ne remplace pas un testeur. Il enlève le répétitif.

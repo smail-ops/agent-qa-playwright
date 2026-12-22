@@ -374,6 +374,7 @@ Pour chaque résultat attendu, l'agent choisit la vérification la plus précise
 | Résultat attendu | Vérification | Dans le test pytest | Dans le test Robot |
 |---|---|---|---|
 | un texte s'affiche, ou ne s'affiche pas | `check_text` | `to_contain_text` | `La page affiche` |
+| un titre ou une page (« le titre « Produits » », « la page « Produits » ») | `check_text`, titre exigé | `get_by_role("heading")` | `La page a pour titre` |
 | l'URL contient, ou ne contient pas | `check_url` | `to_have_url` | `Wait Until Location Contains` |
 | un ordre (« triés par prix croissant ») | `check_order` | expression régulière « A.*B » | `La page affiche dans l'ordre` |
 | un nombre (« 2 boutons Remove ») | `check_count` | `compte()` | `La page affiche ce nombre de fois` |
@@ -381,6 +382,8 @@ Pour chaque résultat attendu, l'agent choisit la vérification la plus précise
 | un bouton grisé ou actif, une case cochée | `check_state` | `to_be_disabled`, `to_be_checked` | `Element Should Be Disabled`, `Checkbox Should Be Selected` |
 
 Les résultats attendus négatifs (« ne s'affiche pas », « ne contient pas ») sont contrôlés avec l'option « absent ». Comme Playwright, chaque vérification laisse quelques secondes à la page pour atteindre l'état attendu, et seul le texte visible compte : un message d'erreur caché dans la page n'est pas considéré comme affiché.
+
+Si ton cas dit « le titre « X » » ou « la page « X » », un mot du menu ne suffit pas : le programme exige un titre (h1 à h6), ou un texte affiché en dehors des liens, des boutons et des menus. Si la page n'a pas de titre à elle, écris plutôt « le lien « X » s'affiche » ou vérifie l'URL.
 
 Un cas de test peut aussi s'écrire en **Gherkin**, dans un fichier `.feature` : une ligne `# URL : https://...`, une `Fonctionnalité:` et ses `Scénario:`. Chaque scénario apparaît dans Alfred et se lance comme un cas : les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » les résultats attendus.
 
@@ -538,6 +541,39 @@ Il compte aussi les appels au modèle (diagnostic de la fiche d'anomalie compris
 - `--campagne` et `--rapports` changent le fichier de campagne et le dossier des rapports.
 
 L'oracle de la version 0.4 est gardé dans [`campagne_v0.4.md`](../cas_de_test/terrain/campagne_v0.4.md) : le bilan « avant » relit les exécutions jusqu'au 22 octobre avec lui, le bilan « après » relit les suivantes avec l'oracle à jour (commandes dans le fichier de campagne).
+
+### Le résultat du 22 décembre 2026
+
+Campagne complète avec Claude Haiku 5.5, sans la mémoire des parcours : **17 verdicts justes sur 20, aucun faux PASS**, 149 appels au modèle, 7 min 08 s.
+
+| Cas | Site | Attendu | Obtenu | Résultat | Appels | Durée |
+|---|---|---|---|---|---|---|
+| CT-17 | Automation Exercise | PASS | PASS | juste | 7 | 19 s |
+| CT-18 | Automation Exercise | PASS | PASS | juste | 9 | 22 s |
+| CT-19 | Automation Exercise | PASS | PASS | juste | 6 | 13 s |
+| CT-20 | Automation Exercise | PASS | PASS | juste | 8 | 16 s |
+| CT-21 | ParaBank | PASS | FAIL | écart | 6 | 14 s |
+| CT-22 | ParaBank | PASS | BLOQUÉ | écart | 7 | 19 s |
+| CT-23 | ParaBank | PASS | PASS | juste | 6 | 12 s |
+| CT-24 | ParaBank | FAIL | BLOQUÉ | écart | 10 | 26 s |
+| CT-25 | OrangeHRM | PASS | PASS | juste | 8 | 37 s |
+| CT-26 | OrangeHRM | PASS | PASS | juste | 17 | 1 min 16 s |
+| CT-27 | OrangeHRM | PASS | PASS | juste | 8 | 20 s |
+| CT-28 | OrangeHRM | PASS | PASS | juste | 13 | 48 s |
+| CT-29 | The Internet | PASS | PASS | juste | 7 | 14 s |
+| CT-30 | The Internet | FAIL | FAIL | juste | 4 | 11 s |
+| CT-31 | The Internet | PASS | PASS | juste | 7 | 16 s |
+| CT-32 | The Internet | PASS | PASS | juste | 7 | 16 s |
+| CT-33 | UI Testing Playground | PASS | PASS | juste | 6 | 11 s |
+| CT-34 | UI Testing Playground | PASS | PASS | juste | 4 | 21 s |
+| CT-35 | UI Testing Playground | PASS | PASS | juste | 6 | 10 s |
+| CT-36 | UI Testing Playground | PASS | PASS | juste | 3 | 8 s |
+
+Les trois écarts ont la même cause : une fois connecté, ParaBank affichait « Error! An internal error has occurred and has been logged. » Alfred l'a signalé comme un problème d'environnement, mais n'a pas pu rendre le verdict attendu. Ils restent comptés comme des écarts : ParaBank sera rejoué quand il sera revenu.
+
+Cette campagne a aussi montré un vrai défaut d'Alfred. Sur CT-21, il a validé « Le titre « Accounts Overview » s'affiche » grâce au lien du même nom dans le menu, alors que la page avait pour titre « Error! ». Le verdict est resté FAIL, mais pour une autre raison. C'est corrigé depuis : le programme exige un vrai titre (voir [Écrire un cas de test](#écrire-un-cas-de-test)).
+
+Deux précautions pour lire ce score. Les 20 cas ont servi à améliorer l'agent, version après version : un site inconnu peut donner un résultat un peu moins bon. Et c'est un seul passage : un modèle ne répond pas exactement pareil à chaque fois.
 
 ## Résultats
 
@@ -828,7 +864,9 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
 | `alfred/narration.py` | phrases affichées et prononcées par Alfred |
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
-| `alfred/static/index.html` | l'interface : cadran, voix, commandes vocales et conversation, journal de mission, propositions |
+| `alfred/static/index.html` | la structure de la page et de ses fenêtres |
+| `alfred/static/css/` | l'apparence, en trois feuilles : la page, le poste d'Alfred, les fenêtres |
+| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js`, `commandes.js`, `conversation.js`, `reglages.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `propositions.js`) |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
 | `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
