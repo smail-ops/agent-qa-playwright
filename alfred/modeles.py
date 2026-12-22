@@ -1,0 +1,44 @@
+"""Choix du modèle de chaque moteur, depuis l'interface : enregistré dans le fichier .env de l'ordinateur.
+
+CLAUDE_MODEL et GEMINI_MODEL sont lus à chaque mission (agent/providers.py) et à chaque smoke test :
+le nouveau choix vaut dès la mission suivante, sans relancer Alfred.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+CLES = {"claude": "CLAUDE_MODEL", "gemini": "GEMINI_MODEL"}
+NOM = re.compile(r"[a-z0-9][a-z0-9.\-]{2,63}")
+
+# Proposés dans la liste ; le modèle déjà enregistré y est ajouté s'il n'y figure pas.
+SUGGESTIONS = {
+    "claude": [
+        {"id": "claude-haiku-5-5", "libelle": "Haiku 5.5 (économique)"},
+        {"id": "claude-sonnet-5-5", "libelle": "Sonnet 5.5 (plus fin)"},
+        {"id": "claude-opus-5-5", "libelle": "Opus 5.5 (le plus puissant)"},
+    ],
+    "gemini": [
+        {"id": "gemini-flash-latest", "libelle": "Gemini Flash (gratuit)"},
+        {"id": "gemini-flash-lite-latest", "libelle": "Flash-Lite (plus léger)"},
+        {"id": "gemini-pro-latest", "libelle": "Gemini Pro (plus fin)"},
+    ],
+}
+
+
+def enregistrer(moteur: str, modele: str, env_path: Path) -> str:
+    """Enregistre le modèle du moteur dans le .env, sans toucher aux autres lignes (clés d'API comprises)."""
+    cle = CLES.get(str(moteur))
+    if cle is None:
+        raise ValueError("Moteur inconnu : choisissez Claude ou Gemini.")
+    modele = str(modele).strip()
+    if not NOM.fullmatch(modele):
+        raise ValueError("Nom de modèle invalide : lettres minuscules, chiffres, points et tirets.")
+    lignes = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    lignes = [ligne for ligne in lignes if not ligne.startswith(f"{cle}=")]
+    lignes.append(f"{cle}={modele}")
+    env_path.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    os.environ[cle] = modele
+    return modele

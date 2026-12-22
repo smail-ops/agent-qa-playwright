@@ -27,3 +27,6 @@ selenium-screenshot-*.png
 propositions/
 
 .DS_Store
+
+# Copies de sécurité locales avant une mise à jour
+_sauvegarde_avant_smoke/

@@ -169,7 +169,7 @@ main {
 .options { margin-top: 16px; display: grid; gap: 10px; font-size: 14px; }
 .options label { display: flex; align-items: center; gap: 10px; }
 .options input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--holo); margin: 0; }
-.options input[type="number"], .options select {
+.options input[type="number"], .options select, .ligne-modele select {
   width: 64px; background: var(--abysse-2); border: 1px solid var(--trait-fort); border-radius: 3px;
   padding: 4px 6px; font-variant-numeric: tabular-nums;
 }
@@ -346,6 +346,22 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
 #fenetre-propositions { width: min(880px, 94vw); }
 #fenetre-propositions .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
 #fenetre-propositions .reglage { margin-bottom: 0; }
+#fenetre-smoke { width: min(720px, 94vw); }
+#fenetre-smoke .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
+#fenetre-smoke .reglage { margin-bottom: 0; }
+.ligne-modele { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--brume); }
+.ligne-modele select { flex: 1; min-width: 0; }
+.smoke-suivi { display: grid; gap: 8px; }
+.smoke-jauge { height: 6px; border-radius: 3px; background: var(--trait-fort); overflow: hidden; }
+.smoke-jauge span { display: block; height: 100%; width: 0; background: var(--holo); }
+.smoke-journal { margin: 0; max-height: 150px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--brume); white-space: pre-wrap; word-break: break-all; }
+.smoke-verdict { font-size: 20px; font-weight: 600; margin: 0; }
+.smoke-verdict[data-verdict="KO"] { color: var(--rouge); }
+.smoke-verdict[data-verdict="OK avec réserves"], .smoke-verdict[data-verdict="Non concluant"] { color: var(--ambre); }
+.smoke-verdict[data-verdict="OK"] { color: var(--vert); }
+.smoke-synthese { margin: 0; font-size: 14px; line-height: 1.5; }
+.smoke-liens { display: flex; flex-wrap: wrap; gap: 10px; }
+.smoke-liens a { text-decoration: none; }
 .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--trait); }
 .onglet { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--brume); font-size: 14px; }
 .onglet[aria-selected="true"] { color: var(--glace); border-bottom-color: var(--holo); }
@@ -446,6 +462,7 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
     <ul class="liste-cas" id="liste-cas"></ul>
     <button class="bouton-trait" id="bouton-ecrire" type="button">Écrire un cas de test</button>
     <button class="bouton-trait" id="bouton-proposer" type="button">Proposer des user stories et des tests</button>
+    <button class="bouton-trait" id="bouton-smoke" type="button">Smoke test d'un site</button>
     <div class="detail" id="detail" hidden></div>
     <fieldset class="moteurs">
       <legend>Moteur de l'agent</legend>
@@ -455,6 +472,9 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
         <label><input type="radio" name="moteur" value="scripted"><span>Démo sans IA</span></label>
       </div>
       <p class="aide" id="aide-moteur"></p>
+      <label class="ligne-modele" id="ligne-modele" hidden>Modèle
+        <select id="option-modele"></select>
+      </label>
     </fieldset>
     <div class="options">
       <label><input type="checkbox" id="option-fenetre"> Montrer la fenêtre du navigateur</label>
@@ -623,6 +643,50 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
       <p class="message" id="prop-message" role="status"></p>
     </div>
     <div class="prop-resultats" id="prop-resultats"></div>
+  </div>
+</dialog>
+
+<dialog id="fenetre-smoke" aria-labelledby="smoke-titre">
+  <div class="fenetre-tete">
+    <h2 id="smoke-titre">Smoke test d'un site</h2>
+    <div><button class="bouton-fichier" id="smoke-fermer" type="button">Fermer</button></div>
+  </div>
+  <div class="fenetre-corps">
+    <p class="reglage-note">Alfred vérifie la page de départ et ses liens internes : chargement, code HTTP, temps de réponse, erreurs JavaScript, éléments en échec. Il ne modifie rien sur le site. Le rapport est écrit pour un PO : verdict, synthèse, anomalies avec capture, puis une annexe technique.</p>
+    <label class="reglage">Adresse du site
+      <input id="smoke-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://...">
+    </label>
+    <div class="prop-grille">
+      <label class="reglage">Pages au maximum
+        <input id="smoke-max" type="number" min="1" max="200" step="1" value="25">
+      </label>
+      <label class="reglage">Projet Squash TM (facultatif)
+        <input id="smoke-squash" type="text" spellcheck="false" autocomplete="off" placeholder="Nom exact du projet">
+      </label>
+      <label class="reglage">Identifiant de test (facultatif)
+        <input id="smoke-identifiant" type="text" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="reglage">Mot de passe de test
+        <input id="smoke-mot-de-passe" type="password" autocomplete="off">
+      </label>
+    </div>
+    <p class="reglage-note">Identifiants : pour les pages protégées par une authentification du navigateur. Le mot de passe sert le temps du test : il n'est ni envoyé au modèle, ni enregistré. Avec un projet Squash TM, Alfred prépare aussi le fichier d'import Excel (un cas de test par page).</p>
+    <label class="prop-option"><input type="checkbox" id="smoke-fenetre"> Montrer la fenêtre du navigateur</label>
+    <div class="prop-actions">
+      <button class="bouton-principal" id="smoke-lancer" type="button">Lancer le smoke test</button>
+      <button class="bouton-fichier" id="smoke-arreter" type="button" hidden>Arrêter</button>
+      <p class="message" id="smoke-message" role="status"></p>
+    </div>
+    <div class="smoke-suivi" id="smoke-resultat" hidden>
+      <p class="smoke-verdict" id="smoke-verdict"></p>
+      <p class="smoke-synthese" id="smoke-synthese"></p>
+      <div class="smoke-liens" id="smoke-liens"></div>
+    </div>
+    <div class="smoke-suivi" id="smoke-suivi" hidden>
+      <p class="message" id="smoke-avancement"></p>
+      <div class="smoke-jauge"><span id="smoke-jauge"></span></div>
+      <pre class="smoke-journal" id="smoke-journal"></pre>
+    </div>
   </div>
 </dialog>
 
@@ -990,7 +1054,8 @@ URL : https://www.saucedemo.com/
     const infos = etat.statut ? etat.statut.providers[etat.moteur] : null;
     if (etat.moteur === "scripted") { aide.dataset.ton = ""; aide.textContent = "Rejoue un scénario enregistré : aucune clé d'API nécessaire."; }
     else if (infos && !infos.ready) { aide.dataset.ton = "alerte"; aide.textContent = infos.hint; }
-    else { aide.dataset.ton = ""; aide.textContent = infos ? `Modèle : ${infos.model}` : ""; }
+    else { aide.dataset.ton = ""; aide.textContent = ""; }
+    Modele.remplir(etat.moteur);
     const pret = etat.moteur === "scripted" || moteurPret(etat.moteur);
     const pastille = $("moteur-etat");
     pastille.dataset.pret = pret ? "oui" : "non";
@@ -1015,7 +1080,7 @@ URL : https://www.saucedemo.com/
     $("bouton-lancer").disabled = !peutLancer();
     $("bouton-lancer").hidden = enCours;
     $("bouton-arret").hidden = !enCours;
-    for (const b of document.querySelectorAll(".carte-cas, #bouton-ecrire, #bouton-proposer, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
+    for (const b of document.querySelectorAll(".carte-cas, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
       if (b.name === "moteur" && b.value === "scripted" && !(etat.selection && etat.selection.demo)) continue;
       b.disabled = enCours;
     }
@@ -1529,6 +1594,132 @@ URL : https://www.saucedemo.com/
     },
   };
 
+  // --- Modèle de chaque moteur : choisi ici, enregistré dans le .env de l'ordinateur ----------
+  const Modele = {
+    remplir(moteur) {
+      const ligne = $("ligne-modele"), liste = $("option-modele");
+      const infos = etat.statut ? etat.statut.providers[moteur] : null;
+      const suggestions = (etat.statut && etat.statut.modeles && etat.statut.modeles[moteur]) || [];
+      ligne.hidden = moteur === "scripted" || !infos;
+      if (ligne.hidden) return;
+      liste.replaceChildren();
+      const options = suggestions.map((m) => [m.id, m.libelle]);
+      if (!options.some(([id]) => id === infos.model)) options.unshift([infos.model, infos.model]);
+      for (const [id, libelle] of options) {
+        const option = element("option", "", libelle);
+        option.value = id;
+        liste.append(option);
+      }
+      liste.value = infos.model;
+      liste.dataset.moteur = moteur;
+    },
+    async choisir() {
+      const liste = $("option-modele"), moteur = liste.dataset.moteur;
+      try {
+        const reponse = await api("/api/modele", { method: "POST", corps: { moteur, modele: liste.value } });
+        etat.statut.providers = reponse.providers;
+        ajusterMoteur();
+        annoncer(`Modèle de ${NOMS_MOTEURS[moteur]} : ${reponse.modele}. Il servira dès la prochaine mission.`, { parler: false });
+      } catch (erreur) {
+        annoncer(erreur.message, { important: true });
+        this.remplir(moteur);
+      }
+    },
+  };
+
+  // --- Smoke test d'un site : vérification rapide, rapport pour un PO ----------------------
+  const Smoke = {
+    id: null, minuterie: null,
+    fenetre() { return $("fenetre-smoke"); },
+    ouvrir() {
+      if (!$("smoke-url").value) $("smoke-url").value = memoire.lire("smoke-url") || (etat.selection && etat.selection.url) || "";
+      this.majModele();
+      this.fenetre().showModal();
+      if (!this.id) $("smoke-url").focus();
+    },
+    majModele() {
+      const infos = etat.statut ? etat.statut.providers.claude : null;
+      if (this.id) return;
+      if (!infos || !infos.ready) this.message(infos ? infos.hint : "", "alerte");
+      else this.message(`Moteur : Claude, modèle ${infos.model} (modifiable dans « Moteur de l'agent »).`);
+    },
+    message(texte, ton = "") { $("smoke-message").dataset.ton = ton; $("smoke-message").textContent = texte; },
+    occuper(oui) {
+      for (const id of ["smoke-url", "smoke-max", "smoke-squash", "smoke-identifiant", "smoke-mot-de-passe", "smoke-fenetre", "smoke-lancer"]) $(id).disabled = oui;
+      $("smoke-lancer").hidden = oui;
+      $("smoke-arreter").hidden = !oui;
+      $("bouton-smoke").textContent = oui ? "Smoke test en cours…" : "Smoke test d'un site";
+    },
+    async lancer() {
+      const url = $("smoke-url").value.trim();
+      if (!/^https?:\/\/\S+/.test(url)) return this.message("L'adresse à tester doit commencer par http:// ou https://.", "alerte");
+      memoire.ecrire("smoke-url", url);
+      const corps = {
+        url, max_pages: Number($("smoke-max").value) || 25, squash_projet: $("smoke-squash").value.trim(),
+        identifiant: $("smoke-identifiant").value.trim(), mot_de_passe: $("smoke-mot-de-passe").value,
+        fenetre: $("smoke-fenetre").checked,
+      };
+      try {
+        const job = await api("/api/smoke", { method: "POST", corps });
+        $("smoke-mot-de-passe").value = "";
+        this.suivre(job);
+        Parole.dire("Je lance le smoke test.");
+      } catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+    suivre(job) {
+      this.id = job.id;
+      this.occuper(true);
+      $("smoke-resultat").hidden = true;
+      $("smoke-suivi").hidden = false;
+      this.message("");
+      this.afficher(job);
+      clearInterval(this.minuterie);
+      this.minuterie = setInterval(() => this.actualiser(), 1500);
+    },
+    async actualiser() {
+      if (!this.id) return;
+      try { this.afficher(await api(`/api/smoke/${this.id}`)); }
+      catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+    afficher(job) {
+      const pourcent = Math.min(100, Math.round(100 * job.pages_verifiees / job.max_pages));
+      $("smoke-jauge").style.width = `${job.statut === "termine" ? 100 : pourcent}%`;
+      const anomalies = job.anomalies ? `, ${job.anomalies} anomalie${job.anomalies > 1 ? "s" : ""}` : "";
+      $("smoke-avancement").textContent = `${job.pages_verifiees} page${job.pages_verifiees > 1 ? "s" : ""} vérifiée${job.pages_verifiees > 1 ? "s" : ""} sur ${job.max_pages} au maximum${anomalies} · ${job.duree_s} s`;
+      $("smoke-journal").textContent = (job.journal || []).join("\n");
+      $("smoke-journal").scrollTop = $("smoke-journal").scrollHeight;
+      if (job.statut === "en_cours") return;
+      clearInterval(this.minuterie);
+      this.id = null;
+      this.occuper(false);
+      if (job.statut !== "termine") {
+        this.message(job.erreur || "Test interrompu.", "alerte");
+        return;
+      }
+      $("smoke-resultat").hidden = false;
+      $("smoke-verdict").dataset.verdict = job.verdict;
+      $("smoke-verdict").textContent = `${job.verdict} : ${job.phrase}`;
+      $("smoke-synthese").textContent = job.synthese || "";
+      const liens = $("smoke-liens");
+      liens.replaceChildren();
+      const lien = (texte, href, telecharger) => {
+        const a = element("a", "bouton-fichier", texte);
+        a.href = href;
+        if (telecharger) a.download = ""; else { a.target = "_blank"; a.rel = "noopener"; }
+        liens.append(a);
+      };
+      if (job.fichiers.rapport) lien("Ouvrir le rapport", job.fichiers.rapport, false);
+      if (job.fichiers.squash) lien("Télécharger l'import Squash TM", job.fichiers.squash, true);
+      Parole.dire(`Smoke test terminé. Verdict : ${job.verdict}.`, { important: true });
+      annoncer(`Smoke test de ${job.url} : ${job.verdict}, ${job.phrase}.`, { parler: false });
+    },
+    async arreter() {
+      if (!this.id) return;
+      try { await api(`/api/smoke/${this.id}/stop`, { method: "POST", corps: {} }); this.message("Arrêt demandé : Alfred termine la vérification en cours."); }
+      catch (erreur) { this.message(erreur.message, "alerte"); }
+    },
+  };
+
   // --- Propositions : user stories (Gherkin) et cas de test proposés par l'IA ----------------
   const Propositions = {
     onglet: "site", moteur: "gemini", occupe: false, url: "", analyse: null, stories: [], cas: [],
@@ -1778,6 +1969,11 @@ URL : https://www.saucedemo.com/
       executer(comprendre(texte), texte);
     });
     $("bouton-proposer").addEventListener("click", () => Propositions.ouvrir());
+    $("bouton-smoke").addEventListener("click", () => Smoke.ouvrir());
+    $("smoke-fermer").addEventListener("click", () => Smoke.fenetre().close());
+    $("smoke-lancer").addEventListener("click", () => Smoke.lancer());
+    $("smoke-arreter").addEventListener("click", () => Smoke.arreter());
+    $("option-modele").addEventListener("change", () => Modele.choisir());
     $("propositions-fermer").addEventListener("click", () => Propositions.fenetre().close());
     $("onglet-site").addEventListener("click", () => Propositions.choisirOnglet("site"));
     $("onglet-story").addEventListener("click", () => Propositions.choisirOnglet("story"));
@@ -1896,6 +2092,7 @@ URL : https://www.saucedemo.com/
       $("presentation-nom").value = maitre.suggestion || "";
       const enCours = etat.statut.mission;
       if (enCours && enCours.running) suivre(enCours.id);  // page rechargée pendant une mission
+      if (etat.statut.smoke && etat.statut.smoke.statut === "en_cours") Smoke.suivre(etat.statut.smoke);
     } catch (erreur) {
       Cadran.construire(etat.maxEtapes);
       changerEtat("erreur");
@@ -1903,7 +2100,7 @@ URL : https://www.saucedemo.com/
     }
   }
 
-  window.Alfred = { comprendre, etat, Propositions, converser, executerAction };  // utilisé par les tests de l'interface
+  window.Alfred = { comprendre, etat, Propositions, Smoke, Modele, converser, executerAction };  // utilisé par les tests de l'interface
   demarrer();
 })();
 </script>

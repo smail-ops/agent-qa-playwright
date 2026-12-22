@@ -644,6 +644,27 @@ Avec Gemini ou Claude, le modèle reçoit ensuite les faits (cas de test, histor
 
 Quand l'échec vient d'une erreur technique de Playwright (« Timeout 5000ms exceeded », « strict mode violation », « Input of type "submit" cannot be filled »), le programme lit aussi les pages de la documentation officielle qui en parlent et joint au diagnostic les extraits les plus proches du message. Le modèle s'appuie dessus et cite ceux qui lui ont servi : la fiche et le rapport donnent leurs liens, sous « Dans la documentation officielle ». Une vérification en échec n'est pas une erreur technique : elle ne déclenche aucune lecture.
 
+## Smoke test d'un site
+
+Dans Alfred, le bouton « Smoke test d'un site » vérifie rapidement qu'un site se charge bien : la page de départ et ses liens internes, jusqu'au nombre de pages choisi (25 par défaut). Pour chaque page : code HTTP, temps de chargement, erreurs JavaScript, éléments en échec (images, scripts, feuilles de style). Alfred ne modifie rien sur le site.
+
+- **Moteur** : Claude, avec le modèle choisi dans « Moteur de l'agent ». Il faut `ANTHROPIC_API_KEY` dans le fichier `.env`. Claude orchestre les vérifications et rédige la synthèse, le navigateur tourne sur l'ordinateur.
+- **Gravité** : calculée par des règles fixes, dans le code, jamais par le modèle. Page en erreur serveur ou qui ne se charge pas : bloquante. Page introuvable (404), erreur JavaScript : majeure. Page lente (plus de 3 s), élément interne en échec, erreur de console : mineure. Une ressource externe en échec n'est qu'une remarque : elle est souvent bloquée par le réseau du poste de test.
+- **Pages protégées** : sans identifiants, une page qui demande une authentification du navigateur est signalée comme non testée. Avec l'identifiant et le mot de passe de test, elle est testée. Le mot de passe n'est ni envoyé au modèle, ni enregistré.
+- **Rapport** : écrit pour un PO ou un chef de projet. Verdict (OK, OK avec réserves, KO), synthèse en quelques phrases, indicateurs, tableau des anomalies avec capture, limites du test, recommandations, puis une annexe technique (modèle, requêtes, tokens, coût estimé, détail par page). Un seul fichier HTML, captures incluses, prêt à être envoyé.
+- **Squash TM** : avec le nom du projet, Alfred prépare aussi `squash_import.xlsx`, un cas de test par page vérifiée (statut « À approuver »), à importer dans l'espace Cas de test.
+
+Tout est rangé dans `rapports/smoke/AAAAMMJJ-HHMMSS/`. En ligne de commande :
+
+```bash
+python -m agent.smoke https://the-internet.herokuapp.com --max-pages 40
+python -m agent.smoke https://site-de-recette --identifiants admin:motdepasse --squash --projet-squash "Recette web"
+```
+
+### Choisir le modèle
+
+Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique) ou Sonnet 5.5 (plus fin) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
+
 ## Import dans Squash TM
 
 ```bash
@@ -705,6 +726,9 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/codegen_gherkin.py` | génération du scénario Gherkin et de sa version Robot Framework |
 | `agent/postman.py` | appels d'API de la page notés pendant le test, collection Postman et son environnement, secrets en variables |
 | `agent/squash.py` | import des cas de test dans Squash TM : fichier Excel au format du modèle d'import |
+| `agent/smoke.py` | smoke test d'un site piloté par Claude : règles de gravité, rapport pour un PO, import Squash TM |
+| `alfred/smoke.py` | smoke test lancé depuis l'interface : un à la fois, suivi en direct, fichiers servis par Alfred |
+| `alfred/modeles.py` | choix du modèle de chaque moteur depuis l'interface, enregistré dans `.env` |
 | `tests/robot_double/` | double de SeleniumLibrary piloté par Playwright, pour tester les fichiers `.robot` sans Chrome |
 | `tests/newman_double.mjs` | rejoue une collection Postman avec Node.js, sans Newman, pour les tests du projet |
 | `.github/robot_echecs.py` | dans GitHub Actions, affiche les tests Robot en échec sur la page du run |
