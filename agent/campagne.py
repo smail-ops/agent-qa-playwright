@@ -16,6 +16,9 @@ date de début de la campagne en cours ; il disparaît quand tous les cas ont un
 continue seule : l'ordinateur doit rester allumé (sur Mac : caffeinate -i python -m agent.campagne --attendre).
 
 À la fin, le bilan de la campagne est écrit dans rapports/bilan_campagne.md (voir bilan.py).
+
+Une autre campagne se lance avec --campagne. Elle a son propre bilan et sa propre reprise : campagne_jamais_vus.md donne
+bilan_campagne_jamais_vus.md et campagne_jamais_vus_en_cours.json.
 """
 
 from __future__ import annotations
@@ -31,13 +34,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .__main__ import add_browser_options, browser_from, load_cases, show_events
-from .bilan import (CAMPAGNE, LIBELLES, MARQUES, RAPPORTS, SORTIE, CasAttendu, comparer, correspond, duree, ecart,
+from .bilan import (CAMPAGNE, LIBELLES, MARQUES, RAPPORTS, CasAttendu, comparer, correspond, duree, ecart, fichier_bilan,
                     lire_campagne, lire_executions, rendu_markdown, rendu_terminal, retenue)
 from .execution import memory_for, new_out_dir, run_case
 from .navigateur import NavigateurAbsent
 from .providers import ProviderError, make_provider, quota_reset_time
 
-ETAT = "campagne_en_cours.json"  # dans le dossier des rapports
+ETAT = "campagne_en_cours.json"  # dans le dossier des rapports (voir fichier_etat)
 RETRY_WAIT_S = 60  # le modèle ne répond plus (réseau, quota par minute) : une pause, puis un nouvel essai
 RESET_MARGIN_S = 120  # après le renouvellement du quota, une petite marge
 EXIT_QUOTA = 4  # code de sortie quand la campagne s'arrête sur le quota : elle reprendra plus tard
@@ -64,9 +67,14 @@ def case_path(campagne: Path, cas: CasAttendu) -> Path | None:
 # --- La campagne en cours ----------------------------------------------------------------
 
 
-def lire_etat(rapports: Path) -> dict | None:
+def fichier_etat(rapports: Path, campagne: Path) -> Path:
+    """Un état par fichier de campagne : une campagne interrompue n'est pas oubliée quand on en lance une autre."""
+    return rapports / f"{campagne.stem}_en_cours.json"
+
+
+def lire_etat(rapports: Path, campagne: Path = CAMPAGNE) -> dict | None:
     try:
-        data = json.loads((rapports / ETAT).read_text(encoding="utf-8"))
+        data = json.loads(fichier_etat(rapports, campagne).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and data.get("debut") else None
@@ -79,7 +87,7 @@ def debut_campagne(rapports: Path, campagne: Path, site: str | None, nouvelle: b
     Une campagne en cours pour le même fichier et le même site est reprise ; sinon, une nouvelle commence
     maintenant (ou à la date de --depuis). Le début est noté dans rapports/campagne_en_cours.json.
     """
-    etat = lire_etat(rapports)
+    etat = lire_etat(rapports, campagne)
     same = etat is not None and etat.get("campagne") == campagne.as_posix() and etat.get("site") == site
     if depuis is None and not nouvelle and same:
         try:
@@ -88,9 +96,8 @@ def debut_campagne(rapports: Path, campagne: Path, site: str | None, nouvelle: b
             pass
     debut = depuis or (maintenant or datetime.now()).replace(microsecond=0)
     rapports.mkdir(parents=True, exist_ok=True)
-    (rapports / ETAT).write_text(json.dumps({"campagne": campagne.as_posix(), "site": site,
-                                             "debut": debut.isoformat(timespec="seconds")}, ensure_ascii=False, indent=2)
-                                 + "\n", encoding="utf-8")
+    etat = {"campagne": campagne.as_posix(), "site": site, "debut": debut.isoformat(timespec="seconds")}
+    fichier_etat(rapports, campagne).write_text(json.dumps(etat, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return debut, False
 
 
@@ -245,8 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     lignes = comparer(campagne, lire_executions(rapports), depuis=debut, site=args.site)
     reste = [cas for cas, execution in a_faire(campagne, rapports, debut, args.site) if not fait(execution)]
     if not reste and code == 0:
-        (rapports / ETAT).unlink(missing_ok=True)  # tous les cas ont un verdict : la prochaine commande repart de zéro
-    sortie = rapports / SORTIE
+        fichier_etat(rapports, campagne_path).unlink(missing_ok=True)  # tous les cas ont un verdict : la prochaine commande repart de zéro
+    sortie = fichier_bilan(rapports, campagne_path)
     sortie.write_text(rendu_markdown(lignes, campagne=campagne_path, rapports=rapports, sortie=sortie, site=args.site,
                                      depuis=debut), encoding="utf-8")
     print("\n" + rendu_terminal(lignes))

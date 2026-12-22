@@ -427,6 +427,16 @@ def test_campagne_attend_le_retour_du_quota(demo_url, tmp_path, monkeypatch, cap
     assert "Quota du jour épuisé : reprise automatique" in capsys.readouterr().out
 
 
+def test_deux_campagnes_en_cours(tmp_path):
+    """Lancer une autre campagne n'oublie pas celle qui attend le retour du quota."""
+    terrain, jamais_vus = Path("cas/campagne.md"), Path("cas/campagne_jamais_vus.md")
+    hier, ce_matin = datetime(2026, 12, 22, 16, 0), datetime(2026, 12, 23, 9, 0)
+    assert campagne.debut_campagne(tmp_path, terrain, None, maintenant=hier) == (hier, False)
+    assert campagne.debut_campagne(tmp_path, jamais_vus, None, maintenant=ce_matin) == (ce_matin, False)
+    assert campagne.debut_campagne(tmp_path, terrain, None, maintenant=ce_matin) == (hier, True)
+    assert {path.name for path in tmp_path.iterdir()} == {campagne.ETAT, "campagne_jamais_vus_en_cours.json"}
+
+
 def test_debut_de_campagne(tmp_path):
     rapports, fichier = tmp_path / "rapports", Path("campagne.md")
     debut, reprise = campagne.debut_campagne(rapports, fichier, None, maintenant=datetime(2026, 10, 23, 9, 0, 1))

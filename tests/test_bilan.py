@@ -42,6 +42,20 @@ SITES = {  # site de la campagne : adresse de ses cas
     "UI Testing Playground": "uitestingplayground.com",
 }
 
+JAMAIS_VUS = TERRAIN.parent / "jamais_vus" / "campagne_jamais_vus.md"
+SITES_JAMAIS_VUS = {
+    "Toolshop": "practicesoftwaretesting.com",
+    "To Do List": "todolist.james.am",
+    "BlazeDemo": "blazedemo.com",
+    "TodoMVC": "demo.playwright.dev",
+    "Coffee Cart": "coffee-cart.app",
+    "Automation Bookstore": "automationbookstore.dev",
+    "XYZ Bank": "www.globalsqa.com",
+    "Hotel Planisphere": "hotel-example-site.takeyaqa.dev",
+    "Sweet Shop": "sweetshop.netlify.app",
+    "Parking Calculator": "www.shino.de",
+}
+
 MINI = """# Campagne d'essai
 
 | Cas | Site | Type | Vision | Verdict attendu | Raison |
@@ -97,7 +111,31 @@ def test_chaque_cas_de_la_campagne_a_son_fichier():
         assert urlsplit(test_case.url).hostname == SITES[c.site], c.code
 
 
-@pytest.mark.parametrize("fichier", sorted(TERRAIN.rglob("CT-*.md")), ids=lambda path: path.name[:5])
+def test_campagne_jamais_vus():
+    """Dix cas, un fichier par cas, sur des sites absents de tout le reste du projet."""
+    texte = JAMAIS_VUS.read_text(encoding="utf-8")
+    cas = lire_campagne(texte)
+    assert [c.code for c in cas] == [f"CT-{numero}" for numero in range(41, 51)]
+    assert sorted((JAMAIS_VUS.parent / c.fichier).resolve() for c in cas) == sorted(
+        path.resolve() for path in JAMAIS_VUS.parent.glob("CT-*.md"))
+    verdicts = Counter(c.verdict for c in cas)
+    assert f"En tout : {verdicts['PASS']} PASS, {verdicts['FAIL']} FAIL" in texte and verdicts["FAIL"] == 4
+    ailleurs = "\n".join(path.read_text(encoding="utf-8") for path in TERRAIN.parent.rglob("*.md")
+                         if JAMAIS_VUS.parent not in path.parents)
+    for c in cas:
+        test_case = parse_test_case((JAMAIS_VUS.parent / c.fichier).read_text(encoding="utf-8"))
+        assert case_code(test_case.title) == c.code
+        assert urlsplit(test_case.url).hostname == SITES_JAMAIS_VUS[c.site], c.code
+        assert SITES_JAMAIS_VUS[c.site] not in ailleurs  # déjà utilisé : il ne serait plus « jamais vu »
+        assert "mot de passe" not in test_case.text.lower()
+    # Le même cas sur un site qui a un défaut (CT-42) et sur un site sain (CT-44) : seuls le code et l'adresse changent
+    textes = {c.code: (JAMAIS_VUS.parent / c.fichier).read_text(encoding="utf-8") for c in cas if c.code in ("CT-42", "CT-44")}
+    sans_adresse = {re.sub(r"CT-4\d|https://\S+", "", texte) for texte in textes.values()}
+    assert len(sans_adresse) == 1 and {c.verdict for c in cas if c.code in textes} == {"PASS", "FAIL"}
+
+
+@pytest.mark.parametrize("fichier", sorted([*TERRAIN.rglob("CT-*.md"), *JAMAIS_VUS.parent.glob("CT-*.md")]),
+                         ids=lambda path: path.name[:5])
 def test_un_cas_ne_trahit_pas_son_verdict(fichier):
     """Le modèle lit tout le texte du cas : il ne doit y trouver ni le verdict attendu, ni l'annonce d'un piège."""
     texte = fichier.read_text(encoding="utf-8")
@@ -256,6 +294,29 @@ def test_totaux_et_bilan_markdown(tmp_path):
     terminal = rendu_terminal(lignes)
     assert "Verdicts justes  : 2 sur 3 (67 %)" in terminal
     assert re.search(r"CT-18 +Site A +attendu BLOQUÉ +obtenu FAIL +12 appels +2 min 30 s +❌ faux FAIL", terminal)
+
+
+def test_site_en_panne_compte_a_part(tmp_path):
+    """La panne de ParaBank : trois écarts dont le site est la cause, selon l'IA. Le score, lui, ne change pas."""
+    panne = {"nature": "environnement", "gravite": "bloquante"}
+    lignes = comparer(lire_campagne(MINI), [
+        execution("CT-17", "BLOQUE", conclusion="Le site affiche une erreur interne.", diagnostic=panne),
+        execution("CT-18", "BLOQUE", conclusion="Iframe.", diagnostic=panne),  # verdict juste : pas un écart
+        execution("CT-19", "PASS")])
+    total = totaux(lignes)
+    assert (total.justes, total.bloques_a_tort, total.faux_pass, total.pannes) == (1, 1, 1, 1)
+    assert "  dont site en panne, selon l'IA : 1 (CT-17), à relancer plus tard" in rendu_terminal(lignes)
+    texte = rendu_markdown(lignes, campagne=Path("c.md"), rapports=tmp_path, sortie=tmp_path / "b.md")
+    assert "| Dont site en panne, selon l'IA | 1 |" in texte and "restent comptés comme des écarts" in texte
+    sans = comparer(lire_campagne(MINI), [execution("CT-17", "PASS")])
+    assert "panne" not in rendu_terminal(sans)
+
+
+def test_un_bilan_par_campagne(tmp_path, capsys):
+    """La campagne « jamais vus » n'écrase pas le bilan de la campagne terrain."""
+    assert bilan.main(["--campagne", str(JAMAIS_VUS), "--rapports", str(tmp_path)]) == 0
+    assert (tmp_path / "bilan_campagne_jamais_vus.md").is_file() and not (tmp_path / "bilan_campagne.md").exists()
+    assert "Non lancés       : 10" in capsys.readouterr().out
 
 
 def test_ligne_de_commande(tmp_path, capsys):

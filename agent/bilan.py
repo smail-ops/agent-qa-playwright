@@ -43,7 +43,7 @@ from .runner import STOPPED_SUMMARY
 
 CAMPAGNE = Path("cas_de_test") / "terrain" / "campagne.md"
 RAPPORTS = Path("rapports")
-SORTIE = "bilan_campagne.md"  # écrit dans le dossier des rapports, sauf --sortie
+SORTIE = "bilan_campagne.md"  # écrit dans le dossier des rapports, sauf --sortie (voir fichier_bilan)
 MODEL_ERROR = "Le modèle n'a pas pu"  # début de la conclusion quand le modèle n'a pas répondu (voir runner.py)
 
 VERDICTS = ("PASS", "FAIL", "BLOQUE")
@@ -57,6 +57,13 @@ A_RELANCER = "à relancer"
 NON_LANCE = "non lancé"
 ERREURS = (FAUX_PASS, FAUX_FAIL, BLOQUE_A_TORT)  # les erreurs de l'agent, détaillées dans le bilan
 MARQUES = {JUSTE: "✅", FAUX_PASS: "❌", FAUX_FAIL: "❌", BLOQUE_A_TORT: "⚠️", A_RELANCER: "⏸️", NON_LANCE: "·"}
+
+
+
+def fichier_bilan(rapports: Path, campagne: Path) -> Path:
+    """Un bilan par fichier de campagne : campagne.md donne bilan_campagne.md, campagne_jamais_vus.md donne bilan_campagne_jamais_vus.md."""
+    return rapports / f"bilan_{campagne.stem}.md"
+
 
 _CODE = re.compile(r"\b([A-Z]{2,}-\d+)\b")
 _TITLE_CODE = re.compile(r"^\s*([A-Z]{2,}-\d+)\b")
@@ -357,10 +364,17 @@ class Totaux:
     faux_pass: int = 0
     faux_fail: int = 0
     bloques_a_tort: int = 0
+    pannes: int = 0  # parmi les écarts, ceux que l'IA attribue au site (indisponible, page d'erreur)
     a_relancer: int = 0
     non_lances: int = 0
     appels: int = 0
     duree_s: float = 0.0
+
+
+def _panne(ligne: Ligne) -> bool:
+    """Un écart que l'IA attribue au site lui-même. C'est un avis : le cas reste compté comme un écart."""
+    diagnostic = ligne.execution.diagnostic if ligne.execution else None
+    return ligne.ecart in (FAUX_FAIL, BLOQUE_A_TORT) and bool(diagnostic) and diagnostic.get("nature") == "environnement"
 
 
 def totaux(lignes: list[Ligne]) -> Totaux:
@@ -369,6 +383,7 @@ def totaux(lignes: list[Ligne]) -> Totaux:
                  A_RELANCER: "a_relancer", NON_LANCE: "non_lances"}
     for ligne in lignes:
         setattr(total, compteurs[ligne.ecart], getattr(total, compteurs[ligne.ecart]) + 1)
+        total.pannes += _panne(ligne)
         if ligne.ecart not in (A_RELANCER, NON_LANCE):
             total.executes += 1
             total.appels += ligne.execution.appels
@@ -448,6 +463,7 @@ def rendu_markdown(lignes: list[Ligne], *, campagne: Path, rapports: Path, sorti
         f"| Faux PASS | {total.faux_pass} |",
         f"| Faux FAIL | {total.faux_fail} |",
         f"| BLOQUÉ à tort | {total.bloques_a_tort} |",
+        *([f"| Dont site en panne, selon l'IA | {total.pannes} |"] if total.pannes else []),
         f"| À relancer (quota, réseau, arrêt, session) | {total.a_relancer} |",
         f"| Non lancés | {total.non_lances} |",
         f"| Appels au modèle | {appels} |",
@@ -458,6 +474,9 @@ def rendu_markdown(lignes: list[Ligne], *, campagne: Path, rapports: Path, sorti
         "sans pouvoir le constater).",
         "- **Faux FAIL** : l'agent conclut FAIL alors qu'on attendait PASS ou BLOQUÉ (il accuse le site à tort).",
         "- **BLOQUÉ à tort** : l'agent ne conclut pas alors qu'on attendait PASS ou FAIL.",
+        *(["- **Site en panne, selon l'IA** : le site affichait une erreur ou ne répondait pas. C'est un avis, à vérifier "
+           "dans le rapport. Ces cas restent comptés comme des écarts : relance-les quand le site est revenu."]
+          if total.pannes else []),
         "- Les appels au modèle comptent aussi le diagnostic de la fiche d'anomalie. La durée est celle de l'exécution "
         "par l'agent, sans la rédaction de la fiche.",
         "",
@@ -537,6 +556,10 @@ def _detail(ligne: Ligne, rapports: Path, sortie: Path, titre: str) -> list[str]
     return out
 
 
+def _codes(lignes: list[Ligne]) -> str:
+    return ", ".join(ligne.cas.code for ligne in lignes if _panne(ligne))
+
+
 def rendu_terminal(lignes: list[Ligne]) -> str:
     """Le bilan en quelques lignes, pour le terminal."""
     total = totaux(lignes)
@@ -555,6 +578,7 @@ def rendu_terminal(lignes: list[Ligne]) -> str:
         f"Faux PASS        : {total.faux_pass}",
         f"Faux FAIL        : {total.faux_fail}",
         f"BLOQUÉ à tort    : {total.bloques_a_tort}",
+        *([f"  dont site en panne, selon l'IA : {total.pannes} ({_codes(lignes)}), à relancer plus tard"] if total.pannes else []),
         f"À relancer       : {total.a_relancer}",
         f"Non lancés       : {total.non_lances}",
         f"Appels au modèle : {appels}",
@@ -587,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--depuis", help="ne compter que les exécutions à partir de cette date (AAAA-MM-JJ)")
     parser.add_argument("--jusqua", help="ne compter que les exécutions jusqu'à cette date incluse (AAAA-MM-JJ)")
     parser.add_argument("--sortie",
-                        help=f"fichier du bilan en Markdown ({SORTIE} dans le dossier des rapports par défaut)")
+                        help=f"fichier du bilan en Markdown ({SORTIE} dans le dossier des rapports pour {CAMPAGNE.name})")
     args = parser.parse_args(argv)
 
     campagne_path, rapports = Path(args.campagne), Path(args.rapports)
@@ -610,7 +634,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     lignes = comparer(campagne, lire_executions(rapports), depuis=depuis, jusqua=jusqua, site=args.site)
-    sortie = Path(args.sortie) if args.sortie else rapports / SORTIE
+    sortie = Path(args.sortie) if args.sortie else fichier_bilan(rapports, campagne_path)
     bilan = rendu_markdown(lignes, campagne=campagne_path, rapports=rapports, sortie=sortie, site=args.site,
                            depuis=depuis, jusqua=jusqua)
     try:

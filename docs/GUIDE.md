@@ -533,7 +533,7 @@ Le bilan relit les `resultat.json` du dossier `rapports/`, retient la dernière 
 | ⚠️ BLOQUÉ à tort | l'agent ne conclut pas alors qu'on attendait PASS ou FAIL |
 | ⏸️ à relancer | l'exécution a été coupée (quota du jour, réseau, arrêt demandé) : ce n'est pas un verdict de l'agent |
 
-Il compte aussi les appels au modèle (diagnostic de la fiche d'anomalie compris) et la durée des exécutions, au total, par cas et par site. Le terminal affiche une ligne par cas. Le bilan complet est écrit dans `rapports/bilan_campagne.md` : les indicateurs, le tableau des verdicts attendus et obtenus, le détail par site et par cas (avec le lien vers chaque rapport), puis chaque écart à analyser, avec la raison attendue, la conclusion de l'agent, ses vérifications en échec et l'avis de l'IA. Les FAIL et les BLOQUÉ justes sont repris à part : le verdict est le bon, reste à vérifier qu'il l'est pour la bonne raison.
+Il compte aussi les appels au modèle (diagnostic de la fiche d'anomalie compris) et la durée des exécutions, au total, par cas et par site. Le terminal affiche une ligne par cas. Le bilan complet est écrit dans `rapports/bilan_campagne.md` : les indicateurs, le tableau des verdicts attendus et obtenus, le détail par site et par cas (avec le lien vers chaque rapport), puis chaque écart à analyser, avec la raison attendue, la conclusion de l'agent, ses vérifications en échec et l'avis de l'IA. Quand l'IA attribue un écart au site lui-même (page d'erreur, site qui ne répond pas), le bilan le compte aussi sur une ligne « site en panne ». Le score ne change pas : c'est un avis, à vérifier avant de relancer. Les FAIL et les BLOQUÉ justes sont repris à part : le verdict est le bon, reste à vérifier qu'il l'est pour la bonne raison.
 
 - `--site parabank` ne garde qu'un site : le bilan du jour.
 - `--depuis 2026-10-23` et `--jusqua 2026-10-22` ne gardent que les exécutions d'une période : de quoi comparer la campagne avant et après une amélioration.
@@ -574,6 +574,16 @@ Les trois écarts ont la même cause : une fois connecté, ParaBank affichait «
 Cette campagne a aussi montré un vrai défaut d'Alfred. Sur CT-21, il a validé « Le titre « Accounts Overview » s'affiche » grâce au lien du même nom dans le menu, alors que la page avait pour titre « Error! ». Le verdict est resté FAIL, mais pour une autre raison. C'est corrigé depuis : le programme exige un vrai titre (voir [Écrire un cas de test](#écrire-un-cas-de-test)).
 
 Deux précautions pour lire ce score. Les 20 cas ont servi à améliorer l'agent, version après version : un site inconnu peut donner un résultat un peu moins bon. Et c'est un seul passage : un modèle ne répond pas exactement pareil à chaque fois.
+
+### La campagne « jamais vus »
+
+[`cas_de_test/jamais_vus/campagne_jamais_vus.md`](../cas_de_test/jamais_vus/campagne_jamais_vus.md) contient 10 cas sur 10 sites qu'Alfred n'a jamais vus : 6 parcours qui marchent et 4 vrais défauts. Elle mesure ce qu'il vaut sur un site inconnu. Seul le premier passage compte : dès qu'un cas sert à corriger Alfred, il rejoint la campagne terrain et un nouveau cas le remplace.
+
+```bash
+python -m agent.campagne --campagne cas_de_test/jamais_vus/campagne_jamais_vus.md --headed --provider claude
+```
+
+Chaque campagne a son propre bilan (`rapports/bilan_campagne_jamais_vus.md`) et sa propre reprise : en lancer une n'efface pas l'autre.
 
 ## Résultats
 
@@ -860,6 +870,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `demo_site/` | boutique de démonstration : connexion, produits, tri, formulaire de commande, un atelier (iframe, Shadow DOM, listes maison, fenêtre de confirmation, chargement lent), un bandeau de cookies, deux pages d'actions (clavier, souris, onglets, fichier, glisser-déposer, composant fermé), un compte à créer et son espace client, un catalogue chargé par une API, et des offres sous un bandeau de cookies dans un cadre |
 | `donnees_de_test/` | les fichiers que l'agent peut joindre à un formulaire (action upload) |
 | `cas_de_test/terrain/` | campagne terrain : 20 cas sur cinq sites, et `campagne.md`, leurs verdicts attendus |
+| `cas_de_test/jamais_vus/` | campagne « jamais vus » : 10 cas sur 10 sites inconnus, et `campagne_jamais_vus.md`, leurs verdicts attendus |
 | `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections |
 | `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
 | `alfred/narration.py` | phrases affichées et prononcées par Alfred |

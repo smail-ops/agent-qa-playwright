@@ -101,7 +101,7 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 Les 3 écarts viennent du même site, ParaBank, qui affichait sa propre erreur interne ce jour-là. Sur les 4 autres, c'est 16 sur 16.
 
-À savoir : ces 20 cas ont aussi servi à améliorer Alfred. Sur un site qu'il n'a jamais vu, attends-toi à un peu moins bien. [Le détail, cas par cas](docs/GUIDE.md#le-résultat-du-22-décembre-2026).
+À savoir : ces 20 cas ont aussi servi à améliorer Alfred. Sur un site qu'il n'a jamais vu, attends-toi à un peu moins bien. Une [deuxième campagne](cas_de_test/jamais_vus/campagne_jamais_vus.md) est prête pour le mesurer : 10 cas sur 10 sites inconnus. [Le détail, cas par cas](docs/GUIDE.md#le-résultat-du-22-décembre-2026).
 
 ## Ses limites
 
