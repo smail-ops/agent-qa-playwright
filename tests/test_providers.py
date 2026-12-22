@@ -1,8 +1,11 @@
 """Construction des requêtes Gemini et Claude, sans appel réseau."""
 
 import email.message
+import http.client
 import io
 import json
+import socket
+import threading
 import urllib.error
 
 import pytest
@@ -171,3 +174,64 @@ def test_faux_modele_reponse_libre():
     assert provider.complete("consignes", "message") == '{"stories": []}'
     with pytest.raises(ProviderError, match="aucune réponse prévue"):
         provider.complete("consignes", "message")
+
+
+# --- Réseau coupé : jamais de plantage, un message clair ---------------------------------
+
+@pytest.mark.parametrize("coupure", [
+    http.client.RemoteDisconnected("Remote end closed connection without response"),
+    ConnectionResetError(10054, "connexion fermée par l'hôte distant"),
+    http.client.IncompleteRead(b'{"content"'),
+], ids=["sans_reponse", "reinitialisee", "reponse_incomplete"])
+def test_connexion_coupee_erreur_claire_apres_les_essais(monkeypatch, coupure):
+    appels = []
+
+    def urlopen(request, timeout):
+        appels.append(request)
+        raise coupure
+
+    monkeypatch.setattr(providers.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(providers.time, "sleep", lambda s: None)
+    with pytest.raises(ProviderError, match="coupée"):
+        providers.post_json("https://exemple.test", {}, {})
+    assert len(appels) == 4  # le premier essai et trois nouveaux
+
+
+def test_connexion_coupee_une_fois_la_reponse_arrive_au_second_essai(monkeypatch):
+    reponses = [http.client.RemoteDisconnected("Remote end closed connection without response"),
+                io.BytesIO(b'{"ok": true}')]
+
+    def urlopen(request, timeout):
+        reponse = reponses.pop(0)
+        if isinstance(reponse, Exception):
+            raise reponse
+        return reponse
+
+    monkeypatch.setattr(providers.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(providers.time, "sleep", lambda s: None)
+    assert providers.post_json("https://exemple.test", {}, {}) == {"ok": True}
+
+
+def test_serveur_qui_raccroche_sans_repondre(monkeypatch):
+    """La coupure vue pendant une campagne : la demande part, la connexion se ferme sans réponse."""
+    serveur = socket.socket()
+    serveur.bind(("127.0.0.1", 0))
+    serveur.listen(8)
+
+    def raccrocher():
+        while True:
+            try:
+                client, _ = serveur.accept()
+            except OSError:  # le test est fini
+                return
+            client.recv(65536)
+            client.close()
+
+    threading.Thread(target=raccrocher, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setattr(providers.time, "sleep", lambda s: None)
+    try:
+        with pytest.raises(ProviderError):
+            providers.post_json(f"http://127.0.0.1:{serveur.getsockname()[1]}/v1/messages", {}, {"a": 1})
+    finally:
+        serveur.close()

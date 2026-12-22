@@ -11,6 +11,7 @@ voit aussi la capture d'écran de la page.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import re
@@ -129,7 +130,7 @@ class Provider(Protocol):
 
 
 def post_json(url: str, headers: dict, payload: dict, timeout: float = 180, retries: int = 3) -> dict:
-    """Envoie une requête POST JSON, avec nouvelles tentatives si le quota est atteint."""
+    """Envoie une requête POST JSON, avec nouvelles tentatives si le serveur est surchargé ou la connexion coupée."""
     body = json.dumps(payload).encode("utf-8")
     for attempt in range(retries + 1):
         request = urllib.request.Request(
@@ -139,7 +140,10 @@ def post_json(url: str, headers: dict, payload: dict, timeout: float = 180, retr
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")
+            except (OSError, http.client.HTTPException):  # coupure en lisant le message d'erreur
+                detail = ""
             if exc.code == 429:  # quota : c'est l'agent qui décide d'attendre ou non, et il le dit
                 raise parse_rate_limit(detail, exc.headers) from exc
             if exc.code in RETRY_CODES and attempt < retries:
@@ -153,6 +157,12 @@ def post_json(url: str, headers: dict, payload: dict, timeout: float = 180, retr
             raise ProviderError(f"Connexion impossible à l'API : {exc.reason}") from exc
         except TimeoutError as exc:  # réponse trop longue à venir : ne pas relancer une requête déjà facturée
             raise ProviderError(f"L'API n'a pas répondu en {timeout:.0f} s. Réessaie, ou choisis un modèle plus rapide.") from exc
+        except (OSError, http.client.HTTPException, ValueError) as exc:  # connexion coupée pendant la réponse
+            if attempt < retries:
+                time.sleep(3)
+                continue
+            raise ProviderError(f"La connexion à l'API a été coupée avant la fin de la réponse ({type(exc).__name__}). "
+                                "Vérifie le réseau.") from exc
     raise ProviderError("Nombre maximal de tentatives atteint")
 
 
