@@ -11,7 +11,7 @@ import pytest
 
 from agent import browser
 from agent.actions import Action, parse_action
-from agent.browser import execute, observe
+from agent.browser import execute, observe, watch_clicks
 
 
 @pytest.fixture
@@ -123,6 +123,65 @@ def test_element_cliquable_sans_role(pw_page):
                                                               ("Lyon", 'div.choix:has-text("Lyon")', None)]
     for element in elements:  # chaque XPath désigne bien l'élément observé
         assert pw_page.locator(f"xpath={element.xpath}").get_attribute("data-agent-ref") == str(element.ref)
+
+
+def test_lien_sans_adresse_observe(pw_page):
+    """Un <a> sans href mais cliquable (les « Add to Basket » d'une boutique) est observé, pas une simple ancre."""
+    pw_page.set_content("""<style>.bouton { cursor: pointer }</style>
+        <a href="#menu">Menu</a> <a class="bouton">Ajouter au panier</a> <a name="ancre">Repère</a>""")
+    elements = observe(pw_page).elements
+    assert [(e.tag, e.text) for e in elements] == [("a", "Menu"), ("a", "Ajouter au panier")]
+    assert pw_page.locator(f"xpath={elements[1].xpath}").get_attribute("data-agent-ref") == "2"
+
+
+def page_servie(pw_page, html):
+    """Ouvre une page écrite ici, comme un vrai site : les scripts installés avant la page s'y exécutent."""
+    watch_clicks(pw_page.context)
+    pw_page.route("http://page.test/", lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    pw_page.goto("http://page.test/")
+
+
+def test_bloc_qui_ecoute_le_clic(pw_page):
+    """Des tasses sans rôle ni curseur, mais qui écoutent le clic, sont observées sous le nom qu'elles contiennent."""
+    tasse = """<li><h4>{nom} $10.00</h4><div class="bloc" style="width: 220px"><div class="tasse" data-test="{nom}"
+               aria-label="{nom}" style="width: 200px; height: 180px">{nom}</div></div></li>"""
+    page_servie(pw_page, f"""<a href="#menu">menu</a><ul>{tasse.format(nom="Espresso")}{tasse.format(nom="Mocha")}</ul>
+        <script>
+          document.querySelectorAll('.bloc').forEach((b) => b.addEventListener('click', () => {{ document.title = b.innerText; }}));
+          document.body.addEventListener('click', () => {{}});
+        </script>""")
+    obs = observe(pw_page)
+    assert [e.selector for e in obs.elements][1:] == ['[data-test="Espresso"]', '[data-test="Mocha"]']
+    assert len(obs.elements) == 3
+    assert execute(pw_page, Action("click", {"ref": obs.elements[2].ref}), obs).ok
+    assert pw_page.title() == "Mocha"
+
+
+def test_ecoute_de_clic_reperee_sans_les_conteneurs(pw_page):
+    """Écoute attachée, propriété onclick ou onClick de React : observés. Un conteneur ou un fond d'écran, non."""
+    page_servie(pw_page, """<ul><li>Paris</li><li>Lyon</li></ul><div id="carte">Marseille</div><div id="prop">Lille</div>
+        <div id="fond" style="position: fixed; inset: 0; z-index: -1">Fond</div>
+        <script>
+          const rien = () => {};
+          document.querySelectorAll('ul, li, #fond').forEach((e) => e.addEventListener('click', rien));
+          document.getElementById('carte')['__reactProps$a1b2'] = {onClick: rien};
+          document.getElementById('prop').onclick = rien;
+          window.addEventListener('click', rien);
+        </script>""")
+    assert [e.text for e in observe(pw_page).elements] == ["Paris", "Lyon", "Marseille", "Lille"]
+
+
+def test_boutons_identiques_situes_dans_leur_bloc(pw_page):
+    """Des boutons de même texte sont situés par le titre de leur carte ou le début de leur ligne."""
+    carte = """<div class="carte"><h4>{nom}</h4><p>1 £</p><a href="#">Ajouter</a></div>"""
+    pw_page.set_content(carte.format(nom="Chocolate Cups") + carte.format(nom="Bon Bons") + """
+        <table><tr><td>Jeanne</td><td><button>Supprimer</button></td></tr>
+               <tr><td>Marc</td><td><button>Supprimer</button></td></tr></table><button>Valider</button>""")
+    obs = observe(pw_page)
+    assert [(e.text, e.attrs.get("near")) for e in obs.elements] == [
+        ("Ajouter", "Chocolate Cups"), ("Ajouter", "Bon Bons"), ("Supprimer", "Jeanne"), ("Supprimer", "Marc"),
+        ("Valider", None)]
+    assert 'texte="Ajouter" (bloc « Bon Bons »)' in obs.to_prompt()
 
 
 def test_classe_instable_ignoree(pw_page):

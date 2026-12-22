@@ -36,7 +36,8 @@ from playwright.sync_api import Page
 from . import cookies
 from .actions import Action, parse_action
 from .coffre import Coffre
-from .browser import DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, vision_screenshot
+from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, vision_screenshot,
+                      watch_clicks)
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
 from .memoire import Memory, replay_action
 from .prompts import SYSTEM_PROMPT, VISION_PROMPT, build_user_message
@@ -300,6 +301,7 @@ class Agent:
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
         self.case, self.coffre = model_case, Coffre.from_case(model_case.text)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
+        watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
         out_dir = Path(out_dir)
         (out_dir / "captures").mkdir(parents=True, exist_ok=True)
         started_at, start = datetime.now(), time.monotonic()

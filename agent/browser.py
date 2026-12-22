@@ -53,6 +53,17 @@ OPEN_SHADOW_JS = (
     "return original.call(this, options); }; ouvrir.agentOpen = true; Element.prototype.attachShadow = ouvrir; })();"
 )
 
+# Éléments qui réagissent au clic sans que rien ne le dise (tasses, cartes ou lignes « maison ») : ce script, exécuté
+# avant ceux de la page, les marque au moment où elle leur attache une écoute.
+WATCH_CLICKS_JS = (
+    "(() => { const original = EventTarget.prototype.addEventListener; if (original.agentWatch) return; "
+    "const types = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']; "
+    "const suivre = function (type, listener, options) { "
+    "if (this instanceof Element && types.includes(type)) this.agentClick = true; "
+    "return original.call(this, type, listener, options); }; suivre.agentWatch = true; "
+    "EventTarget.prototype.addEventListener = suivre; })();"
+)
+
 # Script exécuté dans la page (ou dans un cadre) pour lister les éléments interactifs. Au-delà de max éléments,
 # ceux qui sont à l'écran passent d'abord : sur une longue page, le modèle voit ce que verrait un testeur.
 _OBSERVE_JS = r"""
@@ -305,7 +316,7 @@ _OBSERVE_JS = r"""
   // le curseur en forme de main. On garde le plus extérieur, et rien de ce qui est déjà dans la liste.
   let scanned = 0;
   for (const {root, hosts} of roots) {
-    for (const el of root.querySelectorAll('div, span, li, td, p, img, svg')) {
+    for (const el of root.querySelectorAll('a, div, span, li, td, p, img, svg')) {
       if (found.length >= scan || ++scanned > 4000) break;
       if (el.closest('[' + CAND + ']') || el.querySelector('[' + CAND + ']')) continue;
       if (getComputedStyle(el).cursor !== 'pointer') continue;
@@ -313,6 +324,40 @@ _OBSERVE_JS = r"""
       if (parent && getComputedStyle(parent).cursor === 'pointer') continue;
       if (!clean(el.innerText) && !el.getAttribute('aria-label') && !el.getAttribute('title')) continue;
       add(el, root, hosts);
+    }
+  }
+
+  // Éléments qui ne se signalent ni par un rôle ni par le curseur, mais réagissent au clic : écoute attachée par la
+  // page (voir WATCH_CLICKS_JS), propriété onclick, ou onClick de React.
+  const listens = (el) => {
+    if (el.agentClick || typeof el.onclick === 'function') return true;
+    const key = Object.keys(el).find((k) => k.startsWith('__reactProps$'));
+    const props = key && el[key];
+    return !!props && ['onClick', 'onMouseDown', 'onMouseUp', 'onPointerDown'].some((k) => typeof props[k] === 'function');
+  };
+  const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  const IDENT = '[data-test], [data-testid], [data-test-id], [aria-label]';
+  for (const {root, hosts} of roots) {
+    const listening = new Set(Array.from(root.querySelectorAll('*')).slice(0, 4000)
+      .filter((el) => el !== document.body && el !== document.documentElement && listens(el)));
+    const inner = new Map();  // nombre d'éléments à l'écoute que chacun englobe
+    listening.forEach((el) => {
+      for (let n = el.parentElement; n; n = n.parentElement) if (listening.has(n)) inner.set(n, (inner.get(n) || 0) + 1);
+    });
+    for (const el of listening) {
+      if (found.length >= scan) break;
+      if (el.closest('[' + CAND + ']') || el.querySelector('[' + CAND + ']')) continue;
+      // Un bloc qui en englobe plusieurs, ou plus du quart de l'écran, répartit les clics : ce n'est pas un bouton
+      if ((inner.get(el) || 0) > 1 || area(el) > window.innerWidth * window.innerHeight / 4) continue;
+      // Sans nom ni attribut, on désigne l'élément identifiable qu'il contient, s'il est seul et couvre l'essentiel
+      // du bloc : le clic dessus remonte jusqu'à l'élément qui écoute.
+      let target = el;
+      if (!testAttrOf(el) && !el.id && !el.getAttribute('name') && !el.getAttribute('aria-label')) {
+        const inside = el.querySelectorAll(IDENT);
+        if (inside.length === 1 && area(inside[0]) >= area(el) / 2) target = inside[0];
+      }
+      if (!clean(target.innerText) && !target.getAttribute('aria-label') && !target.getAttribute('title')) continue;
+      add(target, root, hosts);
     }
   }
 
@@ -324,6 +369,29 @@ _OBSERVE_JS = r"""
   found.forEach((item, index) => { item.index = index; item.screen = onScreen(item.el) ? 1 : 0; });
   const kept = found.length <= max ? found
     : found.slice().sort((a, b) => (b.screen - a.screen) || (a.index - b.index)).slice(0, max).sort((a, b) => a.index - b.index);
+  // Éléments qui se décrivent tous pareil (seize « Add to Basket ») : on dit dans quel bloc se trouve chacun,
+  // sinon le modèle ne peut les distinguer que par leur rang.
+  const twins = new Map();
+  kept.forEach((item) => {
+    const a = item.attrs;
+    if (!item.text || a.field || a.test_id || a.aria || a.label || a.title) return;
+    const key = item.tag + ' ' + item.text;
+    if (!twins.has(key)) twins.set(key, []);
+    twins.get(key).push(item);
+  });
+  twins.forEach((group) => {
+    if (group.length < 2) return;
+    group.forEach((item) => {
+      let block = item.el;  // le plus grand bloc qui ne contient que lui parmi ses semblables
+      while (block.parentElement && !group.some((o) => o !== item && block.parentElement.contains(o.el))) {
+        block = block.parentElement;
+      }
+      const heading = block.querySelector('h1, h2, h3, h4, h5, h6, caption, legend, [class*="title" i], [class*="name" i]');
+      const near = (heading && heading !== item.el && clean(heading.innerText))
+        || (block.innerText || '').split(/[\n\t]+/).map(clean).find((line) => line && line !== item.text);
+      if (near) item.attrs.near = near.slice(0, 60);
+    });
+  });
   kept.forEach((item, position) => item.el.setAttribute(refAttr, String(start + position + 1)));
   roots.forEach(({root}) => root.querySelectorAll('[' + CAND + ']').forEach((e) => e.removeAttribute(CAND)));
   const elements = kept.map(({el, index, screen, ...rest}, position) => ({ref: start + position + 1, ...rest}));
@@ -476,6 +544,8 @@ class Element:
             parts.append(f'valeur="{attrs["value"]}"')
         if self.text:
             parts.append(f'texte="{self.text}"')
+        if attrs.get("near"):
+            parts.append(f"(bloc « {attrs['near']} »)")
         if self.frame:
             parts.append(f"(dans le cadre « {self.frame_label()} »)")
         if self.shadow:
@@ -617,6 +687,13 @@ def open_closed_shadows(context) -> None:
     if not getattr(context, "_agent_open_shadows", False):
         context.add_init_script(OPEN_SHADOW_JS)
         context._agent_open_shadows = True
+
+
+def watch_clicks(context) -> None:
+    """Les éléments qui écoutent le clic seront repérés, dans chaque page et chaque onglet (voir WATCH_CLICKS_JS)."""
+    if not getattr(context, "_agent_watch_clicks", False):
+        context.add_init_script(WATCH_CLICKS_JS)
+        context._agent_watch_clicks = True
 
 
 def _new_tab(page: Page, watcher: TabWatcher, before: int):
