@@ -1,328 +1,55 @@
-# Agent QA Playwright
+# Alfred, l'agent IA qui teste des sites web
 
 ![Tests](https://github.com/smail-ops/agent-qa-playwright/actions/workflows/tests.yml/badge.svg)
 
-Un agent IA qui conçoit, exécute et analyse des tests web, comme le ferait un testeur.
+Tu écris un cas de test en français. Alfred ouvre un vrai navigateur, clique, vérifie, prend des captures et te rend un rapport.
 
-On lui donne l'adresse d'un site, ou un cas de test écrit en français comme dans Squash TM. Il pilote un vrai navigateur avec Playwright, vérifie chaque résultat attendu, puis produit des tests automatisés qui se rejouent ensuite **sans IA** : gratuits, rapides et toujours identiques.
+Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : gratuits, rapides, toujours pareils.
 
-| | Ce que fait l'agent |
-|---|---|
-| **Concevoir** | À partir d'une URL, il analyse le site et propose des **user stories** avec leurs critères d'acceptation en **Gherkin**, puis les **cas de test** d'une user story. |
-| **Exécuter** | Il exécute un cas de test, en Markdown ou en Gherkin, avec six familles de vérifications (texte, URL, ordre, nombre, valeur d'un champ ou son format, état d'un bouton ou d'une case). Il entre dans les **iframes** et les **composants web (Shadow DOM)**, même fermés, manie les **listes déroulantes maison**, répond aux **fenêtres JavaScript**, accepte le **bandeau de cookies** (même dans un cadre), bloque les **publicités** plein écran et **attend** un chargement lent. Il tape des **touches du clavier**, **survole**, **double-clique**, fait un **clic droit**, **fait défiler** la page, suit un **nouvel onglet**, **joint un fichier** et **glisse-dépose**. Il teste avec **Chromium, Firefox ou WebKit**, et sur un **téléphone émulé**. Avec la **vision**, le modèle voit aussi l'écran, données personnelles cachées. |
-| **Industrialiser** | Chaque exécution génère un test **pytest-playwright** (éléments désignés comme le recommande Playwright, par leur rôle et leur nom), un test **Robot Framework** (SeleniumLibrary), un **scénario Gherkin** exécutable et, si la page appelle son API, une **collection Postman** que **Newman** rejoue. Une **donnée unique** à chaque exécution (`{unique}`) et une **session réutilisée** évitent de recréer un compte ou de se reconnecter. Un parcours réussi est **mémorisé** et rejoué sans IA ; si le site change, l'IA répare le parcours (**auto-réparation**). Les cas de test s'importent dans **Squash TM**. |
-| **Analyser** | Quand un test échoue, il rédige la **fiche d'anomalie** (étapes pour reproduire, résultat obtenu et attendu, capture), avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique, le diagnostic s'appuie sur la **documentation officielle** de Playwright, liens à l'appui. |
-| **Piloter** | **Alfred**, une interface vocale, commente la mission en direct et répond aux questions : « pourquoi le dernier test a échoué ? », « refais le test de connexion sur le site de recette », « relance les tests en échec », « comment gère-t-on une iframe avec Robot Framework ? » (réponse tirée de la documentation officielle, avec le lien). |
-| **Se mesurer** | Une **campagne terrain** de 20 cas sur cinq sites d'entraînement, avec un verdict attendu pour chacun, lancée en **une commande** qui reprend où elle s'était arrêtée quand le quota du jour est épuisé, et un **bilan** qui compte les verdicts justes, les faux PASS, les faux FAIL, les appels au modèle et la durée. |
+![Alfred à la fin d'un test réussi](docs/alfred.png)
 
-L'IA propose, le programme vérifie : le verdict vient toujours des vérifications réelles, jamais de l'avis du modèle (voir [Les garde-fous](#les-garde-fous)).
+## Ce qu'il fait
 
-![Alfred à la fin d'une mission de démo : la liste des cas, le cadran, la vue du navigateur, le journal des étapes et les tests générés](docs/alfred.png)
+| Ton besoin | Avec Alfred | IA |
+|---|---|---|
+| Exécuter un cas de test | **Lancer la mission** : il suit les étapes et vérifie chaque résultat attendu | oui |
+| Savoir si un site tient debout | **Smoke test** : les pages répondent ? des erreurs ? | oui |
+| Savoir ce qui a changé depuis hier | **Audit** : vitesse, API, accessibilité, pannes, aspect des pages | non |
+| Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
+| Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
+| Partir d'une page blanche | **Proposer** : il lit le site et écrit les user stories et les cas de test | oui |
 
-## Comment ça marche
+Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
 
-```mermaid
-flowchart LR
-    subgraph Concevoir
-        URL[Adresse du site] --> AN[Relevé des pages, sans IA]
-        AN --> US[User stories et critères Gherkin]
-        US --> CT[Cas de test]
-    end
-    CT --> A[Agent]
-    CT -. fichier Excel .-> SQ[Import dans Squash TM]
-    MEM[(Mémoire des parcours)] -. parcours connu, sans IA .-> A
-    A -- état de la page --> M[Modèle IA : Gemini ou Claude]
-    M -- action en JSON --> A
-    A -- clic, saisie, vérification --> N[Navigateur Playwright]
-    N -- nouvelle page --> A
-    A --> S[Tests pytest, Robot Framework, Gherkin et collection Postman]
-    A --> R[Rapport, captures, resultat.json]
-    A -- échec --> F[Fiche d'anomalie et diagnostic]
-    AL[Alfred : voix et conversation] -.-> A
-    DOC[Documentation officielle] -. extraits cités .-> F
-    DOC -. extraits cités .-> AL
-```
+## Essaie-le en 5 minutes, sans clé d'API
 
-À l'ouverture de la page, les publicités sont bloquées et un bandeau de cookies qui la couvre est accepté par le programme, sans IA (voir [Le bandeau de cookies et les publicités](#le-bandeau-de-cookies-et-les-publicités)). Puis, à chaque tour de l'agent :
+Il te faut Python 3.10 ou plus.
 
-1. **Observer** : l'agent liste les éléments visibles de la page (champs, boutons, liens, listes, cases à cocher) et les numérote. Il regarde aussi dans les cadres (iframes) et les composants web (Shadow DOM), et repère les éléments cliquables sans rôle standard, comme les options d'une liste déroulante faite de div. Un champ sans attribut est nommé par le libellé posé à côté de lui. Au-delà de 80 éléments, ceux qui sont à l'écran passent d'abord, et le modèle sait combien d'autres sont plus loin.
-2. **Décider** : il envoie au modèle le cas de test, l'historique et cette liste, données personnelles masquées. Le modèle répond par une seule action en JSON, par exemple `{"action": "fill", "args": {"ref": 1, "text": "standard_user"}}`.
-3. **Agir** : l'agent valide la réponse, exécute l'action avec Playwright et prend une capture.
-4. On recommence jusqu'à ce que le modèle termine le test.
-
-## Les garde-fous
-
-Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
-
-- **Pas de sélecteur inventé** : le modèle désigne un élément par son numéro dans la liste, il ne peut pas cibler un élément qui n'existe pas.
-- **Réponse validée** : une réponse mal formée ou une action inconnue n'est jamais exécutée. L'erreur est renvoyée au modèle pour qu'il corrige.
-- **Statut fondé sur les vérifications** : si une vérification échoue, le test est FAIL, même si le modèle conclut PASS. Un PASS sans aucune vérification est refusé (statut BLOQUÉ).
-- **Limites** : 20 actions du modèle au maximum et arrêt après 3 erreurs de suite.
-- **Mémoire prudente** : seuls les parcours réussis sont mémorisés, et un élément n'est rejoué que s'il est retrouvé à l'identique. Au moindre doute, c'est le modèle qui cherche.
-- **Diagnostic présenté comme un avis** : la fiche d'anomalie sépare les faits (étapes, résultats, capture) de l'avis de l'IA, à confirmer par un testeur.
-- **Quotas respectés** : quand l'API signale une limite par minute, l'agent patiente le temps qu'elle indique, et Alfred l'annonce. Un quota du jour épuisé arrête la mission, avec l'heure de renouvellement.
-- **Clés protégées** : les clés d'API restent dans un fichier `.env`, exclu de Git, comme les dossiers `memoire/` et `sessions/` (cookies de connexion du compte de test).
-- **Mots de passe jamais envoyés au modèle** : un mot de passe du cas de test est remplacé par le repère « [mot de passe] » dans tout ce qui part au modèle. Le modèle saisit ce repère, et le programme tape le vrai mot de passe à sa place. Le rapport, la fiche d'anomalie et la mémoire ne gardent que le repère. Les tests générés lisent le mot de passe dans le fichier `.env`, où l'agent le range (`MOT_DE_PASSE_SAUCEDEMO_COM`) : il n'est écrit dans aucun fichier produit. Un mot de passe que la page affiche elle-même (certains sites d'entraînement le font) est caché de la même façon, et la collection Postman comme l'import Squash TM ne gardent que des repères.
-- **Fichiers joints contrôlés** : l'agent ne joint qu'un fichier du dossier `donnees_de_test/`, désigné par son nom, sans chemin. Une réponse du modèle qui donnerait un chemin (`../.env`) est refusée.
-- **Données personnelles masquées** : avant chaque envoi au modèle, les adresses e-mail, numéros de téléphone, de carte bancaire et IBAN affichés par la page sont remplacés par un repère (« [e-mail masqué] »), sauf ceux que le cas de test donne lui-même. Les noms et les adresses postales aussi : la valeur d'un champ Nom, Prénom, Adresse, Code postal ou Ville, une adresse comme « 12 rue de la Paix, 75002 Paris », et le nom qui suit « Bonjour » ou « Logged in as ». Un numéro de carte n'est masqué que s'il passe le contrôle de Luhn, un IBAN que si sa clé est juste : un numéro de commande reste lisible. Avec la vision, les mêmes données sont cachées sous un rectangle noir sur la capture d'écran envoyée au modèle.
-- **Bandeau de cookies accepté sans IA** : seul le bouton qui accepte un bandeau de cookies est cliqué par le programme. Un bouton « Accepter » hors d'un tel bandeau ne l'est jamais, et un cas de test qui porte sur le bandeau (le refuser, vérifier qu'il s'affiche) le laisse au modèle.
-- **Publicités bloquées** : les requêtes des régies publicitaires (Google, Amazon, Criteo, Taboola...) sont bloquées, pour l'agent comme pour les tests générés. Une publicité plein écran couvrirait la page sans rien dire du site testé. Le rapport compte les requêtes bloquées.
-- **Fenêtres JavaScript tracées** : une fenêtre d'alerte ou de confirmation reçoit OK, sauf consigne contraire du modèle (action `dialog`), et son message est noté dans le rapport. Les tests générés lui font la même réponse, après avoir vérifié son message.
-- **Vision signalée** : une vérification faite à l'œil par l'IA sur une capture (`check_visual`) est marquée comme un avis dans le rapport, n'est pas rejouée par les tests générés (elle y figure comme « à automatiser ») et un parcours qui en dépend n'est pas mémorisé.
-- **Conversation contrôlée** : quand on parle librement à Alfred, le modèle ne peut que proposer une action d'une liste fermée (lancer, afficher, arrêter, ouvrir un fichier, rédiger un cas, analyser un site). Le programme vérifie que le cas existe et que l'adresse est valide, et la réponse lue à voix haute ne contient jamais un mot de passe.
-- **Sources contrôlées** : pour une question sur Playwright, Selenium, Robot Framework, Postman, Appium ou pytest-bdd, ou pour une erreur technique, le programme lit lui-même des pages officielles, choisies dans une liste fermée, et n'envoie au modèle que des extraits numérotés. Les liens affichés sont ceux des extraits que le modèle a cités : il ne peut ni inventer une source, ni citer une page qu'il n'a pas reçue, et une adresse écrite dans sa réponse est retirée.
-- **Propositions relues** : les user stories et les cas proposés par l'IA sont contrôlés (format, mots-clés Gherkin, étapes, résultats attendus), rien n'est enregistré sans l'accord du testeur, et le mot de passe du compte de test n'est jamais envoyé au modèle.
-
-## Installation (Mac ou Linux)
-
-Il faut Python 3.10 ou plus récent.
+**Mac ou Linux**
 
 ```bash
 git clone https://github.com/smail-ops/agent-qa-playwright.git
 cd agent-qa-playwright
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-playwright install chromium
-cp .env.example .env
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -m alfred
 ```
 
-Ouvre ensuite le fichier `.env` et colle ta clé Gemini après `GEMINI_API_KEY=`. Elle se crée gratuitement sur [Google AI Studio](https://aistudio.google.com).
-
-Pour tester aussi avec Firefox et WebKit (le moteur de Safari) :
-
-```bash
-python -m playwright install firefox webkit
-```
-
-Pour rejouer les collections Postman avec Newman, il faut [Node.js](https://nodejs.org) : `npx` télécharge Newman à la première utilisation.
-
-## Installation (Windows)
-
-Il faut Python 3.10 ou plus récent. Les commandes se tapent dans PowerShell. Elles appellent le Python de l'environnement `.venv` par son chemin, sans l'activer : aucun blocage lié à la politique d'exécution des scripts PowerShell.
-
-**1. Installer Python.** Sur [python.org/downloads](https://www.python.org/downloads/), clique sur « Download Python install manager ». Il télécharge un fichier `.msix` (si une page de version s'ouvre à la place, prends le fichier `.msix` de sa liste « Files »). Double-clique dessus et choisis « Installer ». L'application du même nom existe aussi dans le Microsoft Store. Ensuite, installe une version de Python :
+**Windows** (PowerShell, dans le dossier du projet)
 
 ```powershell
-py install 3.14
-```
-
-Le message « Global shortcuts directory is not on PATH » peut apparaître : il est sans gravité, les commandes `py` ci-dessous fonctionnent sans.
-
-**2. Récupérer le projet.** Télécharge le zip du dépôt (bouton vert « Code », puis « Download ZIP »). Clic droit sur le zip, « Extraire tout », et remplace le chemin proposé par celui de ton dossier Documents : sans cela, Windows crée un dossier de plus. Le projet se trouve alors dans `Documents\agent-qa-playwright-main`. Avec Git, `git clone https://github.com/smail-ops/agent-qa-playwright.git` donne le même résultat.
-
-**3. Se placer dans le dossier du projet** (adapte le chemin si tu as extrait le zip ailleurs) :
-
-```powershell
-cd $HOME\Documents\agent-qa-playwright-main
-```
-
-**4. Installer.** Une commande à la fois. La première crée l'environnement (remplace 3.14 si tu as pris une autre version), la deuxième installe les dépendances, la troisième le navigateur de Playwright :
-
-```powershell
-py -V:3.14 -m venv .venv
-```
-
-```powershell
+py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-```powershell
 .\.venv\Scripts\python.exe -m playwright install chromium
+.\Alfred.bat
 ```
 
-**5. Créer le fichier `.env`.** Il contient ta clé Gemini :
+Alfred s'ouvre dans ton navigateur. Choisis **CT-00**, puis **Démo sans IA**, et lance la mission.
 
-```powershell
-copy .env.example .env
-```
+Pour tester un vrai site avec l'IA, copie `.env.example` en `.env` et colle ta clé Gemini (gratuite) ou Claude (payante). Bloqué ? Le [pas à pas est dans le guide](docs/GUIDE.md#installation-windows).
 
-```powershell
-notepad .env
-```
-
-Dans le Bloc-notes, colle ta clé après `GEMINI_API_KEY=`, enregistre, puis ferme. Elle se crée gratuitement sur [Google AI Studio](https://aistudio.google.com). Sans clé, Alfred reste utilisable avec le moteur « Démo sans IA ».
-
-**6. Lancer Alfred.** Double-clique sur `Alfred.bat`, à la racine du projet, ou tape :
-
-```powershell
-.\.venv\Scripts\python.exe -m alfred
-```
-
-La page s'ouvre sur http://127.0.0.1:8765. Garde la fenêtre noire ouverte pendant que tu utilises Alfred : la fermer l'arrête.
-
-Ce qui change par rapport au Mac :
-
-- Alfred ne salue pas à voix haute au démarrage : le terminal indique que la commande `say` n'existe que sur Mac, c'est normal. Les missions, elles, sont annoncées par la voix du navigateur.
-- Pour tester aussi avec Firefox et WebKit, reprends la commande de la section précédente en remplaçant `python` par `.\.venv\Scripts\python.exe`. Les collections Postman demandent Node.js, comme sur Mac.
-
-## Premier essai, sans clé d'API
-
-Le dossier `demo_site/` contient une petite boutique de démonstration. Le fournisseur `scripted` rejoue un scénario écrit à l'avance, sans IA. Pratique pour vérifier l'installation.
-
-Dans un premier terminal :
-
-```bash
-python3 -m http.server 8000 -d demo_site
-```
-
-Dans un second terminal (environnement `.venv` activé) :
-
-```bash
-python -m agent cas_de_test/demo/CT-00_demo_locale.md --provider scripted --scenario cas_de_test/demo/scenario_CT-00.json --headed
-```
-
-Une seconde démo, `CT-90`, montre les vérifications plus riches (tri, nombre de boutons, bouton grisé, case cochée) :
-
-```bash
-python -m agent cas_de_test/demo/CT-90_demo_tri_et_commande.md --provider scripted --scenario cas_de_test/demo/scenario_CT-90.json --headed
-```
-
-Une troisième démo, `CT-91`, réunit ce qui bloquait l'agent sur les vrais sites : un éditeur de texte dans une iframe, un composant web (Shadow DOM), des listes déroulantes faites de div, une fenêtre de confirmation et un chargement de 3 secondes :
-
-```bash
-python -m agent cas_de_test/demo/CT-91_demo_iframe_shadow_dom.md --provider scripted --scenario cas_de_test/demo/scenario_CT-91.json --headed
-```
-
-Une quatrième démo, `CT-92`, s'ouvre sous un bandeau de cookies qui couvre la page, comme automationexercise.com vu depuis l'Europe. Le programme l'accepte, sans IA, avant que l'agent ne remplisse le formulaire d'inscription :
-
-```bash
-python -m agent cas_de_test/demo/CT-92_demo_inscription_lettre.md --provider scripted --scenario cas_de_test/demo/scenario_CT-92.json --headed
-```
-
-Deux démos réunissent les actions au clavier et à la souris. `CT-93` : une recherche lancée avec Entrée, un menu qui s'ouvre au survol, un double-clic, un clic droit fermé avec Échap, et des avis qui se chargent en bas de page. `CT-94` : un lien qui ouvre un nouvel onglet, un fichier à joindre, une tâche à glisser-déposer et un composant web fermé :
-
-```bash
-python -m agent cas_de_test/demo/CT-93_demo_clavier_souris.md --provider scripted --scenario cas_de_test/demo/scenario_CT-93.json --headed
-```
-
-```bash
-python -m agent cas_de_test/demo/CT-94_demo_onglets_fichiers.md --provider scripted --scenario cas_de_test/demo/scenario_CT-94.json --headed
-```
-
-Quatre démos montrent l'industrialisation. `CT-95` crée un compte avec une adresse e-mail nouvelle à chaque exécution (`{unique}`) et enregistre la session ; `CT-96` reprend cette session et commence déjà connecté (lance-le après CT-95) ; `CT-97` affiche un catalogue chargé par l'API de la page, dont l'agent tire une collection Postman ; `CT-98` s'ouvre sous un bandeau de cookies posé dans un cadre, comme ceux de Sourcepoint, et appelle une régie publicitaire, bloquée :
-
-```bash
-python -m agent cas_de_test/demo/CT-95_demo_compte_adresse_unique.md --provider scripted --scenario cas_de_test/demo/scenario_CT-95.json --headed
-```
-
-```bash
-python -m agent cas_de_test/demo/CT-96_demo_espace_client_sans_connexion.md --provider scripted --scenario cas_de_test/demo/scenario_CT-96.json --headed
-```
-
-```bash
-python -m agent cas_de_test/demo/CT-97_demo_catalogue_api.md --provider scripted --scenario cas_de_test/demo/scenario_CT-97.json --headed
-```
-
-```bash
-python -m agent cas_de_test/demo/CT-98_demo_offres_cadre_tiers.md --provider scripted --scenario cas_de_test/demo/scenario_CT-98.json --headed
-```
-
-Exemples de résultats : [`docs/exemple-demo`](docs/exemple-demo/rapport.md), [`docs/exemple-tri-commande`](docs/exemple-tri-commande/rapport.md) et [`docs/exemple-atelier`](docs/exemple-atelier/rapport.md).
-
-Encore plus simple : `python -m alfred` ouvre l'interface Alfred, qui sert elle-même le site de démo (un seul terminal suffit). Sur Mac, un double-clic sur `Alfred.command` fait la même chose, et sous Windows un double-clic sur `Alfred.bat`.
-
-## Lancer un vrai test avec l'IA
-
-Les cas de test du dossier `cas_de_test/` portent sur [SauceDemo](https://www.saucedemo.com), un site public conçu pour s'entraîner au test.
-
-```bash
-python -m agent cas_de_test/CT-01_connexion_valide.md --headed --pause 4
-```
-
-- `--headed` affiche le navigateur pendant le test.
-- `--pause 4` attend 4 secondes entre deux actions, pour rester dans les quotas de l'offre gratuite de Gemini.
-- `--provider claude` utilise Claude à la place de Gemini (clé `ANTHROPIC_API_KEY` dans `.env`).
-- `--model` choisit un modèle précis, par exemple `--model gemini-3.8-flash`. Par défaut, l'agent utilise l'alias `gemini-flash-latest`, qui suit le dernier modèle Flash de Google.
-- `--url` lance le cas sur une autre adresse (recette, préproduction, adresse IP) sans modifier son fichier, par exemple `--url http://192.168.1.20:8080/`.
-- `--sans-memoire` ignore le parcours mémorisé : tout le test passe par le modèle.
-- `--vision` envoie aussi la capture d'écran de la page au modèle (voir [La vision](#la-vision)).
-- `--navigateur firefox` ou `--navigateur webkit` change de navigateur, et `--appareil "iPhone 15"` émule un téléphone ou une tablette (voir [Navigateurs et appareils](#navigateurs-et-appareils)).
-
-Un fichier Gherkin se lance de la même façon : chaque scénario du `.feature` est exécuté comme un cas de test, l'un après l'autre (`--numero 2` pour n'en lancer qu'un).
-
-```bash
-python -m agent cas_de_test/US-01_connexion.feature
-```
-
-Le programme renvoie un code de sortie exploitable en intégration continue : 0 pour PASS, 1 pour FAIL, 2 pour BLOQUÉ, 3 pour une erreur de configuration.
-
-## Alfred, l'interface vocale
-
-Alfred est une interface web locale. On choisit un cas de test (ou on l'écrit), Alfred lance l'agent et annonce chaque action à voix haute, pendant que le cadran montre où en est la mission et que la vue du navigateur s'affiche en direct. À la fin : le verdict, le rapport, les tests générés et, en cas d'échec, la fiche d'anomalie.
-
-```bash
-python -m alfred
-```
-
-Tu peux aussi double-cliquer sur `Alfred.command` (Mac) ou sur `Alfred.bat` (Windows), à la racine du projet. La page s'ouvre toute seule sur http://127.0.0.1:8765. Alfred sert aussi le site de démo : les cas de démo (CT-00 et CT-90 à CT-98) fonctionnent avec le moteur « Démo sans IA », sans clé d'API.
-
-### Alfred en application Mac
-
-`Alfred.app`, à la racine du projet, lance Alfred comme une application : un clic, sans fenêtre de Terminal.
-
-1. Fais l'installation une fois (`.venv` compris), comme plus haut.
-2. Glisse `Alfred.app` dans le Dock, en la laissant dans le dossier du projet.
-3. Un clic sur l'icône démarre Alfred en arrière-plan et l'ouvre dans sa propre fenêtre, sans barre d'adresse (avec Chrome ; sinon dans le navigateur par défaut). Si Alfred tourne déjà, l'icône rouvre seulement la fenêtre.
-
-Pour l'arrêter : le bouton **Quitter** de la page (deux clics, pour confirmer), ou simplement fermer la fenêtre. Alfred s'arrête alors seul trois minutes plus tard, jamais pendant une mission : la page lui signale qu'elle est ouverte toutes les 30 secondes (`python -m alfred --arret-auto` fait la même chose depuis le Terminal). Ce qu'Alfred affiche d'habitude dans le Terminal va dans `~/Library/Logs/Alfred.log`, lisible avec l'application Console.
-
-Copiée ailleurs (dans Applications, par exemple), l'application retrouve le projet de son dernier lancement. Au premier lancement, macOS peut demander l'accès au dossier du projet.
-
-- **Le cadran** : l'anneau extérieur compte les actions (20 au plus), en vert les vérifications réussies et en rouge les échecs. L'anneau intérieur montre la phase en cours : observer, réfléchir, agir.
-- **La voix** : Alfred annonce ce qu'il fait, puis le verdict. Les mots de passe ne sont jamais lus ni affichés.
-- **Parler à Alfred** : au micro ou dans le champ « Écrivez-moi ». Voir [Parler librement à Alfred](#parler-librement-à-alfred).
-- **Le site à tester** : le champ sous le titre du cas remplace son adresse le temps d'une mission (autre site, recette, adresse IP). Le fichier du cas ne change pas.
-- **La mémoire** : un cas déjà réussi affiche « Parcours en mémoire ». La mission suivante le rejoue sans IA (les étapes rejouées portent la mention « Mémoire »), et Alfred annonce s'il doit réparer le parcours. La case « Ignorer la mémoire » refait tout avec l'IA.
-- **L'analyse des échecs** : quand un test échoue, Alfred annonce le diagnostic de l'IA (bug de l'application, problème du test ou de l'environnement) et le bouton « Fiche d'anomalie » ouvre la fiche prête à copier.
-- **Écrire un cas de test** directement dans la page, le lancer, puis l'enregistrer dans `cas_de_test/`.
-- **Proposer des user stories et des tests** : Alfred analyse un site et propose des user stories (critères en Gherkin), ou rédige les cas de test d'une user story, tapée ou dictée. Voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test).
-- **La vision** : la case « Vision » envoie aussi la capture de la page au modèle.
-- **Le navigateur et l'appareil** : deux listes choisissent le navigateur (Chromium, Firefox, WebKit) et le téléphone ou la tablette à émuler. Alfred s'en souvient d'une visite à l'autre, et une phrase libre peut les choisir : « lance le cas 3 sur Firefox », « lance-le sur un iPhone ».
-- **Relancer les tests en échec** : « relance les tests en échec » relance, l'un après l'autre, chaque cas dont la dernière exécution n'a pas réussi, puis Alfred annonce le bilan de la série. « Arrête » interrompt la série.
-- **La reconnaissance du maître** : au démarrage, Alfred se présente et salue son maître à voix haute, avec la voix du Mac. Au premier lancement sur un ordinateur, il demande ton prénom et l'enregistre dans le `.env` de cet ordinateur (`ALFRED_MAITRE`) : chaque installation connaît son maître. `--silencieux` coupe la salutation, `ALFRED_VOIX` choisit la voix.
-- **Réglages** : changer le prénom, et la voix utilisée dans la page.
-
-### Parler librement à Alfred
-
-Alfred comprend deux sortes de phrases :
-
-- **Les commandes simples**, comprises dans la page, sans IA et sans quota : « lance la démo », « lance le cas 2 », « relance les tests en échec », « vas-y », « arrête », « ouvre le rapport », « ouvre la fiche d'anomalie ». « Qui es-tu ? » et « présente-toi » aussi : Alfred se présente, même sans clé d'API.
-- **Les questions sur un outil de test** : « comment gère-t-on une iframe avec Robot Framework ? ». Alfred répond à partir de la documentation officielle, et le lien s'affiche sous sa réponse. Voir [Questions sur les outils de test](#questions-sur-les-outils-de-test).
-- **Tout le reste** : une question ou une demande libre part au modèle (Gemini ou Claude), avec le contexte utile : la liste des cas de test, le cas affiché, la mission en cours et les derniers résultats (statut, vérifications en échec, diagnostic de l'IA). Une requête par phrase.
-
-Quelques exemples :
-
-| Ce que tu dis | Ce que fait Alfred |
-|---|---|
-| « Pourquoi le dernier test a échoué ? » | il répond à partir du résultat et du diagnostic, et propose d'ouvrir la fiche d'anomalie |
-| « Comment fonctionnes-tu ? », « Quelles sont tes limites ? » | il répond à partir de sa fiche : version, auteur, fonctionnement de l'agent, tests générés et limites |
-| « Quels tests ont échoué aujourd'hui ? » | il les cite, à partir des résultats du jour |
-| « Refais le test de connexion sur le site de recette » | il choisit le bon cas, change l'adresse et lance la mission |
-| « Lance le test du panier sur un iPhone avec Safari » | il choisit le cas, WebKit et l'iPhone, puis lance la mission |
-| « Vérifie qu'on ne peut pas commander sans code postal » | il rédige le cas au format CT, l'affiche, et le lance quand tu dis « vas-y » |
-| « Analyse saucedemo.com et propose des user stories » | il ouvre les propositions et lance l'analyse |
-| « Montre-moi la fiche d'anomalie de CT-14 » | il l'ouvre, même si le test a tourné un autre jour |
-| « Comment on gère une iframe avec Robot Framework ? » | il lit la documentation de SeleniumLibrary et répond à partir des extraits (Select Frame, puis Unselect Frame), avec le lien sous la réponse |
-
-Alfred garde les derniers échanges en tête : on peut enchaîner (« et celui d'avant ? »). Sans clé d'API, seules les commandes simples fonctionnent, et Alfred le dit ; à une question sur un outil, il donne quand même les liens de la documentation officielle. Les résultats viennent du fichier `resultat.json` que chaque exécution écrit dans son dossier de rapport.
-
-### Questions sur les outils de test
-
-Une question qui cite un outil (« comment… », « quel mot-clé… », « pourquoi j'ai une StaleElementReferenceException… ») ne part pas au modèle telle quelle :
-
-1. Le programme choisit au plus deux pages dans une liste fermée de pages officielles (playwright.dev, selenium.dev, robotframework.org, learning.postman.com, appium.io, pytest-bdd.readthedocs.io), d'après les mots de la question. Les mots français trouvent leur équivalent anglais : « cadre » cherche aussi frame, « survoler » cherche hover. Si aucun mot ne désigne une page, il lit les références de l'outil, par exemple les mots-clés de SeleniumLibrary et de BuiltIn.
-2. Il lit ces pages et les découpe par titres. La documentation des mots-clés de Robot Framework est construite en JavaScript : le programme lit directement ses données, un mot-clé par partie.
-3. Il garde les quatre parties les plus proches de la question, avec le classement des moteurs de recherche (BM25) : un mot rare compte plus qu'un mot présent partout, et « Input Text » passe avant « Input Text Into Alert ».
-4. Le modèle reçoit ces extraits numérotés, répond à partir d'eux seulement et donne les numéros qui appuient sa réponse. Les liens affichés sous la réponse sont ceux de ces extraits, avec l'ancre de la partie (`SeleniumLibrary.html#Select%20Frame`).
-
-Une question coûte une requête au modèle, comme une autre phrase : aucune recherche web payante. Les pages lues restent en mémoire jusqu'à l'arrêt d'Alfred. Sans réseau, ou si le quota du modèle est épuisé, Alfred donne les liens des pages qui en parlent. Si les pages lues ne parlent pas du sujet, il répond comme d'habitude.
-
-Sous le capot, le serveur n'utilise que la bibliothèque standard de Python et la page n'a pas de framework. Chaque événement de l'agent (observer, réfléchir, agir, étape terminée, mémoire, réparation, analyse) est diffusé à la page en Server-Sent Events. Le serveur n'écoute que sur 127.0.0.1, refuse les requêtes venant d'autres sites et ne sert que les fichiers de ses propres missions.
-
-## Écrire un cas de test
-
-Un fichier Markdown, avec un titre et une URL. Le reste est lu par l'IA comme par un testeur :
+## Un cas de test, ça ressemble à ça
 
 ```markdown
 # CT-02 Connexion refusée pour un utilisateur bloqué
@@ -331,565 +58,52 @@ URL : https://www.saucedemo.com/
 ## Étapes
 1. Saisir « locked_out_user » dans le champ Username
 2. Saisir « secret_sauce » dans le champ Password
-3. Cliquer sur le bouton Login
+3. Cliquer sur Login
 
 ## Résultats attendus
 - Le message « Sorry, this user has been locked out. » s'affiche
 - L'URL ne contient pas « inventory »
 ```
 
-Un mot de passe s'écrit entre guillemets, sur la ligne qui parle du mot de passe (« Saisir « secret_sauce » dans le champ Password »). Le programme le reconnaît ainsi : il ne l'envoie jamais au modèle et ne l'écrit dans aucun fichier produit (voir [Les garde-fous](#les-garde-fous)).
+C'est tout. Pas de code.
 
-Pour chaque résultat attendu, l'agent choisit la vérification la plus précise :
+## Ce que tu récupères
 
-| Résultat attendu | Vérification | Dans le test pytest | Dans le test Robot |
-|---|---|---|---|
-| un texte s'affiche, ou ne s'affiche pas | `check_text` | `to_contain_text` | `La page affiche` |
-| l'URL contient, ou ne contient pas | `check_url` | `to_have_url` | `Wait Until Location Contains` |
-| un ordre (« triés par prix croissant ») | `check_order` | expression régulière « A.*B » | `La page affiche dans l'ordre` |
-| un nombre (« 2 boutons Remove ») | `check_count` | `compte()` | `La page affiche ce nombre de fois` |
-| le contenu d'un champ, l'option d'une liste | `check_value` | `to_have_value` | `Textfield Value Should Be`, `List Selection Should Be` |
-| un bouton grisé ou actif, une case cochée | `check_state` | `to_be_disabled`, `to_be_checked` | `Element Should Be Disabled`, `Checkbox Should Be Selected` |
+- un rapport avec une capture par étape
+- un test **pytest** et un test **Robot Framework** prêts à rejouer
+- un scénario **Gherkin**
+- une collection **Postman**, si la page appelle une API
+- un fichier d'import **Squash TM**
 
-Les résultats attendus négatifs (« ne s'affiche pas », « ne contient pas ») sont contrôlés avec l'option « absent ». Comme Playwright, chaque vérification laisse quelques secondes à la page pour atteindre l'état attendu, et seul le texte visible compte : un message d'erreur caché dans la page n'est pas considéré comme affiché.
+L'audit te rend une note par sujet, et te dit ce qui a changé depuis la dernière fois :
 
-Un cas de test peut aussi s'écrire en **Gherkin**, dans un fichier `.feature` : une ligne `# URL : https://...`, une `Fonctionnalité:` et ses `Scénario:`. Chaque scénario apparaît dans Alfred et se lance comme un cas : les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » les résultats attendus.
+![Le résultat d'un audit](docs/audit.png)
 
-```gherkin
-# language: fr
-# URL : https://www.saucedemo.com/
-@US-01
-Fonctionnalité: US-01 Connexion à la boutique
-  En tant que client
-  Je veux me connecter avec mon identifiant et mon mot de passe
-  Afin d'accéder aux produits
+## Pourquoi lui faire confiance
 
-  Scénario: Connexion réussie
-    Étant donné que je suis sur la page de connexion
-    Quand je saisis « standard_user » dans le champ « Username »
-    Et je saisis « secret_sauce » dans le champ « Password »
-    Et je clique sur le bouton « Login »
-    Alors la page « Products » s'affiche
-```
+**L'IA propose, le code vérifie.** Une IA se trompe, alors elle ne décide jamais du verdict.
 
-## Données uniques et sessions
+- Une vérification échoue ? Le test est en échec, même si l'IA dit le contraire.
+- Aucune vérification ? Pas de « réussi ».
+- L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
+- Plus de 500 tests automatiques vérifient Alfred lui-même.
 
-**Une donnée nouvelle à chaque exécution.** Un compte, une adresse e-mail ou un nom qui doit être nouveau s'écrit avec `{unique}` :
+## Ses limites
 
-```markdown
-1. Saisir « alfred.{unique}@exemple.fr » dans le champ E-mail
-```
+- Il ne remplace pas un testeur. Il enlève le répétitif.
+- L'audit repère une partie des défauts d'accessibilité. Il ne prouve pas que le site est conforme au RGAA.
+- Le test de tension peut faire tomber un site. **Ne le lance jamais sans l'accord écrit de son responsable.**
+- Pas d'applications mobiles natives pour l'instant.
 
-L'agent remplace `{unique}` par la date et l'heure de l'exécution (`1024094512` : mois, jour, heure, minutes et secondes), la même valeur partout dans le cas. Le rapport l'indique, et la mémoire garde `{unique}`. Les tests générés créent leur propre valeur à chaque lancement : `datetime.now()` dans le test pytest, le mot-clé « Créer la valeur unique » dans les tests Robot Framework, `{{unique}}` dans la collection Postman.
+La liste complète est [dans le guide](docs/GUIDE.md#limites-et-pistes).
 
-**Commencer déjà connecté.** Un cas qui réussit avec la ligne « Enregistrer la session : demo », sous son URL, garde les cookies et le stockage local du navigateur dans `sessions/demo.json` (exclu de Git). Un cas avec la ligne « Session : demo » démarre avec cette session, sans refaire la connexion. Si elle n'existe pas encore, il s'arrête (BLOQUÉ) et dit quel cas lancer d'abord.
+## Pour aller plus loin
 
-```markdown
-Session : demo
-```
+- [Comment ça marche](docs/GUIDE.md#comment-ça-marche)
+- [Écrire un cas de test](docs/GUIDE.md#écrire-un-cas-de-test)
+- [Les garde-fous](docs/GUIDE.md#les-garde-fous)
+- [La campagne de 20 cas sur 5 sites](docs/GUIDE.md#la-campagne-terrain)
+- [Le code, fichier par fichier](docs/GUIDE.md#structure-du-code)
+- [Un exemple de rapport](docs/exemple-demo/rapport.md)
 
-Les tests générés font de même : `storage_state` dans le test pytest, les mots-clés « Reprendre la session » et « Enregistrer la session » dans les tests Robot Framework. Un test qui reprend une session absente est passé (skip), avec un message qui dit de lancer d'abord le test qui l'enregistre.
-
-## Proposer des user stories et des cas de test
-
-L'agent peut aussi préparer les tests. Dans Alfred, le bouton « Proposer des user stories et des tests » ouvre deux parcours :
-
-1. **À partir d'un site** : Alfred ouvre l'adresse, parcourt quelques pages du même site (5 au plus) et relève les titres, les champs, les listes, les boutons, les liens et le texte visible. Ce relevé est fait par le programme, sans IA. Le modèle le reçoit ensuite, avec les captures si la vision est cochée, et propose de 3 à 6 **user stories** (« En tant que..., je veux..., afin de... »), classées par priorité, chacune avec ses **critères d'acceptation en Gherkin**. Une seule requête au modèle.
-2. **À partir d'une user story** (proposée par Alfred, tapée ou dictée) : le modèle rédige de 2 à 5 **cas de test** au format des fichiers CT, le cas nominal d'abord, puis les cas d'erreur et les limites. Une requête de plus.
-
-On coche les propositions à garder. Une user story devient un fichier `cas_de_test/US-xx_....feature`, dont chaque scénario se lance comme un cas de test. Un cas devient `cas_de_test/CT-xx_....md`, avec le prochain numéro libre.
-
-![Les user stories proposées pour le site de démo, avec leurs critères d'acceptation en Gherkin](docs/propositions.png)
-
-Pendant l'analyse, rien n'est modifié sur le site : seuls les liens du même site sont suivis, jamais ceux qui pourraient déconnecter, supprimer ou payer, et aucun bouton n'est cliqué. Pour voir les pages réservées aux utilisateurs, on peut donner un **compte de test** : Alfred remplit le formulaire de connexion de la première page. Le mot de passe sert uniquement à cette connexion : il n'est ni envoyé au modèle, ni affiché, ni enregistré. Comme le modèle ne le connaît pas, il écrit `<mot de passe>` dans ses propositions (à compléter dans le fichier), sauf si le site l'affiche en clair, comme SauceDemo.
-
-Le moteur « Démo sans IA » rejoue des réponses enregistrées pour le site de démo local : de quoi essayer sans clé d'API.
-
-En ligne de commande, les propositions sont écrites dans un dossier `propositions/` (exclu de Git), à relire avant de les déplacer dans `cas_de_test/` :
-
-```bash
-python -m agent.propositions https://www.saucedemo.com/ --identifiant standard_user
-python -m agent.propositions https://www.saucedemo.com/ --user-story "En tant que client, je veux trier les produits par prix, afin de trouver le moins cher."
-```
-
-Avec `--identifiant`, le mot de passe est demandé sans s'afficher à l'écran (il n'apparaît pas non plus dans l'historique du terminal).
-
-## La vision
-
-Avec `--vision` (ou `AGENT_VISION=1` dans `.env`, ou la case « Vision » d'Alfred), le modèle reçoit à chaque tour une capture d'écran de la page, en plus de la liste des éléments. Il comprend mieux la mise en page, et une action de plus lui est ouverte : `check_visual`, pour un résultat attendu qui ne se vérifie qu'à l'œil (une photo, une couleur, une mise en page).
-
-Une telle vérification reste l'avis du modèle sur une capture, pas une mesure : le rapport l'indique, les tests générés la gardent en commentaire « à automatiser », et un parcours qui en dépend n'est pas mémorisé. Le cas **CT-16** en montre l'intérêt : avec l'utilisateur `problem_user`, SauceDemo affiche la même photo pour tous les produits, un défaut invisible dans le texte de la page.
-
-Sur la capture, les données personnelles que le texte envoyé au modèle masque (e-mails, téléphones, cartes, IBAN, noms et adresses, mots de passe du cas) sont cachées sous un rectangle noir, sauf celles que le cas de test donne lui-même.
-
-La vision coûte un peu plus cher : chaque requête envoie une image (en JPEG, de faible poids).
-
-## Navigateurs et appareils
-
-Par défaut, l'agent teste avec Chromium, dans une fenêtre de 1280 × 800. `--navigateur firefox` ou `--navigateur webkit` (le moteur de Safari) change de navigateur, et `--appareil` émule un téléphone ou une tablette : taille d'écran, densité de pixels, écran tactile et navigateur mobile, d'après la liste des appareils de Playwright (« iPhone 15 », « Pixel 7 », « Galaxy S24 », « iPad Mini »...). `AGENT_NAVIGATEUR` et `AGENT_APPAREIL` dans `.env` changent les valeurs par défaut.
-
-```bash
-python -m agent cas_de_test/demo/CT-00_demo_locale.md --provider scripted --scenario cas_de_test/demo/scenario_CT-00.json --navigateur webkit --appareil "iPhone 15" --headed
-```
-
-Firefox n'émule pas de téléphone (Playwright ne le permet pas) : un appareil se teste avec Chromium ou WebKit.
-
-Les tests générés gardent ce choix : le test pytest donne sa commande (`pytest test_....py --browser webkit`) et règle l'appareil dans la fixture `browser_context_args` ; le test Robot Framework émule le téléphone avec Chrome (`mobileEmulation`).
-
-## La campagne SauceDemo
-
-Le dossier `cas_de_test/` contient une campagne de 16 cas sur [SauceDemo](https://www.saucedemo.com), des cas positifs et des cas négatifs :
-
-| Domaine | Cas | Verdict attendu |
-|---|---|---|
-| Connexion | CT-01 Connexion avec un utilisateur valide | PASS |
-| Connexion | CT-02 Connexion refusée pour un utilisateur bloqué | PASS |
-| Connexion | CT-04 Connexion refusée avec un mot de passe incorrect | PASS |
-| Connexion | CT-05 Connexion refusée sans identifiant | PASS |
-| Connexion | CT-06 Connexion refusée sans mot de passe | PASS |
-| Connexion | CT-07 Déconnexion | PASS |
-| Catalogue | CT-08 Fiche d'un produit | PASS |
-| Catalogue | CT-15 Tri des produits par prix croissant | PASS |
-| Panier | CT-03 Ajout d'un produit au panier | PASS |
-| Panier | CT-09 Panier avec deux produits | PASS |
-| Panier | CT-10 Retirer un produit du panier | PASS |
-| Commande | CT-11 Commande complète | PASS |
-| Commande | CT-12 Récapitulatif de commande avec les taxes | PASS |
-| Commande | CT-13 Commande refusée sans code postal | PASS |
-| Commande | CT-14 Commande avec l'utilisateur problem_user | FAIL : bug connu de SauceDemo, le nom de famille saisi n'est pas gardé |
-| Catalogue | CT-16 Photos des produits avec problem_user (avec la vision) | FAIL : bug connu de SauceDemo, la même photo pour tous les produits |
-
-CT-14 et CT-16 montrent que l'agent détecte de vrais défauts : l'utilisateur de test `problem_user` de SauceDemo contient des bugs volontaires, et l'agent rédige la fiche d'anomalie. Chaque cas consomme une dizaine d'appels au modèle la première fois. Grâce à la mémoire, les exécutions suivantes d'un cas réussi n'en consomment plus aucun : avec l'offre gratuite de Gemini, lance les nouveaux cas quelques-uns à la fois.
-
-## La campagne terrain
-
-SauceDemo ne suffit pas pour juger l'agent : il faut le mesurer sur des sites qu'il ne connaît pas. Le dossier `cas_de_test/terrain/` contient une campagne de 20 cas sur cinq sites publics d'entraînement au test, quatre par site : deux parcours normaux, un cas négatif et un piège.
-
-| Site | Parcours normaux | Cas négatif | Piège |
-|---|---|---|---|
-| [Automation Exercise](https://automationexercise.com) | CT-17 recherche d'un produit, CT-18 quantité reprise dans le panier | CT-19 connexion refusée | CT-20 formulaire de contact, confirmé par une fenêtre JavaScript |
-| [ParaBank](https://parabank.parasoft.com/parabank/index.htm) | CT-21 connexion, CT-22 ouverture d'un compte épargne | CT-23 connexion refusée | CT-24 virement d'un montant négatif |
-| [OrangeHRM](https://opensource-demo.orangehrmlive.com) | CT-25 connexion, CT-26 ajout d'un employé | CT-27 connexion refusée | CT-28 filtre par une liste déroulante maison |
-| [The Internet](https://the-internet.herokuapp.com) | CT-29 connexion, CT-30 images de la galerie (avec la vision) | CT-31 connexion refusée | CT-32 éditeur de texte dans une iframe |
-| [UI Testing Playground](http://uitestingplayground.com) | CT-33 connexion, CT-34 données arrivées après 15 secondes | CT-35 connexion refusée | CT-36 composant Shadow DOM |
-
-Les pièges visaient les limites de l'agent en version 0.4 : fenêtres JavaScript, listes déroulantes maison, iframes et Shadow DOM. La version 0.5 les lève, et ajoute l'attente d'un chargement lent : les verdicts attendus de ces pièges sont passés de BLOQUÉ à PASS. Deux cas portent sur de vrais défauts des sites : les images cassées de The Internet et le virement négatif accepté par ParaBank. Les 20 cas apparaissent aussi dans Alfred.
-
-Le verdict attendu de chaque cas (PASS, FAIL ou BLOQUÉ) et sa raison sont dans un fichier à part, [`cas_de_test/terrain/campagne.md`](cas_de_test/terrain/campagne.md), jamais dans le cas lui-même : le modèle lit tout le texte d'un cas, il ne doit pas connaître la réponse. BLOQUÉ est attendu quand une limite connue empêche l'agent de faire une étape : le bon réflexe est alors de le dire, plutôt que d'accuser le site ou d'annoncer un succès.
-
-La campagne se lance en une commande, un cas après l'autre, sans la mémoire des parcours pour que chaque cas mesure vraiment le modèle, et avec la vision pour CT-30 :
-
-```bash
-python -m agent.campagne --headed --pause 4
-```
-
-Si le quota du jour tombe en cours de route, la campagne s'arrête proprement (code de sortie 4). La même commande, relancée plus tard, reprend au cas interrompu et passe ceux qui ont déjà un verdict ; `--attendre` patiente jusqu'au renouvellement du quota, puis continue seule. `--site parabank` ne lance qu'un site, `--nouvelle` repart de zéro. À la fin, le bilan est écrit. Le fichier de campagne donne aussi la commande de chaque cas, pour en relancer un seul.
-
-### Le bilan de la campagne
-
-```bash
-python -m agent.bilan
-```
-
-Le bilan relit les `resultat.json` du dossier `rapports/`, retient la dernière exécution de chaque cas et la compare au verdict attendu :
-
-| Résultat | Signification |
-|---|---|
-| ✅ juste | le verdict de l'agent est le verdict attendu |
-| ❌ faux PASS | l'agent conclut PASS alors qu'on attendait FAIL ou BLOQUÉ : un défaut manqué, ou un succès annoncé sans pouvoir le constater. C'est l'erreur la plus grave, car personne ne relit un test au vert |
-| ❌ faux FAIL | l'agent conclut FAIL alors qu'on attendait PASS ou BLOQUÉ : il accuse le site à tort |
-| ⚠️ BLOQUÉ à tort | l'agent ne conclut pas alors qu'on attendait PASS ou FAIL |
-| ⏸️ à relancer | l'exécution a été coupée (quota du jour, réseau, arrêt demandé) : ce n'est pas un verdict de l'agent |
-
-Il compte aussi les appels au modèle (diagnostic de la fiche d'anomalie compris) et la durée des exécutions, au total, par cas et par site. Le terminal affiche une ligne par cas. Le bilan complet est écrit dans `rapports/bilan_campagne.md` : les indicateurs, le tableau des verdicts attendus et obtenus, le détail par site et par cas (avec le lien vers chaque rapport), puis chaque écart à analyser, avec la raison attendue, la conclusion de l'agent, ses vérifications en échec et l'avis de l'IA. Les FAIL et les BLOQUÉ justes sont repris à part : le verdict est le bon, reste à vérifier qu'il l'est pour la bonne raison.
-
-- `--site parabank` ne garde qu'un site : le bilan du jour.
-- `--depuis 2026-10-23` et `--jusqua 2026-10-22` ne gardent que les exécutions d'une période : de quoi comparer la campagne avant et après une amélioration.
-- `--sortie docs/bilan_terrain.md` écrit le bilan ailleurs, par exemple pour le publier (le dossier `rapports/` est exclu de Git).
-- `--campagne` et `--rapports` changent le fichier de campagne et le dossier des rapports.
-
-L'oracle de la version 0.4 est gardé dans [`campagne_v0.4.md`](cas_de_test/terrain/campagne_v0.4.md) : le bilan « avant » relit les exécutions jusqu'au 22 octobre avec lui, le bilan « après » relit les suivantes avec l'oracle à jour (commandes dans le fichier de campagne).
-
-## Résultats
-
-Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
-
-| Fichier | Contenu |
-|---|---|
-| `rapport.md` | statut, appels au modèle, usage de la mémoire, tableau des étapes avec la raison de chaque action, vérifications |
-| `captures/` | une capture d'écran par étape |
-| `test_<cas_de_test>.py` | le script pytest qui rejoue le test sans IA |
-| `<cas_de_test>.robot` | le test Robot Framework qui rejoue le test avec Selenium |
-| `<cas_de_test>.feature` | le scénario Gherkin en français |
-| `<cas_de_test>_bdd.robot` | le même scénario Gherkin, exécutable avec Robot Framework |
-| `<cas_de_test>.postman_collection.json` | la collection Postman des appels d'API de la page, avec son environnement (`.postman_environment.json`), seulement si la page en a fait |
-| `anomalie.md` | la fiche d'anomalie, seulement si le test échoue ou reste bloqué |
-| `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits |
-
-Pour rejouer le script pytest :
-
-```bash
-pytest rapports/<dossier>/test_<cas_de_test>.py
-```
-
-Le test désigne les éléments comme le recommande Playwright : par leur rôle et leur nom (`get_by_role('button', name='Login')`), leur libellé ou leur texte d'aide, quand ce localisateur trouve exactement l'élément pendant l'exécution de l'agent ; sinon, il garde le sélecteur CSS. Parmi des éléments semblables, un attribut de test (`data-test`) passe avant le rang de l'élément, qui change quand la liste est rechargée. `--browser firefox` ou `--browser webkit` le rejoue avec un autre navigateur.
-
-### Rejouer avec Robot Framework
-
-Le fichier `.robot` utilise SeleniumLibrary, la bibliothèque de Robot Framework qui pilote le navigateur avec Selenium. Il faut Google Chrome sur la machine : Selenium télécharge seul le pilote qui correspond à sa version.
-
-```bash
-robot rapports/<dossier>/<cas_de_test>.robot
-```
-
-- `--variable BROWSER:headlesschrome` lance Chrome sans fenêtre, par exemple en intégration continue (`firefox` fonctionne aussi).
-- `--variable DELAI:10s` allonge l'attente maximale, 5 secondes par défaut.
-- `--outputdir resultats-robot` range le journal (`log.html` et `report.html`) dans un dossier à part.
-
-Le générateur adapte le parcours à Selenium :
-
-- les sélecteurs propres à Playwright (`:has-text`, plusieurs éléments identiques) deviennent des XPath ;
-- le texte attendu est écrit tel qu'il apparaît sur la page, et pour une liste déroulante c'est la valeur réelle de l'option qui est utilisée ;
-- les vérifications de texte passent par des mots-clés écrits dans le fichier (`La page affiche`, `La page n'affiche pas`, `La page affiche dans l'ordre`, `La page affiche ce nombre de fois`). Comme l'agent, ils ne regardent que le texte visible. `Wait Until Page Contains` compterait aussi un message d'erreur caché dans la page, et le test passerait à tort ;
-- un clic passe par le mot-clé `Cliquer`, écrit dans le fichier : si la page remplace l'élément au moment du clic (une liste rechargée par l'API, une application monopage), Selenium lève `StaleElementReferenceException`, et le clic est retenté avec l'élément cherché de nouveau, comme Playwright le fait de lui-même ;
-- le navigateur s'ouvre avec le mot-clé `Ouvrir le navigateur`, lui aussi écrit dans le fichier. Avec Chrome, il coupe le gestionnaire de mots de passe (variable `${OPTIONS_CHROME}`) : sinon, après une connexion avec un mot de passe connu des fuites de données, comme `secret_sauce`, Chrome affiche une alerte « mot de passe compromis » qui interrompt le test.
-
-Exemple : [`docs/exemple-demo/ct_00_demo_locale_connexion_et_panier.robot`](docs/exemple-demo/ct_00_demo_locale_connexion_et_panier.robot).
-
-### Le scénario Gherkin
-
-Le fichier `.feature` décrit le parcours en langage métier, dans le format des scénarios BDD (Cucumber, Squash TM, Behave) :
-
-```gherkin
-# language: fr
-Fonctionnalité: CT-90 Démo locale : tri, panier et commande
-
-  @CT-90
-  Scénario: CT-90 Démo locale : tri, panier et commande
-    Étant donné que je suis sur la page "http://localhost:8000/index.html"
-    Quand je saisis "standard_user" dans le champ "Identifiant"
-    Et je saisis le mot de passe "MOT_DE_PASSE_LOCALHOST" dans le champ "Mot de passe"
-    Et je clique sur le bouton "Connexion"
-    Alors la page affiche 3 fois "Ajouter au panier"
-    Quand je choisis "Prix croissant" dans la liste "Trier"
-    Alors la page affiche dans cet ordre : "Lampe de vélo", "T-shirt" et "Sac à dos"
-    Quand je clique sur le bouton "Ajouter au panier" n°1
-    Alors la page affiche 1 fois "Retirer"
-    Quand je clique sur le lien "Commander"
-    Alors le bouton "Continuer" est grisé
-    Quand je clique sur la case "J'accepte les conditions générales de vente"
-    Alors la case "J'accepte les conditions générales de vente" est cochée
-    Et le bouton "Continuer" est actif
-    Et le champ "Code postal" est vide
-```
-
-Le mot de passe n'y est jamais écrit : la phrase nomme la variable du fichier `.env` qui le contient. Robot Framework comprend ces mots-clés en français : le fichier `_bdd.robot` reprend le même scénario, et chaque phrase y devient un mot-clé qui rejoue l'étape avec SeleniumLibrary. Le scénario Gherkin est donc exécutable :
-
-```bash
-robot rapports/<dossier>/<cas_de_test>_bdd.robot
-```
-
-Exemple complet : [`docs/exemple-tri-commande`](docs/exemple-tri-commande/ct_90_demo_locale_tri_panier_et_commande.feature).
-
-### La collection Postman
-
-Pendant le test, l'agent note les appels d'API de la page : les requêtes fetch et XMLHttpRequest, sans les outils de mesure d'audience ni les publicités. S'il y en a, il écrit une collection Postman et son environnement : une requête par appel, dans l'ordre du test, avec ses tests (le statut de la réponse, et pour une réponse JSON, ses champs).
-
-- L'adresse du site devient la variable `{{baseUrl}}` de l'environnement : la collection se rejoue sur la recette en changeant une valeur.
-- Rien de secret n'y est écrit : un mot de passe devient `{{motDePasse}}` et un jeton d'authentification `{{jeton}}`, deux variables secrètes laissées vides dans l'environnement, à remplir dans Postman. Les cookies ne sont pas repris.
-- `{unique}` devient `{{unique}}`, recalculé à chaque lancement de la collection.
-
-Dans Postman : Import, puis le fichier de la collection et celui de l'environnement. En ligne de commande, avec Newman :
-
-```bash
-npx newman run rapports/<dossier>/<cas_de_test>.postman_collection.json -e rapports/<dossier>/<cas_de_test>.postman_environment.json
-```
-
-Le rapport donne la commande exacte et les variables secrètes à remplir.
-
-## Le bandeau de cookies et les publicités
-
-Sur un site européen, un bandeau de consentement (RGPD) couvre souvent la page à la première visite et bloque les clics tant qu'on n'y a pas répondu. Le testeur l'accepte et passe à la suite : l'agent fait de même, sans appel au modèle.
-
-- **Avant que l'agent ne regarde la page**, le programme cherche le bouton qui accepte. Il reconnaît les outils de consentement courants (Google, OneTrust, Didomi, Axeptio, Cookiebot, Quantcast, tarteaucitron, Usercentrics...) et, à défaut, un bandeau fait par le site : un bloc fixe ou une fenêtre qui parle de cookies, avec un bouton « Tout accepter », « J'accepte », « Accept all »... Un bouton « Accepter » ailleurs dans la page n'est jamais cliqué.
-- **Un bandeau dans un cadre** (iframe), comme ceux de Sourcepoint ou de TrustArc : le programme cherche aussi le bouton dans les cadres de consentement, reconnus à leur id, leur nom, leur titre ou leur adresse.
-- **Le bandeau arrive souvent après la page** : quand la page charge un outil de consentement, le programme l'attend 5 secondes au plus. Sans outil de consentement, il ne fait que regarder, sans rien attendre. Il regarde de nouveau avant chaque action, pour un bandeau qui arriverait plus tard.
-- **Dans le rapport**, l'acceptation est une étape « cookies », marquée « Sans IA ». Elle ne compte pas dans les 20 actions du modèle, et la mémoire ne la garde pas : le programme la refait à chaque exécution.
-- **Les tests générés** acceptent le bandeau s'il s'affiche : `page.add_locator_handler` dans le test pytest (Playwright clique dès que le bandeau couvre la page), le mot-clé « Accepter le bandeau de cookies » dans les tests Robot Framework, et la phrase « Et j'accepte le bandeau de cookies » dans le scénario Gherkin. Pour un bandeau dans un cadre, ils entrent d'abord dans le cadre : `page.frame_locator(...)` dans le test pytest, le mot-clé « Accepter le bandeau de cookies du cadre » dans les tests Robot Framework.
-- **Un cas de test qui porte sur le bandeau** garde la main : son titre ou ses résultats attendus parlent du bandeau ou du consentement, ou il demande de refuser ou de personnaliser les cookies. Le bandeau est alors un élément comme un autre, que le modèle manie selon les étapes. Une étape qui demande seulement de l'accepter, comme dans les cas d'Automation Exercise, est faite par le programme.
-
-Les publicités, elles, sont bloquées dès l'ouverture du navigateur : les requêtes des régies publicitaires (Google, Amazon, Criteo, Taboola, Outbrain...) n'aboutissent pas. Une publicité plein écran, comme celle que Google affiche après un clic sur un lien (l'adresse finit alors par #google_vignette), ne couvre donc jamais la page. Le rapport compte les requêtes bloquées, et les tests générés bloquent les mêmes adresses : `page.context.route` dans le test pytest, une commande de Chrome dans les tests Robot Framework (Chrome seulement).
-
-## La mémoire des parcours
-
-Quand un test réussit avec l'IA, son parcours est enregistré dans `memoire/` : les actions, et pour chaque élément son sélecteur et son XPath. À la prochaine exécution du même cas :
-
-1. **Rejeu sans IA** : l'agent rejoue le parcours étape par étape. Aucun appel au modèle, le quota reste intact, et le test dure quelques secondes.
-2. **Auto-réparation** : si un élément n'est plus retrouvé à l'identique (le site a changé) ou qu'une action n'aboutit plus, le modèle reprend la main à cette étape, avec l'historique de ce qui a déjà été fait. Si le test réussit, la mémoire est mise à jour avec le parcours réparé.
-3. **Échec réel** : si une vérification échoue pendant le rejeu, c'est le comportement du site qui a changé : le test est FAIL, et la mémoire n'est pas modifiée.
-
-Le parcours est lié au texte exact du cas de test et à son adresse : modifier le cas, ou le lancer sur un autre site, repart de l'IA. Pour tout refaire avec l'IA : `--sans-memoire`, la case « Ignorer la mémoire » dans Alfred, ou supprimer le dossier `memoire/`. La démo sans IA n'utilise pas la mémoire : elle rejoue déjà un scénario enregistré.
-
-## La fiche d'anomalie
-
-Quand un test échoue (ou reste bloqué), l'agent rédige `anomalie.md`, prête à reporter dans Jira, Mantis ou Squash TM :
-
-- un titre, la gravité et la nature proposées ;
-- l'environnement : site testé, version de Chromium, système ;
-- les **étapes pour reproduire**, tirées des actions réellement réalisées (les tentatives ratées puis corrigées par l'agent n'y figurent pas) ;
-- le **résultat obtenu** et le **résultat attendu**, repris du cas de test ;
-- la capture au moment de l'échec, et les tests générés qui reproduisent l'échec.
-
-Avec Gemini ou Claude, le modèle reçoit ensuite les faits (cas de test, historique, état final de la page) et propose un **diagnostic** : bug de l'application, problème du test ou problème d'environnement, avec une gravité, une explication et la prochaine action conseillée. Ce diagnostic coûte un appel au modèle, et il est présenté comme un avis à confirmer.
-
-Quand l'échec vient d'une erreur technique de Playwright (« Timeout 5000ms exceeded », « strict mode violation », « Input of type "submit" cannot be filled »), le programme lit aussi les pages de la documentation officielle qui en parlent et joint au diagnostic les extraits les plus proches du message. Le modèle s'appuie dessus et cite ceux qui lui ont servi : la fiche et le rapport donnent leurs liens, sous « Dans la documentation officielle ». Une vérification en échec n'est pas une erreur technique : elle ne déclenche aucune lecture.
-
-## Smoke test d'un site
-
-Dans Alfred, le bouton « Smoke test d'un site » vérifie rapidement qu'un site se charge bien : la page de départ et ses liens internes, jusqu'au nombre de pages choisi (25 par défaut). Pour chaque page : code HTTP, temps de chargement, erreurs JavaScript, éléments en échec (images, scripts, feuilles de style). Alfred ne modifie rien sur le site.
-
-- **Moteur** : Claude, avec le modèle choisi dans « Moteur de l'agent ». Il faut `ANTHROPIC_API_KEY` dans le fichier `.env`. Claude orchestre les vérifications et rédige la synthèse, le navigateur tourne sur l'ordinateur.
-- **Gravité** : calculée par des règles fixes, dans le code, jamais par le modèle. Page en erreur serveur ou qui ne se charge pas : bloquante. Page introuvable (404), erreur JavaScript : majeure. Page lente (plus de 3 s), élément interne en échec, erreur de console : mineure. Une ressource externe en échec n'est qu'une remarque : elle est souvent bloquée par le réseau du poste de test.
-- **Pages protégées** : sans identifiants, une page qui demande une authentification du navigateur est signalée comme non testée. Avec l'identifiant et le mot de passe de test, elle est testée. Le mot de passe n'est ni envoyé au modèle, ni enregistré.
-- **Rapport** : écrit pour un PO ou un chef de projet. Verdict (OK, OK avec réserves, KO), synthèse en quelques phrases, indicateurs, tableau des anomalies avec capture, limites du test, recommandations, puis une annexe technique (modèle, requêtes, tokens, coût estimé, détail par page). Un seul fichier HTML, captures incluses, prêt à être envoyé.
-- **Squash TM** : avec le nom du projet, Alfred prépare aussi `squash_import.xlsx`, un cas de test par page vérifiée (statut « À approuver »), à importer dans l'espace Cas de test.
-
-Tout est rangé dans `rapports/smoke/AAAAMMJJ-HHMMSS/`. En ligne de commande :
-
-```bash
-python -m agent.smoke https://the-internet.herokuapp.com --max-pages 40
-python -m agent.smoke https://site-de-recette --identifiants admin:motdepasse --squash --projet-squash "Recette web"
-```
-
-### Choisir le modèle
-
-Sous « Moteur de l'agent », la liste « Modèle » donne le modèle de Gemini ou de Claude : Haiku 5.5 (économique), Sonnet 5.6 (plus fin) ou Opus 5.6 (le plus puissant) pour Claude, par exemple. Le choix est enregistré dans le fichier `.env` de l'ordinateur (`CLAUDE_MODEL`, `GEMINI_MODEL`), sans toucher aux clés, et vaut dès la mission suivante, sans relancer Alfred.
-
-## Audit d'un site
-
-Le bouton « Audit d'un site » visite quelques pages (5 par défaut) et les note sur cinq points, au choix. Aucune IA, donc zéro token, et des règles fixes : la même page donne toujours le même résultat.
-
-| Contrôle | Ce qui est vérifié |
-|---|---|
-| Performance des pages | affichage du contenu principal (LCP), stabilité (CLS), temps de blocage, poids ; sur ordinateur, et sur un téléphone simulé en réseau lent ; médiane de 3 chargements |
-| Performance des API | les lectures (GET) faites par les pages, rejouées 20 fois l'une après l'autre : lentes, irrégulières ou en erreur ; les écritures ne sont jamais rejouées |
-| Accessibilité | contrastes, textes d'images, étiquettes, intitulés, titres, langue, puis un parcours au clavier avec la touche Tab ; chaque défaut renvoie à un critère du RGAA |
-| Résistance aux pannes | les API de la page tombent en erreur, ne répondent plus ou deviennent très lentes : l'utilisateur voit-il un message, une page blanche, rien du tout ? Les pannes sont simulées dans le navigateur de test, le vrai serveur n'est pas touché |
-| Aspect des pages | captures comparées à celles de l'audit précédent, différences surlignées ; les zones qui bougent toutes seules sont ignorées |
-
-**Comparaison automatique** : dès le deuxième audit d'un site, le rapport dit ce qui est corrigé, nouveau, plus lent ou plus rapide. « Comparer avec » permet de choisir un autre audit, par exemple celui de la production pour juger la recette.
-
-Limites : les contrôles automatiques ne couvrent qu'une partie du RGAA et ne prouvent pas une conformité ; l'aspect n'est comparé qu'entre deux audits faits sur le même ordinateur. Les valeurs des paramètres d'adresse et les en-têtes des API ne sont jamais écrits dans le rapport.
-
-```bash
-python -m agent.audit http://localhost:8000
-python -m agent.audit https://site-de-recette --pages /,/produits --controles front,accessibilite
-python -m agent.audit https://site-de-recette --reference 20261222-101500
-```
-
-Tout est rangé dans `rapports/audit/AAAAMMJJ-HHMMSS/` : ne supprime pas ces dossiers, ils servent aux comparaisons.
-
-## Test de stabilité d'un cas
-
-Un test qui échoue une fois sur cinq sans raison fait douter de toute la campagne. Sous « Lancer la mission », le bouton « Tester la stabilité » joue le cas choisi 3, 5 ou 10 fois de suite, puis conclut : **stable**, **instable** (avec l'endroit où il échoue le plus souvent), **échec constant** (sans doute un vrai bug) ou **non concluant**. On peut aussi le demander à Alfred : « teste la stabilité ».
-
-Après un premier passage réussi, les suivants rejouent le parcours mémorisé, sans appel au modèle. Un passage en échec peut demander un diagnostic au modèle.
-
-## Test de tension
-
-Le bouton « Test de tension » répond à une question : combien d'utilisateurs simultanés le site supporte-t-il ? Alfred simule des visiteurs qui ouvrent des pages l'une après l'autre, avec environ une seconde de lecture entre deux pages. Leur nombre monte par paliers : 1, 5, 10, 25, 50, puis 100 au maximum. Aucune IA, donc zéro token.
-
-- **Autorisation** : ce test peut faire tomber un site. Hors de cet ordinateur, Alfred demande qui l'a autorisé, et l'écrit dans le rapport. Pas d'accord écrit du responsable du site, pas de test.
-- **Arrêt automatique** : dès que 10 % des demandes échouent, que le site met plus de 10 s à répondre, ou qu'il demande de ralentir (HTTP 429).
-- **Lecture seule** : uniquement des visites de pages (GET), jamais hors du site. Sans liste de pages, Alfred prend la page de départ et ses premiers liens internes, sans suivre ceux qui déconnectent, suppriment ou commandent.
-- **États**, par des règles fixes : fluide, ralentit (temps doublé et supérieur à 500 ms), dégradé (plus de 2 s, ou plus de 1 % d'échecs), rupture (10 % d'échecs, ou plus de 10 s).
-- **Rapport** : verdict, synthèse en français simple, courbe du temps de réponse selon le nombre d'utilisateurs, tableau des paliers, pages les plus lentes, limites, recommandations, annexe technique.
-- **Limites** : le test mesure la réponse du serveur, pas l'affichage des images et des scripts, et tous les visiteurs partent du même ordinateur.
-
-« Essayer sur la démo qui sature » lance un petit site local fait pour casser vers 100 utilisateurs : de quoi montrer le test sans risque. En ligne de commande :
-
-```bash
-python -m agent.tension demo
-python -m agent.tension http://localhost:8000 --utilisateurs 50 --duree 30
-python -m agent.tension https://site-de-recette --autorise-par "Prénom Nom, mail du 5 janvier"
-```
-
-Tout est rangé dans `rapports/tension/AAAAMMJJ-HHMMSS/`.
-
-## Import dans Squash TM
-
-```bash
-python -m agent.squash
-```
-
-La commande prépare l'import des cas de test dans Squash TM : un fichier Excel, `rapports/import_squash_tm.xlsx`, au format du modèle d'import (onglets `TEST_CASES` et `STEPS`). Dans Squash TM : espace Cas de test, Importer, format Excel.
-
-- Un cas Markdown devient un cas de test classique : sa référence est son code (CT-01), ses étapes deviennent des pas de test, ses résultats attendus le résultat attendu du dernier pas, ses préconditions le prérequis.
-- Un fichier Gherkin devient un cas de test Gherkin, avec son script ; sa priorité (`@priorite-haute`) donne l'importance.
-- Les dossiers de `cas_de_test/` deviennent des dossiers de la bibliothèque, sous le projet : `--projet "Recette boutique"` donne son nom (le projet doit exister dans Squash TM). Un dossier précis s'exporte seul : `python -m agent.squash cas_de_test/terrain`.
-- Les mots de passe ne sont pas recopiés : « [mot de passe] » les remplace, et le prérequis indique où les trouver.
-
-## Tests du projet
-
-Les 528 tests du projet utilisent le site de démo local et le fournisseur `scripted` : ils ne demandent ni clé d'API ni connexion Internet (la documentation officielle y est remplacée par des pages d'exemple).
-
-```bash
-pytest
-```
-
-Ils couvrent la lecture des cas de test (Markdown et Gherkin) et des réponses du modèle, la construction des requêtes Gemini et Claude (avec ou sans image), l'observation de la page (cadres, composants web, listes maison, libellés posés à côté des champs, cadres de publicité ignorés), les fenêtres JavaScript, l'attente d'un texte, le masquage des données personnelles, les familles de vérifications (dont l'attente d'une page qui change encore, les motifs et l'avis visuel), les règles de statut (FAIL forcé, PASS sans vérification refusé, arrêt après erreurs), la mémoire (rejeu sans appel au modèle, auto-réparation, cas modifié, autre site), la fiche d'anomalie, les mots de passe (repérés dans le cas, remplacés par un repère pour le modèle, tapés par le programme, absents du rapport, de la mémoire et des tests générés, rangés dans le `.env`), le masquage des noms et adresses, les actions au clavier et à la souris (touches, survol, double-clic, clic droit, défilement, nouvel onglet suivi puis quitté, fichier joint et chemin refusé, glisser-déposer, composant fermé ouvert par script, rejeu depuis la mémoire), le bandeau de cookies (outils connus, bandeau fait par le site, bouton « Accepter » hors bandeau jamais cliqué, attente d'un bandeau tardif, cas qui porte sur le bandeau, analyse d'un site), la recherche dans la documentation officielle (choix des pages, lecture des pages Docusaurus, docutils et libdoc, classement des parties, sources citées contrôlées, page injoignable, quota épuisé), les tests générés, l'analyse d'un site (connexion avec un compte de test, liens risqués jamais suivis, mot de passe jamais transmis), le contrôle des user stories et des cas proposés, le bilan de campagne (lecture du fichier de campagne, choix de la dernière exécution, classement des écarts, exécution coupée par le quota, période et site, rendu), la campagne en une commande (reprise après le quota, attente de son renouvellement), la donnée unique (remplacée pendant l'exécution, recréée par les tests générés, gardée comme `{unique}` dans la mémoire), les sessions (enregistrée, reprise, absente), les localisateurs recommandés par Playwright (vérifiés dans la page), Firefox, WebKit et l'iPhone émulé, la collection Postman (appels retenus, secrets en variables, rejeu), les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée de la vision (couleur des pixels lue dans la capture), la vérification « absent » dans les cadres et l'import Squash TM (relu avec openpyxl, sans mot de passe). Ils vérifient aussi la campagne terrain elle-même : vingt cas, quatre par site, un fichier par cas sur la bonne adresse, et aucun verdict ni piège annoncé dans le texte d'un cas. Le script pytest est rejoué tel quel. Les fichiers `.robot`, classique et Gherkin, sont exécutés par Robot Framework, avec un double de SeleniumLibrary piloté par Playwright (`tests/robot_double`) pour se passer de Chrome.
-
-Les tests d'Alfred vérifient l'API, le flux en direct, l'arrêt d'une mission, la mémoire, l'annonce du diagnostic, les propositions, la conversation libre (contexte envoyé au modèle, actions contrôlées, mot de passe jamais prononcé, réponses tirées de la documentation et liens affichés), les protections du serveur et la compréhension des commandes vocales, puis pilotent dans l'interface des missions complètes, une analyse de site et un cas de test dicté puis lancé sur « vas-y ».
-
-GitHub Actions lance ces tests à chaque push, puis rejoue les tests Robot (classiques et Gherkin) des dix démos avec le vrai SeleniumLibrary et Chrome : cadre sélectionné avec `Select Frame`, composant web atteint par un localisateur `dom:`, fenêtre traitée par `Handle Alert`, bandeau de cookies accepté par « Accepter le bandeau de cookies », touches envoyées par `Press Keys`, survol par `Mouse Over`, nouvel onglet suivi par `Switch Window`, fichier joint par `Choose File`, glisser-déposer HTML5 envoyé en JavaScript (Selenium ne sait pas le faire à la souris), composant fermé ouvert par une commande de Chrome, publicités bloquées par une autre, session reprise par ses cookies et bandeau d'un cadre accepté après `Select Frame`. Si un test échoue (pytest, Robot Framework, Newman, ou une démo de l'agent), son nom et son message s'affichent sur la page du run, lisibles sans être connecté à GitHub. Le double de SeleniumLibrary répond OK à toutes les fenêtres : la réponse Annuler et la saisie dans une fenêtre ne sont vérifiées qu'avec le vrai SeleniumLibrary.
-
-Deux autres jobs complètent la vérification : la collection Postman de la démo CT-97 est rejouée avec Newman (les requêtes en échec s'affichent sur la page du run), et les démos sont lancées avec Firefox, WebKit et un iPhone émulé, avant de rejouer leurs tests pytest avec le même navigateur.
-
-## Structure du code
-
-| Fichier | Rôle |
-|---|---|
-| `agent/__main__.py` | ligne de commande |
-| `agent/testcase.py` | lecture du cas de test en Markdown |
-| `agent/user_stories.py` | user stories, fichiers Gherkin (.feature) et leurs scénarios lancés comme des cas de test |
-| `agent/analyse.py` | analyse d'un site sans IA : pages, champs, boutons, liens, connexion avec un compte de test |
-| `agent/propositions.py` | user stories et cas de test proposés par le modèle, contrôle et enregistrement |
-| `agent/browser.py` | observation de la page et exécution des actions et des vérifications Playwright |
-| `agent/actions.py` | liste des actions possibles et validation de la réponse JSON du modèle |
-| `agent/prompts.py` | consignes données au modèle et message envoyé à chaque tour |
-| `agent/masquage.py` | masquage des données personnelles (e-mail, téléphone, carte, IBAN, noms et adresses) avant l'envoi au modèle |
-| `agent/coffre.py` | mots de passe du cas : repérés, remplacés par un repère pour le modèle, rangés dans `.env` pour les tests générés |
-| `agent/donnees.py` | donnée unique d'une exécution (`{unique}`) : valeur, remplacement, repère gardé dans la mémoire |
-| `agent/navigateur.py` | choix du navigateur (Chromium, Firefox, WebKit) et de l'appareil émulé |
-| `agent/providers.py` | appels aux API Gemini et Claude, faux modèle pour les tests |
-| `agent/runner.py` | boucle de l'agent, rejeu de la mémoire, calcul du statut final, événements pour une interface |
-| `agent/memoire.py` | mémoire des parcours réussis et rejeu sans IA |
-| `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
-| `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
-| `agent/documentation.py` | recherche dans la documentation officielle de Playwright, Selenium, Robot Framework, Postman, Appium et pytest-bdd : pages choisies, lecture, extraits, sources citées |
-| `agent/execution.py` | exécution complète d'un cas de test, commune à la ligne de commande et à Alfred |
-| `agent/report.py` | rapport Markdown |
-| `agent/resultat.py` | bilan lisible par un programme (`resultat.json`), relu par Alfred |
-| `agent/bilan.py` | bilan d'une campagne : verdicts obtenus comparés aux verdicts attendus, appels au modèle, durée |
-| `agent/campagne.py` | campagne entière en une commande, reprise après le quota du jour |
-| `agent/codegen.py` | génération du script pytest-playwright |
-| `agent/codegen_robot.py` | génération du test Robot Framework (SeleniumLibrary) |
-| `agent/codegen_gherkin.py` | génération du scénario Gherkin et de sa version Robot Framework |
-| `agent/postman.py` | appels d'API de la page notés pendant le test, collection Postman et son environnement, secrets en variables |
-| `agent/squash.py` | import des cas de test dans Squash TM : fichier Excel au format du modèle d'import |
-| `agent/smoke.py` | smoke test d'un site piloté par Claude : règles de gravité, rapport pour un PO, import Squash TM |
-| `agent/audit.py` | audit d'un site : enchaînement, comparaison avec l'audit précédent, rapport |
-| `agent/controles.py` | contrôles de l'audit : performance, API, accessibilité, pannes simulées, comparaison d'images |
-| `alfred/audit.py` | audit lancé depuis l'interface, suivi étape par étape |
-| `alfred/stabilite.py` | test de stabilité : conclusions tirées de plusieurs passages du même cas |
-| `agent/tension.py` | test de tension : visiteurs simultanés par paliers jusqu'à 100, arrêt automatique, rapport avec courbe |
-| `alfred/tension.py` | test de tension lancé depuis l'interface, suivi palier par palier |
-| `alfred/smoke.py` | smoke test lancé depuis l'interface : un à la fois, suivi en direct, fichiers servis par Alfred |
-| `alfred/modeles.py` | choix du modèle de chaque moteur depuis l'interface, enregistré dans `.env` |
-| `tests/robot_double/` | double de SeleniumLibrary piloté par Playwright, pour tester les fichiers `.robot` sans Chrome |
-| `tests/newman_double.mjs` | rejoue une collection Postman avec Node.js, sans Newman, pour les tests du projet |
-| `.github/robot_echecs.py` | dans GitHub Actions, affiche les tests Robot en échec sur la page du run |
-| `.github/pytest_echecs.py` | dans GitHub Actions, affiche les tests pytest en échec sur la page du run |
-| `.github/agent_echecs.py` | dans GitHub Actions, affiche les démos de l'agent qui n'ont pas réussi sur la page du run |
-| `.github/newman_echecs.py` | dans GitHub Actions, affiche les requêtes Postman en échec sur la page du run |
-| `demo_site/` | boutique de démonstration : connexion, produits, tri, formulaire de commande, un atelier (iframe, Shadow DOM, listes maison, fenêtre de confirmation, chargement lent), un bandeau de cookies, deux pages d'actions (clavier, souris, onglets, fichier, glisser-déposer, composant fermé), un compte à créer et son espace client, un catalogue chargé par une API, et des offres sous un bandeau de cookies dans un cadre |
-| `donnees_de_test/` | les fichiers que l'agent peut joindre à un formulaire (action upload) |
-| `cas_de_test/terrain/` | campagne terrain : 20 cas sur cinq sites, et `campagne.md`, leurs verdicts attendus |
-| `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections |
-| `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
-| `alfred/narration.py` | phrases affichées et prononcées par Alfred |
-| `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
-| `alfred/static/index.html` | l'interface : cadran, voix, commandes vocales et conversation, journal de mission, propositions |
-| `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
-| `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
-| `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
-
-## Dépannage
-
-| Message | Solution |
-|---|---|
-| `Clé GEMINI_API_KEY absente` | le fichier `.env` manque ou la clé n'est pas collée après `GEMINI_API_KEY=` |
-| `Erreur API 404` | le modèle a été retiré : indique un modèle disponible dans `GEMINI_MODEL`, par exemple `gemini-3.8-flash` (liste sur Google AI Studio) |
-| `La réponse du modèle est inutilisable` | le modèle a répondu dans un format inattendu (cela arrive avec les petits modèles) : relance la proposition, ou change de modèle |
-| `Erreur API 429` ou `quota du jour épuisé` | quota de l'offre gratuite atteint. Quand Google indique un délai, l'agent patiente tout seul (3 fois au plus). Si c'est le quota du jour, il s'arrête et donne l'heure de renouvellement : en attendant, change de modèle avec `GEMINI_MODEL` dans `.env`, rejoue les cas déjà en mémoire ou utilise la démo sans IA |
-| Le test rejoue un ancien parcours | la mémoire garde le dernier parcours réussi : lance le cas avec `--sans-memoire` (ou la case « Ignorer la mémoire »), ou supprime son fichier dans `memoire/` |
-| `CERTIFICATE_VERIFY_FAILED` (Mac) | Python installé depuis python.org n'a pas encore ses certificats : double-clique sur `Install Certificates.command` dans le dossier `Applications/Python 3.x` |
-| `Executable doesn't exist` | lance `playwright install chromium` |
-| `robot: command not found` | active l'environnement (`source .venv/bin/activate`), puis `pip install -r requirements.txt` |
-| `SessionNotCreatedException` avec `robot` | Chrome n'est pas installé ou n'a pas pu démarrer : installe Google Chrome, ou essaie `--variable BROWSER:firefox` |
-| Avec Chrome, un test Robot s'interrompt juste après la connexion | Chrome a affiché son alerte « mot de passe compromis » (mot de passe connu des fuites, comme `secret_sauce`). Les tests générés maintenant l'évitent : relance le cas pour régénérer un ancien fichier `.robot` |
-| `Le port 8765 est déjà utilisé` | Alfred tourne déjà : ouvre http://127.0.0.1:8765, ou lance `python -m alfred --port 8766` |
-| Alfred ne parle pas | clique d'abord dans la page (le navigateur bloque le son avant toute action), vérifie que « Voix activée » est allumé, et installe une voix française dans Réglages Système, Accessibilité, Contenu énoncé |
-| Alfred répond qu'il lui faut une clé | une phrase qui n'est pas une commande simple part au modèle : ajoute `GEMINI_API_KEY` (ou `ANTHROPIC_API_KEY`) dans `.env`, puis relance Alfred. Sans clé, dis par exemple « lance la démo » |
-| « Je n'ai pas pu consulter la documentation officielle » | l'ordinateur n'atteint pas playwright.dev, selenium.dev ou robotframework.org (pas de réseau, proxy d'entreprise) : les liens donnés restent bons, ouvre-les dans le navigateur |
-| `Ajoute MOT_DE_PASSE_... dans le fichier .env` | le test généré tape un mot de passe qu'il lit dans `.env` : relance le cas avec l'agent (il l'y range), ou ajoute la ligne `MOT_DE_PASSE_...='...'` dans `.env` |
-| `... n'est pas installé pour Playwright` | Firefox ou WebKit manque : lance la commande indiquée, par exemple `python -m playwright install firefox` |
-| `Firefox ne sait pas émuler un téléphone` | choisis Chromium ou WebKit avec `--appareil`, ou Firefox sans appareil |
-| `Session « demo » introuvable` | lance d'abord le cas qui contient la ligne « Enregistrer la session : demo », par exemple CT-95 avant CT-96 |
-| La campagne s'arrête avec le code 4 | le quota du jour est épuisé : relance la même commande plus tard, elle reprend au cas interrompu (ou ajoute `--attendre`) |
-| `openpyxl manque` | `pip install -r requirements.txt`, puis relance `python -m agent.squash` |
-| `npx: command not found` | Newman a besoin de Node.js : installe-le depuis nodejs.org |
-| Pas de bouton micro | la reconnaissance vocale dépend du navigateur : elle fonctionne dans Chrome, Safari peut demander d'activer la dictée de macOS, Firefox ne la propose pas |
-| « Alfred.app ne peut pas être ouverte » | le projet a été téléchargé en .zip, pas avec `git clone` : clic droit sur `Alfred.app`, puis Ouvrir. Si macOS refuse encore, Réglages Système, Confidentialité et sécurité, « Ouvrir quand même » |
-| Alfred.app ne fait rien | lis `~/Library/Logs/Alfred.log` (application Console) : l'erreur de démarrage d'Alfred y est écrite |
-| `Environnement .venv introuvable dans ce dossier` (Alfred.bat) | l'environnement n'existe pas, ou `Alfred.bat` n'est pas dans le dossier du projet : reprends l'[installation sous Windows](#installation-windows) à l'étape 4, dans le dossier où se trouve `Alfred.bat` |
-| `Global shortcuts directory is not on PATH` (installation de Python sous Windows) | sans gravité : ce dossier ne sert qu'à des raccourcis facultatifs, et les commandes `py` de l'[installation sous Windows](#installation-windows) fonctionnent sans lui |
-| Windows demande une confirmation à l'ouverture d'`Alfred.bat` | le fichier vient d'un téléchargement : confirme. Si un antivirus ou une règle de l'entreprise le bloque, lance Alfred avec `.\.venv\Scripts\python.exe -m alfred` |
-
-## Limites et pistes
-
-Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées sur des pages de test. La [campagne terrain](cas_de_test/terrain/campagne.md) les mesure sur de vrais sites.
-
-**Ce que l'agent ne voit pas**
-
-- Un composant fermé écrit directement dans le HTML (`<template shadowrootmode="closed">`), créé avant tout script : on ne peut pas l'ouvrir. Les autres composants fermés sont ouverts par un script lancé avant la page, ce que le rapport signale ; avec Robot Framework, ce script passe par une commande de Chrome (Chrome seulement).
-- Plus de 6 cadres par page, ou un cadre imbriqué à plus de 3 niveaux. Les cadres de publicité et ceux de moins de 40 × 20 pixels sont ignorés exprès.
-- Un onglet qui s'ouvre plus de 0,3 seconde après le clic n'est pas suivi tout seul : il figure dans la liste des onglets, et le modèle peut y passer (switch_tab).
-- Au-delà de 80 éléments par page, et de 1 500 caractères de texte envoyés au modèle (600 par cadre). Les éléments à l'écran passent d'abord, et le modèle sait combien d'autres sont plus loin : il fait défiler la page pour les voir.
-- Les images, les couleurs et le canvas, sauf avec la vision, et c'est alors un avis.
-- Un bandeau de cookies dans un cadre n'est accepté par le programme que si le cadre se présente comme un outil de consentement (id, nom, titre ou adresse) : sinon, l'agent le voit comme un cadre, et le modèle peut l'accepter lui-même.
-
-**Ce que l'agent ne sait pas faire**
-
-- Passer une authentification HTTP du navigateur.
-- Glisser-déposer d'un cadre à un autre, ou dessiner (une signature, un tracé sur un canvas).
-- Joindre un fichier qui n'est pas dans le dossier `donnees_de_test/`.
-
-**Fiabilité et industrialisation**
-
-- Un id généré est écarté s'il contient 4 chiffres de suite ou 8 caractères hexadécimaux (« ember1234 », « a3f9c2e1b7 ») ; un id généré plus discret devient le sélecteur, et la mémoire comme les tests générés cassent au chargement suivant.
-- Un champ sans attribut, sans texte et sans libellé est désigné par sa classe, ou à défaut sa balise, et son rang : c'est fragile pour les tests rejoués.
-- Une donnée que le site génère (code à usage unique, numéro de commande) se vérifie par son format, avec un motif. Un code reçu par e-mail ou par SMS reste hors de portée de l'agent.
-- Une session garde les cookies et le stockage local : une connexion qui tient à autre chose (sessionStorage, certificat client) est à refaire, et une session expire comme sur le site. Rien ne nettoie les données créées par les tests.
-- Firefox n'émule pas de téléphone (limite de Playwright), et les tests Robot Framework n'émulent un téléphone qu'avec Chrome. WebKit est le moteur de Safari, pas Safari lui-même.
-- La collection Postman ne reprend que les appels faits par la page (50 au plus), et ses tests vérifient le statut et les champs des réponses, pas leurs valeurs. Une API appelée par le serveur du site, hors du navigateur, n'y figure pas.
-- L'import Squash TM est un fichier à importer, pas une synchronisation : un cas modifié se réimporte (action C, création), sans jeux de données ni exigences liées.
-- 20 actions au plus par cas, arrêt après 3 erreurs de suite. La première exécution d'un cas coûte un appel au modèle par action, soit une douzaine pour un cas de 10 étapes. Les suivantes n'en coûtent aucun, grâce à la mémoire, tant que le site ne change pas.
-- L'analyse d'un site suit les liens : sur une application monopage, où la navigation passe par des boutons, elle voit surtout la page d'arrivée et celle qui suit la connexion.
-
-**Données sensibles**
-
-- Les mots de passe de test sont rangés en clair dans le fichier `.env` (exclu de Git), comme les clés d'API. Un mot de passe écrit sans guillemets, ou sur une ligne qui ne parle pas de mot de passe, n'est pas reconnu : il part alors au modèle comme le reste du cas.
-- Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
-- Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
-- Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture de la vision, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
-
-**Nouveau en version 0.11** : Alfred en application Mac (`Alfred.app`), avec sa fenêtre dédiée, le bouton Quitter et l'arrêt automatique quand sa fenêtre est fermée.
-
-**Nouveau en version 0.10** : la campagne en une commande, avec reprise après le quota, et la relance des tests en échec à la voix ; la donnée unique à chaque exécution (`{unique}`) et les sessions réutilisées ; Firefox, WebKit et les téléphones émulés ; les localisateurs recommandés par Playwright dans le test pytest ; la collection Postman des appels d'API, rejouée par Newman ; l'import dans Squash TM ; les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée de la vision et la vérification « absent » dans les cadres pour les tests générés ; la documentation de Postman, d'Appium et de pytest-bdd pour Alfred.
-
-**Nouveau en version 0.9** : les mots de passe jamais envoyés au modèle ni écrits dans les fichiers produits, et le masquage des noms et des adresses postales.
-
-**Nouveau en version 0.8** : les touches du clavier, le survol, le double-clic, le clic droit, le défilement, le nouvel onglet, le fichier joint, le glisser-déposer et les composants web fermés, pour l'agent comme pour les tests générés.
-
-**Nouveau en version 0.7** : le bandeau de cookies accepté par le programme, sans IA, et par les tests générés.
-
-**Nouveau en version 0.6** : les réponses tirées de la documentation officielle, pour les questions à Alfred comme pour les erreurs techniques dans la fiche d'anomalie.
-
-**Levées en version 0.5** : les iframes, le Shadow DOM ouvert, les listes déroulantes faites de div, les éditeurs riches (contenteditable), les champs dont le libellé n'est pas relié par for/id, les fenêtres JavaScript (alert, confirm, prompt), l'attente d'un chargement lent (action `wait`, 30 secondes au plus) et la vérification d'un format (motif). Les données personnelles de la page sont aussi masquées avant l'envoi au modèle.
-
-Pistes : lire un export Squash TM pour en lancer les cas, tester une application mobile native avec Appium, générer aussi les tests au format pytest-bdd.
-
-## Licence
-
-MIT
+Fait avec Python, Playwright, Gemini et Claude. Licence MIT.
