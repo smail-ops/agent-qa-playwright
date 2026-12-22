@@ -36,6 +36,7 @@ import json
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -180,8 +181,17 @@ def providers_status() -> dict:
     }
 
 
-class AlfredServer(ThreadingHTTPServer):
+class ServeurDiscret(ThreadingHTTPServer):
+    """Un serveur local qui se tait quand la page se ferme avant la fin d'une réponse. Les autres erreurs s'affichent."""
+
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
+class AlfredServer(ServeurDiscret):
 
     def __init__(self, address=("127.0.0.1", 8765), cases_dir="cas_de_test", reports_dir="rapports", max_steps=20,
                  env_path=".env", memory_dir=None, arret_auto: float | None = None, periode_veille: float = 15.0):
@@ -556,7 +566,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 if finished and index >= len(mission.events):
                     return
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:  # sous Windows, c'est ConnectionAbortedError (WinError 10053)
             return  # la page a été fermée
 
     @staticmethod

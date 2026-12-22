@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -193,6 +194,22 @@ def test_les_fichiers_de_la_page(alfred):
     assert vus == {f"/{f.parent.name}/{f.name}" for genre in ("css", "js") for f in (dossier / genre).iterdir()}  # aucun fichier oublié
     for chemin in ("/js/absent.js", "/js/../../server.py", "/js/%2e%2e/index.html", "/css/", "/js/alfred.js.map", "/server.py"):
         assert lire(chemin)[0] == 404, chemin
+
+
+@pytest.mark.parametrize("erreur, bruit", [(ConnectionAbortedError, False), (ConnectionResetError, False), (BrokenPipeError, False), (KeyError, True)])
+def test_page_fermee_pendant_une_reponse(alfred, monkeypatch, capsys, erreur, bruit):
+    """La page se ferme pendant qu'Alfred lui répond (WinError 10053 sous Windows) : rien à signaler dans le terminal."""
+    def coupe(self, status, payload):
+        raise erreur("connexion abandonnée")
+    monkeypatch.setattr(alfred_server.AlfredHandler, "_json", coupe)
+    with pytest.raises((http.client.HTTPException, OSError)):
+        request(alfred, "GET", "/api/status")
+    for _ in range(20):  # la trace, s'il y en a une, est écrite par le fil du serveur
+        sortie = capsys.readouterr().err
+        if sortie or not bruit:
+            break
+        time.sleep(0.05)
+    assert ("Traceback" in sortie) is bruit  # une vraie erreur, elle, reste visible
 
 
 def test_les_cles_ne_sortent_pas(alfred, monkeypatch):

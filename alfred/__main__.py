@@ -18,7 +18,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from . import maitre
-from .server import AlfredServer
+from .server import AlfredServer, ServeurDiscret
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEMO_PORT = 8000
@@ -33,7 +33,7 @@ def serve_demo_site(port: int = DEMO_PORT) -> http.server.ThreadingHTTPServer | 
     """Sert demo_site/ sur 127.0.0.1:port, sauf si le port est déjà pris."""
     handler = functools.partial(_QuietHandler, directory=str(PROJECT_ROOT / "demo_site"))
     try:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+        server = ServeurDiscret(("127.0.0.1", port), handler)
     except OSError:
         return None
     threading.Thread(target=server.serve_forever, name="site-de-demo", daemon=True).start()
