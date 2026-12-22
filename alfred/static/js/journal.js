@@ -1,0 +1,248 @@
+// Le journal d'une mission, suivi en direct : chaque événement du serveur devient une ligne.
+
+import { $, element, etat, VERDICTS } from "./outils.js";
+import { annoncer } from "./voix.js";
+import { Cadran, changerEtat } from "./cadran.js";
+import { majBoutons } from "./moteur.js";
+import { ouvrirFichier } from "./fichiers.js";
+
+function reinitialiserJournal() {
+  $("etapes").replaceChildren();
+  $("verdict").hidden = true;
+  $("verdict").replaceChildren();
+  $("journal-vide").hidden = true;
+  $("vision").hidden = true;
+  etat.fichiers = {};
+  Cadran.vider();
+  Cadran.compteur(0);
+}
+
+export function suivre(id) {
+  if (etat.source) etat.source.close();
+  etat.mission = { id, fini: false };
+  reinitialiserJournal();
+  document.body.classList.add("en-mission");
+  majBoutons();
+  let echecs = 0;
+  const source = new EventSource(`/api/missions/${id}/events`);
+  etat.source = source;
+  const recu = (type, traitement) => source.addEventListener(type, (e) => { echecs = 0; traitement(JSON.parse(e.data)); });
+  recu("start", surDebut);
+  recu("phase", surPhase);
+  recu("step", surEtape);
+  recu("wait", surAttente);
+  recu("memory", surMemoire);
+  recu("heal", surReparation);
+  recu("analysis", surAnalyse);
+  recu("done", (d) => { surFin(d); source.close(); suivant(d); });
+  recu("fault", (d) => { surPanne(d); source.close(); suivant(d); });
+  source.onerror = () => {
+    if (source.readyState === EventSource.CLOSED) return;
+    if (++echecs === 3) annoncer("Je ne reçois plus rien d'Alfred. Vérifiez que python -m alfred tourne toujours.", { important: true });
+  };
+}
+
+// Un événement ancien (page rechargée pendant une mission) est affiché sans être lu à voix haute.
+const recent = (d) => Date.now() / 1000 - d.t < 3;
+
+function surDebut(d) {
+  etat.maxEtapes = d.max_steps;
+  if ($("cases").children.length !== d.max_steps) Cadran.construire(d.max_steps);
+  etat.debut = d.t * 1000;
+  clearInterval(etat.chrono);
+  etat.chrono = setInterval(majChrono, 500);
+  majChrono();
+  changerEtat("observe");
+  if (d.serie && d.serie.mode === "stabilite") ajouterNote(`Test de stabilité : passage ${d.serie.position} sur ${d.serie.total}.`);
+  else if (d.serie) ajouterNote(`Relance des tests en échec : test ${d.serie.position} sur ${d.serie.total}, ${d.title}.`);
+  if (d.navigateur && (d.navigateur !== "chromium" || d.appareil)) ajouterNote(`Navigateur : ${d.navigateur_libelle}.`);
+  annoncer(d.say, { important: true, parler: recent(d) });
+}
+
+// Relance en série : le test suivant démarre quand Alfred a fini d'annoncer le verdict
+function suivant(d) {
+  if (d.serie && d.serie.stabilite) {
+    const bilan = element("p", "verdict-stabilite", d.serie.stabilite.phrase);
+    bilan.dataset.verdict = d.serie.stabilite.verdict;
+    $("verdict").prepend(bilan);
+  }
+  if (!d.serie || !d.serie.suivante) return;
+  clearTimeout(etat.suivante);
+  etat.suivante = setTimeout(() => suivre(d.serie.suivante), recent(d) ? 3000 : 0);
+}
+
+// Quota par minute atteint : l'agent patiente le temps indiqué par l'API, avec un compte à rebours.
+function surAttente(d) {
+  clearTimeout(etat.reflexion);
+  changerEtat("attente");
+  annoncer(d.say, { important: true, parler: recent(d) });
+  let reste = Math.round(d.seconds - (Date.now() / 1000 - d.t));
+  const indice = $("indice");
+  clearInterval(etat.compteARebours);
+  const maj = () => {
+    indice.dataset.ton = "alerte";
+    indice.textContent = reste > 0 ? `Reprise dans ${reste} s (essai ${d.attempt} sur ${d.max_attempts}).` : "Reprise…";
+    reste -= 1;
+  };
+  maj();
+  etat.compteARebours = setInterval(maj, 1000);
+}
+
+// Parcours déjà réussi : Alfred le rejoue sans le modèle.
+function surMemoire(d) {
+  ajouterNote(`Parcours connu (${d.steps} étape${d.steps > 1 ? "s" : ""}) : rejoué depuis la mémoire, sans IA.`);
+  annoncer(d.say, { important: true, parler: recent(d) });
+}
+
+// Le site a changé : le modèle reprend la main à cette étape (auto-réparation).
+function surReparation(d) {
+  ajouterNote(`Étape ${d.number} : ${d.reason}. Le modèle prend le relais pour réparer le parcours.`, "alerte");
+  annoncer(d.say, { important: true, parler: recent(d) });
+}
+
+// Test en échec : le modèle rédige son diagnostic, Alfred le dit.
+function surAnalyse(d) {
+  changerEtat("think");
+  ajouterNote("Analyse de l'échec et rédaction de la fiche d'anomalie.");
+  annoncer(d.say, { important: true, parler: recent(d) });
+}
+
+function ajouterNote(texte, ton = "") {
+  const note = element("li", "note-journal", texte);
+  note.dataset.ton = ton;
+  $("etapes").append(note);
+}
+
+function finAttente() {
+  if (!etat.compteARebours) return;
+  clearInterval(etat.compteARebours);
+  etat.compteARebours = null;
+  majBoutons();
+}
+
+function surPhase(d) {
+  finAttente();
+  clearTimeout(etat.reflexion);
+  changerEtat(d.phase);
+  Cadran.courant(d.number);
+  if (d.phase === "act") annoncer(d.say, { parler: recent(d) });
+  if (d.phase === "think") {
+    // Avec une vraie IA, la réflexion dure quelques secondes : Alfred le dit.
+    etat.reflexion = setTimeout(() => annoncer("Je réfléchis à la prochaine action.", { parler: false }), 900);
+  }
+}
+
+function typeEtape(d) {
+  if (d.check === true) return "verifie";
+  if (d.check === false) return "echec";
+  if (!d.ok) return "erreur";
+  return "fait";
+}
+
+function surEtape(d) {
+  const type = typeEtape(d);
+  Cadran.marquer(d.number, type);
+  Cadran.compteur(d.number);
+  ajouterEtape(d, type);
+  if (d.screenshot) montrerCapture(d.screenshot, d.number, d.label);
+  if (d.say) annoncer(d.say, { important: type !== "fait", parler: recent(d) });
+}
+
+function ajouterEtape(d, type) {
+  const item = element("li", "etape nouvelle");
+  item.dataset.type = type;
+  const bouton = element("button", "etape-bouton");
+  bouton.type = "button";
+  const corps = element("span", "etape-corps");
+  corps.append(element("span", "etape-libelle", d.label));
+  if (d.memory) corps.prepend(element("span", "etape-memoire", "Mémoire"));
+  if (d.programme) corps.prepend(element("span", "etape-memoire", "Sans IA"));  // bandeau de cookies accepté par le programme
+  if (d.reason) {
+    const raison = element("span", "etape-raison", d.reason);
+    raison.title = d.reason;
+    corps.append(raison);
+  }
+  if (type === "erreur" || type === "echec") {
+    const detail = element("span", "etape-raison", d.detail);
+    detail.title = d.detail;
+    corps.append(detail);
+  }
+  const issue = { verifie: "Vérifié", echec: "Échec", erreur: "Erreur", fait: "" }[type];
+  bouton.append(element("span", "etape-num", String(d.number)), corps, element("span", "etape-issue", issue));
+  if (d.screenshot) bouton.addEventListener("click", () => montrerCapture(d.screenshot, d.number, d.label));
+  else bouton.disabled = true;
+  bouton.dataset.numero = d.number;
+  item.append(bouton);
+  $("etapes").append(item);
+  setTimeout(() => item.classList.remove("nouvelle"), 1000);
+  // Sur grand écran, le journal défile seul. Sur un écran étroit, la page ne bouge pas : on garde le cadran sous les yeux.
+  const panneau = item.closest(".panneau");
+  if (panneau.scrollHeight > panneau.clientHeight) panneau.scrollTop = panneau.scrollHeight;
+}
+
+function montrerCapture(url, numero, libelle) {
+  $("vision").hidden = false;
+  $("vision-image").src = url;
+  $("vision-image").alt = `Page du navigateur à l'étape ${numero}`;
+  $("vision-legende").textContent = `Vue du navigateur, étape ${numero} : ${libelle}`;
+  for (const b of $("etapes").querySelectorAll(".etape-bouton")) b.setAttribute("aria-current", String(b.dataset.numero === String(numero)));
+}
+
+function majChrono() {
+  const secondes = Math.max(0, Math.round((Date.now() - etat.debut) / 1000));
+  $("chrono").textContent = secondes < 60 ? `${secondes} s` : `${Math.floor(secondes / 60)} min ${String(secondes % 60).padStart(2, "0")}`;
+}
+
+function terminer() {
+  finAttente();
+  clearInterval(etat.chrono);
+  clearTimeout(etat.reflexion);
+  for (const c of $("cases").querySelectorAll(".courant")) c.classList.remove("courant");
+  if (etat.mission) etat.mission.fini = true;
+  majBoutons();
+}
+
+function surFin(d) {
+  terminer();
+  const [cle, mot] = VERDICTS[d.status] || ["bloque", d.status];
+  changerEtat(cle);
+  etat.fichiers = d.files;
+  $("chrono").textContent = `${String(d.duration_s).replace(".", ",")} s`;
+  const verdict = $("verdict");
+  verdict.replaceChildren();
+  verdict.hidden = false;
+  const chiffres = [`${d.steps} actions`, `${d.checks_ok} vérification${d.checks_ok > 1 ? "s" : ""} réussie${d.checks_ok > 1 ? "s" : ""}`];
+  if (d.checks_failed) chiffres.push(`${d.checks_failed} en échec`);
+  if (typeof d.model_calls === "number") chiffres.push(`${d.model_calls} appel${d.model_calls > 1 ? "s" : ""} au modèle`);
+  verdict.append(element("p", "verdict-mot", mot), element("p", "verdict-resume", d.summary || "Aucune conclusion."),
+                 element("p", "verdict-chiffres", chiffres.join(", ")));
+  if (d.memory) verdict.append(element("p", "detail-memoire", d.memory));
+  if (d.diagnosis) verdict.append(element("p", "verdict-diagnostic",
+    `Avis de l'IA : ${d.diagnosis.nature.toLowerCase()}, gravité ${d.diagnosis.gravite.toLowerCase()}. ${d.diagnosis.titre}`));
+  const fichiers = element("div", "verdict-fichiers");
+  for (const [nom, libelle] of [["anomalie", "Fiche d'anomalie"], ["rapport", "Lire le rapport"], ["pytest", "Test pytest"],
+                                ["robot", "Test Robot"], ["gherkin", "Scénario Gherkin"], ["robot_bdd", "Gherkin pour Robot"],
+                                ["postman", "Collection Postman"]]) {
+    if (!d.files[nom]) continue;
+    const bouton = element("button", "bouton-fichier", libelle);
+    bouton.type = "button";
+    bouton.addEventListener("click", () => ouvrirFichier(nom));
+    fichiers.append(bouton);
+  }
+  verdict.append(fichiers, element("p", "verdict-dossier", d.folder));
+  annoncer(d.say, { important: true, interrompre: true, parler: recent(d) });
+}
+
+function surPanne(d) {
+  terminer();
+  changerEtat("erreur");
+  const verdict = $("verdict");
+  verdict.replaceChildren();
+  verdict.hidden = false;
+  let conseil = "Le détail ci-dessus vient de Python. Si besoin, relancez la mission depuis la ligne de commande pour voir l'erreur complète.";
+  const installation = d.message.match(/python -m playwright install \w+/);
+  if (installation) conseil = `Le navigateur manque : lancez ${installation[0]} dans le terminal, puis relancez la mission.`;
+  else if (/Executable doesn't exist|playwright install/i.test(d.message)) conseil = "Le navigateur de Playwright manque : lancez playwright install chromium dans le terminal, puis relancez la mission.";
+  verdict.append(element("p", "verdict-mot", "Erreur"), element("p", "verdict-resume", d.message), element("p", "verdict-chiffres", conseil));
+  annoncer(d.say, { important: true, interrompre: true, parler: recent(d) });
+}

@@ -76,7 +76,13 @@ from .smoke import SmokeBusy, SmokeManager
 from .tension import TensionManager
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-FONT_FILE = re.compile(r"[a-z0-9-]+\.woff")
+# Les fichiers de la page, par dossier : le nom attendu et le type annoncé au navigateur. Le type du JavaScript est
+# écrit ici, car celui de Windows vient du registre et peut être faux : le navigateur refuserait alors le fichier.
+STATIC_FILES = {
+    "js": (re.compile(r"[a-z]+\.js"), "text/javascript; charset=utf-8"),
+    "css": (re.compile(r"[a-z]+\.css"), "text/css; charset=utf-8"),
+    "polices": (re.compile(r"[a-z0-9-]+\.woff"), "font/woff"),
+}
 MISSION_ID = r"[\w.-]+"
 CASE_CODE = re.compile(r"\s*([A-Z]{2,}-\d+)\b")
 MAX_BODY = 200_000  # octets
@@ -90,7 +96,7 @@ DEMO_ORIGIN = "http://localhost:8000"
 MAX_SAVED = 10  # propositions enregistrées en une fois
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
+    "script-src 'self'; font-src 'self'; connect-src 'self'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
@@ -297,8 +303,9 @@ class AlfredHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/":
             return self._send_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
-        if path.startswith("/polices/") and FONT_FILE.fullmatch(path.removeprefix("/polices/")):
-            return self._send_file(STATIC_DIR / "polices" / path.removeprefix("/polices/"), "font/woff", cache=True)
+        dossier, _, nom = path.removeprefix("/").partition("/")
+        if dossier in STATIC_FILES and STATIC_FILES[dossier][0].fullmatch(nom):
+            return self._send_file(STATIC_DIR / dossier / nom, STATIC_FILES[dossier][1], cache=dossier == "polices")
         if path == "/api/status":
             return self._json(200, self.server.status())
         if path == "/api/cases":

@@ -1,0 +1,153 @@
+/* Le centre de la page (cadran, parole d'Alfred, vue du navigateur) et le journal */
+
+/* Le poste d'Alfred : le cadran, sa parole, la vue du navigateur */
+.poste { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 28px 32px 32px; gap: 22px; }
+.noyau { display: flex; flex-direction: column; align-items: center; gap: 18px; margin: auto 0; }
+.parole { display: grid; justify-items: center; gap: 14px; max-width: 560px; }
+.vous { font-size: 14px; color: var(--brume); }
+.voix {
+  font: italic 500 clamp(21px, 2.1vw, 28px)/1.3 var(--voix);
+  color: var(--ivoire); text-align: center; max-width: 32ch; min-height: 2.6em; text-wrap: balance;
+  transition: opacity .25s ease;
+}
+.voix.change { opacity: 0; }
+.sources { list-style: none; margin: -4px 0 0; padding: 0; display: grid; gap: 4px; justify-items: center; font-size: 13.5px; }
+.sources a { color: var(--holo); text-decoration: none; border-bottom: 1px solid var(--trait-fort); }
+.sources a:hover, .sources a:focus-visible { border-bottom-color: var(--holo); }
+body.en-mission .sources { justify-items: start; }
+.commandes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.bouton-principal {
+  border: 0; border-radius: 3px; padding: 12px 24px;
+  background: var(--holo); color: #04121C; font-weight: 600; font-size: 15px; letter-spacing: .02em;
+  box-shadow: 0 0 0 1px var(--holo), 0 0 26px rgba(98, 208, 255, .32);
+}
+.bouton-principal:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--holo), 0 0 34px rgba(98, 208, 255, .5); }
+.bouton-principal:disabled { background: none; color: var(--brume); box-shadow: inset 0 0 0 1px var(--trait-fort); }
+.bouton-micro {
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: none; border: 1px solid var(--trait-fort); color: var(--glace);
+}
+.bouton-micro svg { width: 20px; height: 20px; }
+.bouton-micro:hover { background: var(--holo-voile); }
+.bouton-micro[aria-pressed="true"] { border-color: var(--ivoire); color: var(--ivoire); animation: ecoute 1.4s ease-out infinite; }
+@keyframes ecoute { from { box-shadow: 0 0 0 0 rgba(243, 233, 216, .45); } to { box-shadow: 0 0 0 14px rgba(243, 233, 216, 0); } }
+.bouton-arret { background: none; border: 1px solid var(--rouge); color: var(--rouge); border-radius: 3px; padding: 11px 18px; font-weight: 500; }
+.bouton-arret:hover { background: rgba(255, 102, 128, .1); }
+/* Écrire à Alfred : la même conversation qu'à la voix */
+.dialogue { display: flex; gap: 8px; width: min(470px, 100%); }
+.dialogue input {
+  flex: 1; min-width: 0; background: var(--abysse-2); border: 1px solid var(--trait-fort); border-radius: 3px;
+  padding: 9px 12px; font-size: 14px; color: var(--glace);
+}
+.dialogue input::placeholder { color: var(--brume); }
+.dialogue button { flex: none; }
+.dialogue input:disabled, .dialogue button:disabled { opacity: .55; }
+.invisible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.indice { font-size: 13px; color: var(--brume); text-align: center; }
+.indice[data-ton="alerte"] { color: var(--ambre); }
+.presentation { display: grid; gap: 8px; justify-items: center; }
+.presentation label { font-size: 13px; color: var(--brume); }
+.presentation-ligne { display: flex; gap: 8px; }
+.presentation input {
+  width: 220px; background: var(--abysse-2); border: 1px solid var(--trait-fort); border-radius: 3px; padding: 8px 10px;
+}
+body.en-mission .presentation { justify-items: start; }
+.reglage-note { font-size: 12.5px; line-height: 1.45; color: var(--brume); margin: -6px 0 16px; }
+#reglage-message { margin: 8px 0 18px; min-height: 1.4em; }
+
+/* Pendant une mission, le cadran se range à gauche et laisse la place à la vue */
+body.en-mission .noyau { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 26px; margin: 0; }
+body.en-mission .parole { justify-items: start; }
+body.en-mission .voix { text-align: left; }
+body.en-mission .commandes { justify-content: flex-start; }
+body.en-mission .indice { text-align: left; }
+
+.vision { margin: 0; display: grid; gap: 8px; }
+.vision-cadre {
+  position: relative; padding: 9px;
+  background:
+    linear-gradient(var(--holo), var(--holo)) left top / 20px 1px,
+    linear-gradient(var(--holo), var(--holo)) left top / 1px 20px,
+    linear-gradient(var(--holo), var(--holo)) right top / 20px 1px,
+    linear-gradient(var(--holo), var(--holo)) right top / 1px 20px,
+    linear-gradient(var(--holo), var(--holo)) left bottom / 20px 1px,
+    linear-gradient(var(--holo), var(--holo)) left bottom / 1px 20px,
+    linear-gradient(var(--holo), var(--holo)) right bottom / 20px 1px,
+    linear-gradient(var(--holo), var(--holo)) right bottom / 1px 20px;
+  background-repeat: no-repeat;
+}
+.vision img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #02070C; border: 1px solid var(--trait); }
+.vision figcaption { font-size: 13px; color: var(--brume); }
+
+/* Le cadran */
+.cadran { width: min(400px, 46vh); height: auto; flex: none; overflow: visible; color: var(--etat); transition: width .45s ease, color .3s ease; }
+body.en-mission .cadran { width: 230px; }
+body.en-mission .cadran .phase-nom { display: none; }  /* trop petits : le mot central dit déjà la phase */
+body.en-mission .cadran .mot { font-size: 38px; letter-spacing: .06em; }
+body.en-mission .cadran .compteur { font-size: 24px; }
+.cadran .halo-fond { fill: url(#halo); }
+.cadran .case { fill: none; stroke: var(--holo); stroke-opacity: .14; stroke-width: 9; transition: stroke .3s, stroke-opacity .3s; }
+.cadran .case.fait { stroke-opacity: .8; }
+.cadran .case.verifie { stroke: var(--vert); stroke-opacity: 1; }
+.cadran .case.echec { stroke: var(--rouge); stroke-opacity: 1; }
+.cadran .case.erreur { stroke: var(--ambre); stroke-opacity: 1; }
+.cadran .case.courant { stroke-opacity: 1; animation: battement 1.1s ease-in-out infinite; }
+@keyframes battement { 50% { stroke-opacity: .35; } }
+.cadran.allumage .case { animation: allumage .9s ease-out both; animation-delay: calc(var(--i) * 40ms); }
+@keyframes allumage { 0% { stroke-opacity: .14; } 35% { stroke-opacity: .95; } 100% { stroke-opacity: .14; } }
+.cadran .phase { fill: none; stroke: var(--holo); stroke-opacity: .25; stroke-width: 2; transition: stroke-opacity .2s, stroke-width .2s; }
+.cadran .phase-nom { font: 500 12.5px var(--instrument); letter-spacing: .08em; fill: var(--brume); transition: fill .2s; }
+body[data-etat="observe"] .phase[data-phase="observe"],
+body[data-etat="think"] .phase[data-phase="think"],
+body[data-etat="act"] .phase[data-phase="act"] { stroke-opacity: 1; stroke-width: 3.5; filter: url(#lueur); }
+body[data-etat="observe"] .phase-nom[data-phase="observe"],
+body[data-etat="think"] .phase-nom[data-phase="think"],
+body[data-etat="act"] .phase-nom[data-phase="act"] { fill: var(--holo); }
+.cadran .pointilles { fill: none; stroke: currentColor; stroke-opacity: .55; stroke-width: 1.6; stroke-dasharray: 1.6 6.4; }
+.anneau-rotatif { transform-box: view-box; transform-origin: 50% 50%; }
+body[data-etat="observe"] .anneau-rotatif { animation: rotation 9s linear infinite; }
+body[data-etat="think"] .anneau-rotatif { animation: rotation 3.2s linear infinite; }
+body[data-etat="act"] .anneau-rotatif { animation: rotation 6s linear infinite reverse; }
+body[data-etat="ecoute"] .anneau-rotatif { animation: respiration 1.5s ease-in-out infinite; }
+body[data-etat="attente"] .anneau-rotatif { animation: respiration 2.4s ease-in-out infinite; }
+@keyframes rotation { to { transform: rotate(360deg); } }
+@keyframes respiration { 50% { transform: scale(1.05); opacity: .6; } }
+.cadran .mot { font: 600 34px var(--instrument); letter-spacing: .12em; fill: currentColor; }
+.cadran .compteur { font: 500 17px var(--instrument); fill: var(--brume); font-variant-numeric: tabular-nums; }
+.cadran .coeur { fill: none; stroke: currentColor; stroke-opacity: .35; stroke-width: 1; }
+
+/* Journal de mission */
+.vide { color: var(--brume); font-size: 14px; }
+.etapes { list-style: none; margin: 0; padding: 0; }
+.etape-bouton {
+  width: 100%; text-align: left;
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  background: none; border: 0; border-bottom: 1px solid var(--trait);
+  padding: 10px 6px;
+}
+.etape-bouton:hover, .etape-bouton[aria-current="true"] { background: var(--holo-voile); }
+.etape.nouvelle .etape-bouton { animation: arrivee .9s ease-out; }
+@keyframes arrivee { from { background: rgba(98, 208, 255, .2); } }
+.etape-num { color: var(--brume); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.etape-corps { display: grid; gap: 2px; min-width: 0; }
+.etape-libelle { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.etape-raison { font-size: 13px; color: var(--brume); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.etape-issue { font-size: 13px; font-weight: 600; padding-top: 1px; white-space: nowrap; }
+.etape[data-type="verifie"] .etape-issue { color: var(--vert); }
+.etape[data-type="echec"] .etape-issue { color: var(--rouge); }
+.etape[data-type="erreur"] .etape-issue { color: var(--ambre); }
+.etape-memoire { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--holo); }
+.note-journal { font-size: 13.5px; line-height: 1.4; padding: 10px 6px 10px 42px; border-bottom: 1px solid var(--trait); color: var(--holo); }
+.note-journal[data-ton="alerte"] { color: var(--ambre); }
+.detail-memoire { font-size: 12.5px; line-height: 1.4; color: var(--holo); margin-top: 10px; }
+.verdict-diagnostic { font-size: 13.5px; line-height: 1.45; color: var(--ivoire); border-left: 2px solid var(--etat); padding-left: 10px; }
+
+.verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--trait-fort); display: grid; gap: 8px; }
+.verdict-mot { font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--etat); letter-spacing: .02em; }
+.verdict-resume { font-size: 15px; }
+.verdict-chiffres { font-size: 13px; color: var(--brume); }
+.verdict-fichiers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.bouton-fichier { background: none; border: 1px solid var(--trait-fort); border-radius: 3px; padding: 7px 12px; font-size: 14px; }
+.bouton-fichier:hover { background: var(--holo-voile); border-color: var(--holo); }
+.verdict-dossier { font: 12px/1.5 var(--code); color: var(--brume); word-break: break-all; }

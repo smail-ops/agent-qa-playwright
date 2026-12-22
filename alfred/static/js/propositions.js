@@ -1,0 +1,207 @@
+// La fenêtre des propositions : user stories et cas de test proposés par l'IA.
+
+import { $, api, element, etat, memoire } from "./outils.js";
+import { annoncer, Ecoute } from "./voix.js";
+import { changerEtat } from "./cadran.js";
+import { chargerCas } from "./cas.js";
+import { moteurPret } from "./moteur.js";
+
+// --- Propositions : user stories (Gherkin) et cas de test proposés par l'IA ----------------
+export const Propositions = {
+  onglet: "site", moteur: "gemini", occupe: false, url: "", analyse: null, stories: [], cas: [],
+  fenetre() { return $("fenetre-propositions"); },
+  local(url) {
+    try { return ["localhost", "127.0.0.1"].includes(new URL(url).hostname); } catch { return false; }
+  },
+  ouvrir() {
+    const adresse = (etat.selection && etat.selection.url) || memoire.lire("prop-url") || "https://www.saucedemo.com/";
+    if (!this.url) $("prop-url").value = adresse;
+    if (etat.moteur !== "scripted") this.moteur = etat.moteur;
+    else this.moteur = moteurPret("gemini") ? "gemini" : moteurPret("claude") ? "claude" : "scripted";
+    $("prop-vision").checked = $("option-vision").checked;
+    $("prop-dicter").hidden = !Ecoute.disponible;
+    this.majMoteur();
+    this.fenetre().showModal();
+    $("prop-url").focus();
+  },
+  choisirOnglet(nom) {
+    this.onglet = nom;
+    for (const [cle, onglet, volet] of [["site", "onglet-site", "volet-site"], ["story", "onglet-story", "volet-story"]]) {
+      $(onglet).setAttribute("aria-selected", String(cle === nom));
+      $(volet).hidden = cle !== nom;
+    }
+    $("prop-option-vision").hidden = nom !== "site";
+    $("prop-lancer").textContent = nom === "site" ? "Analyser le site" : "Proposer des cas de test";
+    if (nom === "story") $("prop-story").focus();
+  },
+  // La démo sans IA rejoue des réponses enregistrées pour le site de démo local : ailleurs, elle n'a pas de sens.
+  majMoteur(nouveau) {
+    if (nouveau) this.moteur = nouveau;
+    const local = this.local($("prop-url").value.trim());
+    if (this.moteur === "scripted" && !local) this.moteur = moteurPret("claude") && !moteurPret("gemini") ? "claude" : "gemini";
+    for (const radio of document.querySelectorAll('input[name="prop-moteur"]')) {
+      radio.checked = radio.value === this.moteur;
+      radio.disabled = this.occupe || (radio.value === "scripted" && !local);
+    }
+    const aide = $("prop-aide");
+    const infos = etat.statut ? etat.statut.providers[this.moteur] : null;
+    aide.dataset.ton = "";
+    if (this.moteur === "scripted") aide.textContent = "Réponses enregistrées pour le site de démo : aucune clé d'API nécessaire.";
+    else if (infos && !infos.ready) { aide.dataset.ton = "alerte"; aide.textContent = infos.hint; }
+    else aide.textContent = infos ? `Modèle : ${infos.model}` : "";
+  },
+  message(texte, ton = "") { $("prop-message").dataset.ton = ton; $("prop-message").textContent = texte; },
+  occuper(oui, texte = "") {
+    this.occupe = oui;
+    for (const champ of this.fenetre().querySelectorAll("input, textarea, button")) {
+      if (champ.id !== "propositions-fermer") champ.disabled = oui;
+    }
+    this.majMoteur();
+    if (oui) { this.message(texte); changerEtat("think"); } else if (document.body.dataset.etat === "think") changerEtat("pret");
+  },
+  adresse() {
+    const url = $("prop-url").value.trim();
+    if (!/^https?:\/\/[^\s/?#]+\S*$/i.test(url)) throw new Error("L'adresse du site doit commencer par http:// ou https://.");
+    memoire.ecrire("prop-url", url);
+    return url;
+  },
+  lancer() { return this.onglet === "site" ? this.analyser() : this.proposerCas({ texte: $("prop-story").value }); },
+  async analyser() {
+    if (this.occupe) return;
+    let url;
+    try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
+    this.occuper(true, "J'analyse le site : quelques pages, sans rien y modifier. Cela prend quelques secondes.");
+    annoncer("J'analyse le site.", { important: true, interrompre: true });
+    const corps = { url, provider: this.moteur, vision: $("prop-vision").checked,
+                    identifiant: $("prop-identifiant").value.trim(), mot_de_passe: $("prop-mot-de-passe").value };
+    try {
+      const r = await api("/api/propositions/stories", { method: "POST", corps });
+      Object.assign(this, { url, analyse: r.analyse, stories: r.stories, cas: [] });
+      this.message("");
+      this.afficherStories();
+      annoncer(r.say, { important: true });
+    } catch (erreur) {
+      this.message(erreur.message, "alerte");
+      annoncer(erreur.message, { important: true });
+    } finally {
+      $("prop-mot-de-passe").value = "";  // le mot de passe ne reste pas dans la page
+      this.occuper(false);
+    }
+  },
+  async proposerCas(source, titre = "") {
+    if (this.occupe) return;
+    let url;
+    try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
+    this.occuper(true, titre ? `Je rédige les cas de test de « ${titre} ».` : "Je rédige les cas de test de cette user story.");
+    annoncer("Je rédige les cas de test.", { important: true, interrompre: true });
+    try {
+      const r = await api("/api/propositions/cas", { method: "POST", corps: { url, provider: this.moteur, ...source } });
+      Object.assign(this, { url, cas: r.cas });
+      this.message("");
+      this.afficherCas(titre);
+      annoncer(r.say, { important: true });
+    } catch (erreur) {
+      this.message(erreur.message, "alerte");
+      annoncer(erreur.message, { important: true });
+    } finally { this.occuper(false); }
+  },
+  gherkin(story) {
+    return story.criteres.map((c) => [`Scénario: ${c.scenario}`, ...c.etapes.map((e) => `  ${e}`)].join("\n")).join("\n\n");
+  },
+  apercuCas(c) {
+    const lignes = [];
+    if (c.preconditions) lignes.push("Préconditions", c.preconditions, "");
+    lignes.push("Étapes", ...c.etapes.map((e, i) => `${i + 1}. ${e}`), "", "Résultats attendus", ...c.resultats.map((r) => `- ${r}`));
+    return lignes.join("\n");
+  },
+  // Une proposition : case à cocher, titre, puis le détail dépliable
+  carte(titre, contenu) {
+    const item = element("li", "proposition");
+    const tete = element("label", "proposition-tete");
+    const boite = element("input");
+    boite.type = "checkbox";
+    boite.checked = true;
+    tete.append(boite, element("span", "proposition-titre", titre));
+    item.append(tete, ...contenu);
+    item.coche = boite;
+    return item;
+  },
+  afficherStories() {
+    const zone = $("prop-resultats");
+    zone.replaceChildren();
+    const a = this.analyse;
+    const pages = a.pages.map((p) => p.title || p.url).join(", ");
+    zone.append(element("p", "prop-bilan", `${a.pages.length} page${a.pages.length > 1 ? "s" : ""} analysée${a.pages.length > 1 ? "s" : ""} : ${pages}.${a.login ? " " + a.login : ""}`));
+    const liste = element("ul", "prop-liste");
+    const cartes = this.stories.map((s) => {
+      const priorite = element("span", "priorite", `Priorité ${s.priorite}`);
+      priorite.dataset.niveau = s.priorite;
+      const details = element("details");
+      details.append(element("summary", "", `${s.criteres.length} critère${s.criteres.length > 1 ? "s" : ""} d'acceptation en Gherkin`),
+                     element("pre", "gherkin", this.gherkin(s)));
+      const bouton = element("button", "bouton-fichier", "Proposer des cas de test");
+      bouton.type = "button";
+      bouton.addEventListener("click", () => this.proposerCas({ story: s }, s.titre));
+      const carte = this.carte(s.titre, [element("p", "proposition-phrase", s.phrase), details, bouton]);
+      carte.querySelector(".proposition-tete").append(priorite);
+      liste.append(carte);
+      return carte;
+    });
+    zone.append(liste, this.barreEnregistrer("Enregistrer la sélection en Gherkin",
+      "Chaque user story devient un fichier .feature dans cas_de_test : ses scénarios se lancent comme des cas de test.",
+      () => ({ stories: this.stories.filter((_, i) => cartes[i].coche.checked) })));
+    this.montrer(zone);
+  },
+  // Fait défiler la fenêtre jusqu'aux propositions (et non la page derrière elle)
+  montrer(zone) {
+    const corps = zone.closest(".fenetre-corps");
+    corps.scrollTo({ top: Math.max(0, zone.offsetTop - corps.offsetTop - 12), behavior: "smooth" });
+  },
+  afficherCas(titre) {
+    const zone = $("prop-resultats");
+    zone.replaceChildren();
+    if (this.stories.length) {
+      const retour = element("button", "lien", "Revenir aux user stories");
+      retour.type = "button";
+      retour.addEventListener("click", () => this.afficherStories());
+      zone.append(retour);
+    }
+    zone.append(element("p", "prop-bilan", titre ? `Cas de test proposés pour « ${titre} » :` : "Cas de test proposés :"));
+    const liste = element("ul", "prop-liste");
+    const cartes = this.cas.map((c) => {
+      const details = element("details");
+      details.append(element("summary", "", `${c.etapes.length} étape${c.etapes.length > 1 ? "s" : ""}, ${c.resultats.length} résultat${c.resultats.length > 1 ? "s" : ""} attendu${c.resultats.length > 1 ? "s" : ""}`),
+                     element("pre", "gherkin", this.apercuCas(c)));
+      const carte = this.carte(c.titre, [details]);
+      liste.append(carte);
+      return carte;
+    });
+    zone.append(liste, this.barreEnregistrer("Enregistrer la sélection dans cas_de_test",
+      "Chaque cas reçoit le prochain numéro libre (CT-xx), comme dans Squash TM.",
+      () => ({ cas: this.cas.filter((_, i) => cartes[i].coche.checked) })));
+    this.montrer(zone);
+  },
+  barreEnregistrer(libelle, note, choix) {
+    const barre = element("div", "prop-actions");
+    const bouton = element("button", "bouton-principal", libelle);
+    bouton.type = "button";
+    bouton.addEventListener("click", () => this.enregistrer(choix()));
+    barre.append(bouton, element("p", "reglage-note", note));
+    return barre;
+  },
+  async enregistrer(selection) {
+    if (this.occupe) return;
+    const nombre = (selection.stories || selection.cas || []).length;
+    if (!nombre) return this.message("Cochez au moins une proposition.", "alerte");
+    try {
+      const r = await api("/api/propositions/enregistrer", { method: "POST", corps: { url: this.url, ...selection } });
+      this.fenetre().close();
+      annoncer(r.say, { important: true, interrompre: true });
+      await chargerCas(r.first);
+    } catch (erreur) { this.message(erreur.message, "alerte"); }
+  },
+  dicter() {
+    const zone = $("prop-story");
+    Ecoute.basculer((texte) => { zone.value = (zone.value.trim() ? zone.value.trim() + " " : "") + texte; zone.focus(); }, $("prop-dicter"));
+  },
+};

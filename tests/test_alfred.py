@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import shutil
 import threading
 from datetime import datetime
@@ -168,6 +169,32 @@ def test_liste_des_cas(alfred):
     assert data["cases"][0]["id"] == "demo/CT-00_demo_locale.md"
 
 
+def test_les_fichiers_de_la_page(alfred):
+    """La page charge ses feuilles de style et ses modules ; rien d'autre du disque n'est servi."""
+    def lire(chemin):
+        connexion = http.client.HTTPConnection("127.0.0.1", alfred.server_port, timeout=10)
+        connexion.request("GET", chemin)
+        reponse = connexion.getresponse()
+        return reponse.status, reponse.getheader("Content-Type"), reponse.read().decode("utf-8", "replace"), reponse
+
+    _, _, page, reponse = lire("/")
+    assert "script-src 'self';" in reponse.getheader("Content-Security-Policy")  # aucun script écrit dans la page
+    assert "<style" not in page and "<script>" not in page
+    a_lire, vus = re.findall(r'(?:href|src)="(/(?:css|js)/[^"]+)"', page), set()
+    while a_lire:  # la page, puis les modules que chaque module importe
+        chemin = a_lire.pop()
+        if chemin in vus:
+            continue
+        vus.add(chemin)
+        status, genre, texte, _ = lire(chemin)
+        assert status == 200 and genre.startswith("text/javascript" if chemin.endswith(".js") else "text/css"), chemin
+        a_lire += [f"/js/{nom}" for nom in re.findall(r'from "\./([a-z]+\.js)"', texte)]
+    dossier = Path(alfred_server.__file__).parent / "static"
+    assert vus == {f"/{f.parent.name}/{f.name}" for genre in ("css", "js") for f in (dossier / genre).iterdir()}  # aucun fichier oublié
+    for chemin in ("/js/absent.js", "/js/../../server.py", "/js/%2e%2e/index.html", "/css/", "/js/alfred.js.map", "/server.py"):
+        assert lire(chemin)[0] == 404, chemin
+
+
 def test_les_cles_ne_sortent_pas(alfred, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "cle-secrete-de-test")
     status, data = request(alfred, "GET", "/api/status")
@@ -192,7 +219,7 @@ def test_mission_complete_en_direct(alfred):
     done = events[-1]
     assert done["status"] == "PASS" and done["stopped"] is False
     status, robot = request(alfred, "GET", done["files"]["robot"])
-    assert status == 200 and "La page affiche    Produits" in robot.decode()
+    assert status == 200 and "La page a pour titre    Produits" in robot.decode()  # le cas dit « La page « Produits » »
     status, feature = request(alfred, "GET", done["files"]["gherkin"])
     assert status == 200 and feature.decode().startswith("# language: fr\n")
     status, bdd = request(alfred, "GET", done["files"]["robot_bdd"])
