@@ -156,6 +156,7 @@ def test_alfred_sait_qui_il_est(tmp_path):
     assert answer == {"reponse": "Smail Zaich m'a conçu.", "action": {"type": "aucune"}}
     system = sent["system"]
     assert f"version {__version__}" in system and "par son auteur, Smail Zaich" in system
+    assert "Alfred, l'agent de test « agent-qa-playwright »" in system and "majordome de l'agent" not in system
     assert "c'est le modèle gemini (gemini-flash-latest) qui te fait parler" in system
     assert "Pour parler de toi, de l'agent, de son fonctionnement ou de ses limites" in system
     assert "{identite}" not in system and '{"type": "aucune"}' in system  # les exemples JSON des consignes restent intacts

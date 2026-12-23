@@ -183,7 +183,7 @@ def test_micro_phrase_entendue_puis_fin_sans_message_en_trop(alfred, pw_page):  
     ouvrir(pw_page, alfred, [("Thomas", "fr-FR")])
     pw_page.click("#bouton-micro")
     pw_page.evaluate("const s = window.__ecoute; s.onresult({ results: [[{ transcript: 'qui es-tu' }]] }); s.onend();")
-    expect(pw_page.locator("#voix")).to_contain_text("Je suis Alfred, le majordome de l'agent de test")
+    expect(pw_page.locator("#voix")).to_contain_text("Je suis Alfred, l'agent de test")
     assert len(dit(pw_page)) == 1
 
 

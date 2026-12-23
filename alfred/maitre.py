@@ -70,7 +70,7 @@ def identite(nom: str | None) -> str:
     """Ce qu'Alfred répond à « qui es-tu ? », sans IA : la même réponse, avec ou sans clé d'API."""
     createur = nom is not None and nom.split()[0].lower() == CREATEUR.split()[0].lower()
     auteur = "que vous avez conçu" if createur else f"conçu par {CREATEUR}"
-    return (f"Je suis Alfred, le majordome de l'agent de test {auteur}. Je lance vos cas de test dans un vrai navigateur, "
+    return (f"Je suis Alfred, l'agent de test {auteur}. Je lance vos cas de test dans un vrai navigateur, "
             "je vous commente chaque étape, puis je vous remets le verdict, le rapport et les tests automatisés : pytest, "
             "Robot Framework et Gherkin. Posez-moi vos questions, par exemple : pourquoi le dernier test a échoué ?")
 

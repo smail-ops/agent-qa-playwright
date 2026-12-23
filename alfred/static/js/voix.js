@@ -102,7 +102,7 @@ export function saluerAuPremierGeste() {
 
 // « Qui es-tu ? » : la réponse vient aussi du serveur, sans IA, avec ou sans clé d'API.
 export function identite() {
-  return (etat.statut && etat.statut.identite) || "Je suis Alfred, le majordome de votre agent de test.";
+  return (etat.statut && etat.statut.identite) || "Je suis Alfred, votre agent de test.";
 }
 
 export async function enregistrerMaitre(nom, message) {

@@ -426,9 +426,9 @@ def test_salutation():
 
 def test_alfred_se_presente():
     """« Qui es-tu ? » : la réponse ne dépend pas de l'IA. Au créateur du projet, Alfred le dit autrement."""
-    assert maitre.identite(None).startswith("Je suis Alfred, le majordome de l'agent de test conçu par Smail Zaich.")
+    assert maitre.identite(None).startswith("Je suis Alfred, l'agent de test conçu par Smail Zaich.")
     assert "conçu par Smail Zaich" in maitre.identite("Léa")
-    assert maitre.identite("Smail").startswith("Je suis Alfred, le majordome de l'agent de test que vous avez conçu.")
+    assert maitre.identite("Smail").startswith("Je suis Alfred, l'agent de test que vous avez conçu.")
     assert all(len(maitre.identite(nom)) <= 450 for nom in (None, "Smail"))  # lue à voix haute, comme une réponse du modèle
 
 
@@ -836,7 +836,7 @@ def test_interface_alfred_se_presente_sans_ia(alfred, pw_page, monkeypatch):
     expect(pw_page.locator(".carte-cas")).to_have_count(3)
     pw_page.fill("#dialogue-texte", "Alfred, qui es-tu ?")
     pw_page.press("#dialogue-texte", "Enter")
-    expect(pw_page.locator("#voix")).to_contain_text("Je suis Alfred, le majordome de l'agent de test")
+    expect(pw_page.locator("#voix")).to_contain_text("Je suis Alfred, l'agent de test")
     assert pw_page.evaluate("Alfred.etat.historique.length") == 0  # rien n'est parti au modèle
 
 
