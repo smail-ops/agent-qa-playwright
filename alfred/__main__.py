@@ -76,8 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     print("Ctrl + C, ou le bouton Quitter de la page, pour arrêter Alfred.")
 
     # Alfred se présente et salue son maître, avec la voix du Mac : le navigateur ne peut pas parler avant un clic.
+    # Sans voix système (Windows, Linux), la page le dira elle-même à ce premier clic.
     texte = maitre.salutation(maitre.nom_du_maitre())
     voix = "salutation silencieuse (--silencieux)" if args.silencieux else maitre.saluer_a_voix_haute(texte)
+    server.saluer_dans_la_page = maitre.salutation_par_la_page(args.silencieux)
     print(f"Alfred          : « {texte} » ({voix})")
 
     if not args.no_browser:

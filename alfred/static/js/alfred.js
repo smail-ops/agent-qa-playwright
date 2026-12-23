@@ -1,7 +1,7 @@
 // Le point d'entrée : branche les boutons, charge l'état du serveur, démarre Alfred.
 
 import { $, api, etat, memoire } from "./outils.js";
-import { annoncer, Ecoute, enregistrerMaitre, Parole, salutation } from "./voix.js";
+import { annoncer, Ecoute, enregistrerMaitre, Parole, saluerAuPremierGeste, salutation } from "./voix.js";
 import { Cadran, changerEtat } from "./cadran.js";
 import { chargerCas, ouvrirEditeur } from "./cas.js";
 import { ajusterMoteur, Modele } from "./moteur.js";
@@ -75,7 +75,12 @@ function brancher() {
   $("presentation-enregistrer").addEventListener("click", depuisAccueil);
   surEntree($("reglage-prenom"), depuisReglages);
   surEntree($("presentation-nom"), depuisAccueil);
-  $("reglage-voix").addEventListener("change", (e) => { memoire.ecrire("voix-nom", e.target.value); Parole.choisir(e.target.value); });
+  $("reglage-voix").addEventListener("change", (e) => {
+    memoire.ecrire("voix-nom", e.target.value);
+    Parole.enPanne = false;  // une voix choisie à la main est essayée, même après une panne de la voix en ligne
+    Parole.choisir(e.target.value);
+    Reglages.noteVoix();
+  });
   $("reglage-essai").addEventListener("click", () => Parole.dire(salutation(), { important: true, interrompre: true }));
   $("fichier-fermer").addEventListener("click", () => $("fenetre-fichier").close());
   $("fichier-copier").addEventListener("click", async () => {
@@ -162,6 +167,7 @@ async function demarrer() {
     changerEtat("pret");
     majRole();
     annoncer(salutation(), { parler: false });
+    if (etat.statut.saluer) saluerAuPremierGeste();  // Windows, Linux : pas de voix système, la page salue elle-même
     // Premier lancement sur cet ordinateur : Alfred demande le prénom de son maître.
     const maitre = etat.statut.maitre;
     $("presentation").hidden = Boolean(maitre.nom);

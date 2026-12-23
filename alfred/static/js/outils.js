@@ -2,6 +2,8 @@
 
 export const $ = (id) => document.getElementById(id);
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const WINDOWS = /Win/.test(navigator.platform || navigator.userAgent);
+export const EDGE = /Edg\//.test(navigator.userAgent);
 export const PAUSES = { scripted: 1.5, gemini: 4, claude: 0 };  // la pause de 4 s ménage le quota gratuit de Gemini
 export const MOTS = { pret: "Prêt", observe: "Observe", think: "Réfléchit", act: "Agit", ecoute: "Écoute",
                attente: "Patiente", pass: "Réussi", fail: "Échec", bloque: "Bloqué", erreur: "Erreur" };

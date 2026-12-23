@@ -184,7 +184,9 @@ La page s'ouvre sur http://127.0.0.1:8765. Garde la fenêtre noire ouverte penda
 
 Ce qui change par rapport au Mac :
 
-- Alfred ne salue pas à voix haute au démarrage : le terminal indique que la commande `say` n'existe que sur Mac, c'est normal. Les missions, elles, sont annoncées par la voix du navigateur.
+- Alfred salue à voix haute à ton premier clic dans la page, pas avant : Windows n'a pas la commande `say` du Mac, et un navigateur n'a pas le droit de parler avant un clic. Le terminal le rappelle au démarrage.
+- La voix : celles de Windows (Hortense, Julie, Paul) font robot. Edge en a de plus naturelles, les voix « Online (Natural) ». Alfred les prend d'office quand la page est ouverte dans Edge. Elles passent par Internet : sans connexion, Alfred reprend une voix de Windows, et les réglages le disent. Dans un autre navigateur, les réglages proposent un lien pour ouvrir Alfred dans Edge.
+- Le micro : le navigateur fait reconnaître la voix par un service en ligne. S'il ne répond pas ou n'entend rien, Alfred le dit, et tu peux toujours écrire ta phrase.
 - Pour tester aussi avec Firefox et WebKit, reprends la commande de la section précédente en remplaçant `python` par `.\.venv\Scripts\python.exe`. Les collections Postman demandent Node.js, comme sur Mac.
 
 ## Premier essai, sans clé d'API
@@ -311,7 +313,7 @@ Copiée ailleurs (dans Applications, par exemple), l'application retrouve le pro
 - **La vision** : la case « Vision » envoie aussi la capture de la page au modèle.
 - **Le navigateur et l'appareil** : deux listes choisissent le navigateur (Chromium, Firefox, WebKit) et le téléphone ou la tablette à émuler. Alfred s'en souvient d'une visite à l'autre, et une phrase libre peut les choisir : « lance le cas 3 sur Firefox », « lance-le sur un iPhone ».
 - **Relancer les tests en échec** : « relance les tests en échec » relance, l'un après l'autre, chaque cas dont la dernière exécution n'a pas réussi, puis Alfred annonce le bilan de la série. « Arrête » interrompt la série.
-- **La reconnaissance du maître** : au démarrage, Alfred se présente et salue son maître à voix haute, avec la voix du Mac. Au premier lancement sur un ordinateur, il demande ton prénom et l'enregistre dans le `.env` de cet ordinateur (`ALFRED_MAITRE`) : chaque installation connaît son maître. `--silencieux` coupe la salutation, `ALFRED_VOIX` choisit la voix.
+- **La reconnaissance du maître** : au démarrage, Alfred se présente et salue son maître à voix haute, avec la voix du Mac. Sous Windows, il le fait à ton premier clic dans la page, avec la voix du navigateur. Au premier lancement sur un ordinateur, il demande ton prénom et l'enregistre dans le `.env` de cet ordinateur (`ALFRED_MAITRE`) : chaque installation connaît son maître. `--silencieux` coupe la salutation, `ALFRED_VOIX` choisit la voix.
 - **Réglages** : changer le prénom, et la voix utilisée dans la page.
 
 ### Parler librement à Alfred

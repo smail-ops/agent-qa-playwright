@@ -16,8 +16,11 @@ const NOMBRES = { zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5,
 export function comprendre(texte) {
   const t = texte.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[-'’,.!?;:]/g, " ").replace(/\s+/g, " ").trim()
     .replace(/^alfred /, "");
-  // « Qui es-tu ? », « présente-toi », « qui t'a créé ? » : Alfred se présente lui-même, sans IA
-  if (/^(qui es tu|qui etes vous|tu es qui|vous etes qui|t es qui|presente toi|presentez vous|comment tu t appelles|comment vous appelez vous|c est quoi ton nom|quel est ton nom|quel est votre nom|qui t a (cree|concu|fait|programme)|qui vous a (cree|concu|fait|programme)|qui est ton (createur|auteur))$/.test(t)) {
+  // « Qui es-tu ? », « présente-toi », « qui t'a créé ? » : Alfred se présente lui-même, sans IA.
+  // Le micro entend souvent « qui est tu », et le prénom arrive parfois à la fin : « qui es-tu Alfred ».
+  const sansNom = t.replace(/ alfred$/, "");
+  if (/^(qui (es|est|et) tu( toi)?|qui etes vous|(tu es|t es|vous etes) qui( toi)?|qui tu es|presente toi|presentez vous|comment tu t appelles|comment vous appelez vous|c est quoi ton nom|quel est ton nom|quel est votre nom|qui t a (cree|concu|fait|programme)|qui vous a (cree|concu|fait|programme)|qui est ton (createur|auteur))$/.test(sansNom)
+      || /^(qui est|c est qui) alfred$/.test(t)) {
     return { type: "presenter" };
   }
   // « On peut livrer ? », « fais le point », « la synthèse pour le chef de projet » : le point de recette, calculé sans IA

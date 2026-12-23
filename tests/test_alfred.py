@@ -367,7 +367,13 @@ def test_interface_comprend_les_commandes_vocales(alfred, pw_page):
         "présente-toi": {"type": "presenter"},
         "comment tu t'appelles ?": {"type": "presenter"},
         "qui t'a créé ?": {"type": "presenter"},
-        "qui t'a créé ce matin": {"type": "inconnu"},  # une autre question : elle part au modèle
+        # ce que le micro entend vraiment : « es » devient « est », le prénom arrive à la fin
+        "qui est tu": {"type": "presenter"},
+        "Qui es-tu Alfred ?": {"type": "presenter"},
+        "tu es qui toi": {"type": "presenter"},
+        "qui est Alfred ?": {"type": "presenter"},
+        "qui est le chef de projet ?": {"type": "inconnu"},  # une autre question : elle part au modèle
+        "qui t'a créé ce matin": {"type": "inconnu"},
         "fais-moi un café": {"type": "inconnu"},
     }
     for phrase, attendu in phrases.items():

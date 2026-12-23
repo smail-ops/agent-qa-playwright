@@ -7,7 +7,9 @@ Au premier lancement, Alfred demande le prénom, en proposant celui du compte
 de la session.
 
 Au démarrage, Alfred salue son maître à voix haute avec la voix du Mac
-(commande say). Le navigateur, lui, ne peut pas parler avant un premier clic.
+(commande say). Le navigateur, lui, ne peut pas parler avant un premier clic :
+sous Windows et Linux, où cette commande n'existe pas, la page salue donc à ce
+premier clic, avec la voix choisie dans les réglages.
 """
 
 from __future__ import annotations
@@ -87,13 +89,19 @@ def choisir_voix(liste: str) -> str | None:
     return francais[0] if francais else None
 
 
+def salutation_par_la_page(silencieux: bool = False) -> bool:
+    """Sans voix système (Windows, Linux), c'est la page d'Alfred qui salue à voix haute, au premier clic."""
+    coupee = silencieux or (os.getenv(VOICE_KEY) or "").strip().lower() == "off"
+    return not coupee and not shutil.which("say")
+
+
 def saluer_a_voix_haute(texte: str) -> str:
     """Prononce la salutation avec la voix du Mac. Renvoie ce qui s'est passé, pour le terminal."""
     reglage = (os.getenv(VOICE_KEY) or "").strip()
     if reglage.lower() == "off":
         return "voix coupée (ALFRED_VOIX=off)"
     if not shutil.which("say"):
-        return "pas de voix système sur cet ordinateur (la commande say n'existe que sur Mac)"
+        return "pas de voix système ici : la page le dira à voix haute à votre premier clic"
     voix = reglage
     if not voix:
         try:

@@ -201,6 +201,7 @@ class AlfredServer(ServeurDiscret):
                  env_path=".env", memory_dir=None, arret_auto: float | None = None, periode_veille: float = 15.0):
         super().__init__(address, AlfredHandler)
         self.arret_auto = arret_auto  # secondes sans page ouverte avant l'arrêt automatique (None : jamais)
+        self.saluer_dans_la_page = False  # posé par le lanceur quand l'ordinateur n'a pas de voix système (voir maitre.py)
         self.derniere_presence = time.monotonic()
         self.arrete = threading.Event()
         self.cases_dir = Path(cases_dir)
@@ -287,6 +288,7 @@ class AlfredServer(ServeurDiscret):
     def status(self) -> dict:
         current = self.missions.current
         nom = maitre.nom_du_maitre()
+        saluer, self.saluer_dans_la_page = self.saluer_dans_la_page, False  # une seule fois par lancement
         return {
             "providers": providers_status(),
             "mission": current.summary() if current else None,
@@ -298,6 +300,7 @@ class AlfredServer(ServeurDiscret):
             "maitre": {"nom": nom, "suggestion": maitre.suggestion(), "ordinateur": socket.gethostname()},
             "salutation": maitre.salutation(nom),
             "identite": maitre.identite(nom),
+            "saluer": saluer,  # la page doit dire la salutation à voix haute (pas de voix système sur cet ordinateur)
         }
 
 

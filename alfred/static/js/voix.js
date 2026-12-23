@@ -11,6 +11,7 @@ export const Parole = {
   active: memoire.lire("voix-active", "oui") === "oui",
   voix: null,
   liste: [],
+  enPanne: false,  // la voix en ligne n'a pas répondu : Alfred parle avec une voix de l'ordinateur
   init() {
     if (!this.disponible) return;
     const charger = () => {
@@ -20,22 +21,51 @@ export const Parole = {
     };
     charger();
     speechSynthesis.addEventListener("voiceschanged", charger);
+    window.addEventListener("online", () => { this.enPanne = false; Reglages.noteVoix(); });  // Internet revient
   },
+  // La meilleure voix d'une liste. Dans l'ordre : une voix « Natural » d'Edge, les seules qui ne font pas robot sous
+  // Windows ; une voix du Mac ; une voix de l'ordinateur. Les voix « Google » de Chrome passent en dernier : elles
+  // coupent les longues phrases.
+  preferee(voix) {
+    const france = voix.filter((v) => v.lang === "fr-FR");
+    const naturelles = france.filter((v) => /natural/i.test(v.name));
+    return naturelles.find((v) => /henri/i.test(v.name)) || naturelles[0]
+      || france.find((v) => /thomas|daniel|nicolas/i.test(v.name))
+      || france.find((v) => /paul/i.test(v.name))
+      || france.find((v) => !/^google/i.test(v.name)) || france[0] || voix[0] || null;
+  },
+  // La voix choisie dans les réglages passe avant.
   choisir(nom) {
-    this.voix = this.liste.find((v) => v.name === nom)
-      || this.liste.find((v) => /thomas|daniel|nicolas|henri|paul/i.test(v.name) && v.lang === "fr-FR")
-      || this.liste.find((v) => v.lang === "fr-FR") || this.liste[0] || null;
+    this.voix = this.liste.find((v) => v.name === nom) || this.preferee(this.liste);
+  },
+  // Une voix en ligne ne parle pas sans Internet : Alfred prend alors une voix installée sur l'ordinateur.
+  secours() {
+    return this.preferee(this.liste.filter((v) => v.localService !== false));
   },
   // Une phrase secondaire est abandonnée si Alfred parle déjà : sa voix ne prend jamais de retard.
   dire(texte, { important = false, interrompre = false } = {}) {
     if (!this.disponible || !this.active || !texte) return;
     if (interrompre) speechSynthesis.cancel();
     else if (!important && (speechSynthesis.speaking || speechSynthesis.pending)) return;
-    const phrase = new SpeechSynthesisUtterance(texte.replace(/[«»]/g, ""));
-    phrase.lang = this.voix ? this.voix.lang : "fr-FR";
-    if (this.voix) phrase.voice = this.voix;
+    const enLigne = this.voix && this.voix.localService === false;
+    const coupee = enLigne && (this.enPanne || navigator.onLine === false);
+    this.prononcer(texte.replace(/[«»]/g, ""), (coupee && this.secours()) || this.voix);
+  },
+  prononcer(texte, voix) {
+    const phrase = new SpeechSynthesisUtterance(texte);
+    phrase.lang = voix ? voix.lang : "fr-FR";
+    if (voix) phrase.voice = voix;
     phrase.rate = 1.05;
     phrase.pitch = 0.95;
+    phrase.onerror = (e) => {
+      // Une phrase coupée par la suivante, ou refusée avant le premier clic, n'est pas une panne de la voix.
+      const panne = !["canceled", "interrupted", "not-allowed"].includes(e.error);
+      const secours = this.secours();
+      if (!panne || !voix || voix.localService !== false || !secours) return;
+      this.enPanne = true;  // jusqu'au retour d'Internet, ou jusqu'à ce qu'on choisisse une voix dans les réglages
+      Reglages.noteVoix();
+      this.prononcer(texte, secours);  // la phrase n'est pas perdue
+    };
     speechSynthesis.speak(phrase);
   },
   taire() { if (this.disponible) speechSynthesis.cancel(); },
@@ -52,6 +82,19 @@ export function annoncer(texte, options = {}) {
 // La salutation vient du serveur : il connaît le maître de cet ordinateur (fichier .env).
 export function salutation() {
   return (etat.statut && etat.statut.salutation) || "Bonjour. Je suis Alfred, votre assistant de test.";
+}
+
+// Sans voix système (Windows, Linux), la page salue elle-même, au premier clic ou à la première touche :
+// un navigateur n'a pas le droit de parler avant. Certains gestes ne comptent pas pour lui (la touche Échap,
+// le doigt qui se pose sur un écran tactile) : Alfred attend alors le suivant.
+export function saluerAuPremierGeste() {
+  const gestes = ["pointerdown", "pointerup", "keydown"];
+  const saluer = () => {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    for (const geste of gestes) document.removeEventListener(geste, saluer, true);
+    Parole.dire(salutation());
+  };
+  for (const geste of gestes) document.addEventListener(geste, saluer, true);
 }
 
 // « Qui es-tu ? » : la réponse vient aussi du serveur, sans IA, avec ou sans clé d'API.
@@ -92,7 +135,9 @@ export const Ecoute = {
     bouton.setAttribute("aria-pressed", "true");
     const enMission = etat.mission && !etat.mission.fini;
     if (!enMission) { etat.etatAvantEcoute = document.body.dataset.etat; changerEtat("ecoute"); }
+    let suite = false;  // une phrase ou une erreur est arrivée : sinon la reconnaissance s'est arrêtée sans rien dire
     session.onresult = (e) => {
+      suite = true;
       const texte = e.results[0][0].transcript;
       if (!enMission) changerEtat(etat.etatAvantEcoute);
       if (surTexte) return surTexte(texte);
@@ -100,18 +145,24 @@ export const Ecoute = {
       $("vous").textContent = `Vous : « ${texte} »`;
       executer(comprendre(texte), texte);
     };
+    const messages = {
+      "not-allowed": "Le micro est refusé. Autorisez-le pour cette page dans les réglages du navigateur.",
+      "no-speech": "Je n'ai rien entendu. Appuyez sur le micro, puis parlez.",
+      "audio-capture": "Aucun micro trouvé sur cet ordinateur. Écrivez votre phrase à la place.",
+      "service-not-allowed": "Ce navigateur n'autorise pas la reconnaissance vocale. Écrivez votre phrase à la place.",
+      // Le navigateur fait reconnaître la voix par un service en ligne : sans Internet, ou si ce service est bloqué, il n'entend rien.
+      network: navigator.onLine === false ? "La reconnaissance vocale de ce navigateur a besoin d'Internet."
+        : "La reconnaissance vocale de ce navigateur ne répond pas. Écrivez votre phrase à la place.",
+    };
     session.onerror = (e) => {
-      const messages = {
-        "not-allowed": "Le micro est refusé. Autorisez-le pour cette page dans les réglages du navigateur.",
-        "no-speech": "Je n'ai rien entendu. Appuyez sur le micro, puis parlez.",
-        network: "La reconnaissance vocale de ce navigateur a besoin d'Internet.",
-      };
+      suite = true;
       if (e.error !== "aborted") annoncer(messages[e.error] || "La reconnaissance vocale s'est interrompue.", { important: true });
     };
     session.onend = () => {
       this.session = null;
       bouton.setAttribute("aria-pressed", "false");
       if (!enMission && document.body.dataset.etat === "ecoute") changerEtat(etat.etatAvantEcoute);
+      if (!suite) annoncer(messages["no-speech"], { important: true });  // Alfred ne reste pas muet
     };
     session.start();
   },

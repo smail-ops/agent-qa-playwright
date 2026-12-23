@@ -54,6 +54,8 @@ body.en-mission .sources { justify-items: start; }
 }
 body.en-mission .presentation { justify-items: start; }
 .reglage-note { font-size: 12.5px; line-height: 1.45; color: var(--brume); margin: -6px 0 16px; }
+.reglage-note a { color: var(--holo); text-decoration: none; border-bottom: 1px solid var(--trait-fort); }
+.reglage-note a:hover, .reglage-note a:focus-visible { border-bottom-color: var(--holo); }
 #reglage-message { margin: 8px 0 18px; min-height: 1.4em; }
 
 /* Pendant une mission, le cadran se range à gauche et laisse la place à la vue */
