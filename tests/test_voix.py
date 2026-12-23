@@ -67,8 +67,9 @@ def hors_ligne(page, coupe=True):
     # Edge : ses voix « Online (Natural) » sont les seules qui ne font pas robot sous Windows
     (LOCALES + [(DENISE, "fr-FR"), (ELOISE, "fr-FR"), (HENRI, "fr-FR"), (SYLVIE, "fr-CA")], HENRI),
     (LOCALES + [(DENISE, "fr-FR"), (SYLVIE, "fr-CA")], DENISE),
-    # Chrome sous Windows : la voix de Google coupe les longues phrases, Alfred garde une voix de l'ordinateur
+    # Chrome sous Windows : les voix de Google se coupent en route, Alfred garde une voix de l'ordinateur
     (LOCALES + [(GOOGLE, "fr-FR")], PAUL),
+    ([(GOOGLE, "fr-FR"), ("Amélie", "fr-CA")], "Amélie"),  # même avec un autre accent, une voix qui va au bout de ses phrases
     # Mac : rien ne change
     ([("Amélie", "fr-CA"), ("Thomas", "fr-FR"), (GOOGLE, "fr-FR")], "Thomas"),
     ([(GOOGLE, "fr-FR"), (HORTENSE, "fr-FR")], HORTENSE),  # même listée en premier, la voix de Google passe après
@@ -88,6 +89,18 @@ def test_voix_choisie_dans_les_reglages_gardee(alfred, pw_page):  # noqa: F811
     pw_page.reload()
     expect(pw_page.locator(".carte-cas")).to_have_count(3)
     assert voix_choisie(pw_page) == JULIE
+
+
+def test_voix_google_ecartee_meme_choisie_avant(alfred, pw_page):  # noqa: F811
+    """Dans Chrome, une voix « Google » s'arrête après la première phrase ou au bout de 15 secondes, sans erreur, et
+    Alfred reste muet ensuite. Il ne la propose donc plus dès qu'une autre voix française existe, même choisie avant."""
+    ouvrir(pw_page, alfred, LOCALES + [(GOOGLE, "fr-FR")])
+    pw_page.evaluate("(nom) => localStorage.setItem('alfred.voix-nom', nom)", GOOGLE)
+    pw_page.reload()
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    assert voix_choisie(pw_page) == PAUL
+    pw_page.click("#bouton-reglages")
+    assert pw_page.locator("#reglage-voix option").all_inner_texts() == [f"{nom} (fr-FR)" for nom in (HORTENSE, JULIE, PAUL)]
 
 
 def test_salutation_dite_par_la_page_au_premier_geste(alfred, pw_page, monkeypatch):  # noqa: F811

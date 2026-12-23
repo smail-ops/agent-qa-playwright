@@ -15,7 +15,11 @@ export const Parole = {
   init() {
     if (!this.disponible) return;
     const charger = () => {
-      this.liste = speechSynthesis.getVoices().filter((v) => (v.lang || "").toLowerCase().startsWith("fr"));
+      // Dans Chrome, une voix « Google » s'arrête après la première phrase ou au bout de 15 secondes, sans erreur,
+      // et plus rien ne sort ensuite : Alfred ne la garde que s'il n'a aucune autre voix française.
+      const francaises = speechSynthesis.getVoices().filter((v) => (v.lang || "").toLowerCase().startsWith("fr"));
+      const fiables = francaises.filter((v) => !/^google/i.test(v.name));
+      this.liste = fiables.length ? fiables : francaises;
       this.choisir(memoire.lire("voix-nom"));
       Reglages.remplirVoix();
     };
@@ -24,15 +28,14 @@ export const Parole = {
     window.addEventListener("online", () => { this.enPanne = false; Reglages.noteVoix(); });  // Internet revient
   },
   // La meilleure voix d'une liste. Dans l'ordre : une voix « Natural » d'Edge, les seules qui ne font pas robot sous
-  // Windows ; une voix du Mac ; une voix de l'ordinateur. Les voix « Google » de Chrome passent en dernier : elles
-  // coupent les longues phrases.
+  // Windows ; une voix du Mac ; une voix de l'ordinateur.
   preferee(voix) {
     const france = voix.filter((v) => v.lang === "fr-FR");
     const naturelles = france.filter((v) => /natural/i.test(v.name));
     return naturelles.find((v) => /henri/i.test(v.name)) || naturelles[0]
       || france.find((v) => /thomas|daniel|nicolas/i.test(v.name))
       || france.find((v) => /paul/i.test(v.name))
-      || france.find((v) => !/^google/i.test(v.name)) || france[0] || voix[0] || null;
+      || france[0] || voix[0] || null;
   },
   // La voix choisie dans les réglages passe avant.
   choisir(nom) {

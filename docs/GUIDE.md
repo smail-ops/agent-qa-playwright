@@ -185,7 +185,7 @@ La page s'ouvre sur http://127.0.0.1:8765. Garde la fenêtre noire ouverte penda
 Ce qui change par rapport au Mac :
 
 - Alfred salue à voix haute à ton premier clic dans la page, pas avant : Windows n'a pas la commande `say` du Mac, et un navigateur n'a pas le droit de parler avant un clic. Le terminal le rappelle au démarrage.
-- La voix : celles de Windows (Hortense, Julie, Paul) font robot. Edge en a de plus naturelles, les voix « Online (Natural) ». Alfred les prend d'office quand la page est ouverte dans Edge. Elles passent par Internet : sans connexion, Alfred reprend une voix de Windows, et les réglages le disent. Dans un autre navigateur, les réglages proposent un lien pour ouvrir Alfred dans Edge.
+- La voix : celles de Windows (Hortense, Julie, Paul) font robot. Edge en a de plus naturelles, les voix « Online (Natural) ». Alfred les prend d'office quand la page est ouverte dans Edge. Elles passent par Internet : sans connexion, Alfred reprend une voix de Windows, et les réglages le disent. Dans un autre navigateur, les réglages proposent un lien pour ouvrir Alfred dans Edge. Les voix « Google » de Chrome ne sont pas proposées : elles s'arrêtent après la première phrase ou au bout de quinze secondes.
 - Le micro : le navigateur fait reconnaître la voix par un service en ligne. S'il ne répond pas ou n'entend rien, Alfred le dit, et tu peux toujours écrire ta phrase.
 - Pour tester aussi avec Firefox et WebKit, reprends la commande de la section précédente en remplaçant `python` par `.\.venv\Scripts\python.exe`. Les collections Postman demandent Node.js, comme sur Mac.
 
