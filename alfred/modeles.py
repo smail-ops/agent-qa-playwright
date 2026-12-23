@@ -18,7 +18,8 @@ SUGGESTIONS = {
     "claude": [
         {"id": "claude-haiku-5-5", "libelle": "Haiku 5.5 (économique)"},
         {"id": "claude-sonnet-5-6", "libelle": "Sonnet 5.6 (plus fin)"},
-        {"id": "claude-opus-5-6", "libelle": "Opus 5.6 (le plus puissant)"},
+        {"id": "claude-opus-5-6", "libelle": "Opus 5.6 (puissant)"},
+        {"id": "claude-fable-5-2", "libelle": "Fable 5.2 (le plus puissant, cher)"},
         {"id": "claude-sonnet-5-5", "libelle": "Sonnet 5.5 (précédent)"},
         {"id": "claude-opus-5-5", "libelle": "Opus 5.5 (précédent)"},
     ],

@@ -59,6 +59,7 @@ SEUIL_LENT_MS = 3_000   # au-delà, une page est considérée comme lente
 
 # Dollars par million de tokens (entrée, sortie), tarifs publics de décembre 2026.
 TARIFS = {
+    "claude-fable-5-2": (8.00, 40.00),
     "claude-opus-5-6": (4.00, 20.00),
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-6": (2.00, 10.00),
@@ -522,7 +523,9 @@ class ClientHTTP:
 def lancer_mission(client, outils_alfred: OutilsAlfred, mission: str, avec_ptc: bool = False,
                    journal=print, modele: str | None = None, arret=None) -> dict:
     """Envoie la mission, exécute les outils demandés et renvoie la réponse finale avec les mesures."""
+    from .providers import EFFORTS, MARGE_REFLEXION_LONGUE, RefusalError, effort_claude
     modele = modele or modele_claude()
+    effort = effort_claude(modele)  # Fable ramené à « medium », ou le niveau choisi avec ALFRED_EFFORT
     outils = definitions_outils(avec_ptc)
     systeme = SYSTEME + (CONSIGNES_PTC if avec_ptc else CONSIGNES_DIRECT)
     messages = [{"role": "user", "content": mission}]
@@ -537,11 +540,13 @@ def lancer_mission(client, outils_alfred: OutilsAlfred, mission: str, avec_ptc: 
             raise ArretDemande("Test arrêté à votre demande.")
         params = {
             "model": modele,
-            "max_tokens": 16_000,  # la réflexion du modèle compte dedans
+            "max_tokens": 16_000 + (MARGE_REFLEXION_LONGUE if effort in EFFORTS[2:] else 0),  # la réflexion compte dedans
             "system": systeme,
             "tools": outils,  # toujours le même tableau, sinon le code en pause ne peut pas reprendre
             "messages": messages,
         }
+        if effort:
+            params["output_config"] = {"effort": effort}
         if conteneur:
             params["container"] = conteneur  # obligatoire tant qu'un appel programmatique attend son résultat
         reponse = client.messages.create(**params)
@@ -579,9 +584,13 @@ def lancer_mission(client, outils_alfred: OutilsAlfred, mission: str, avec_ptc: 
         if reponse.stop_reason == "pause_turn":
             continue  # tour long mis en pause par l'API : on renvoie la conversation telle quelle
 
-        if reponse.stop_reason != "end_turn":  # refus, réponse coupée... : le rapport garde les pages déjà vérifiées
-            journal(f"Attention : réponse de Claude incomplète ({reponse.stop_reason}). Le verdict reste calculé par Alfred.")
         texte = "\n".join(b.text for b in reponse.content if b.type == "text").strip()
+        if reponse.stop_reason == "refusal":  # filtre de sécurité de l'API : son début de réponse éventuel est écarté
+            categorie = getattr(getattr(reponse, "stop_details", None), "category", None)
+            journal(f"Attention : {RefusalError(categorie)} Le rapport garde les pages déjà vérifiées.")
+            texte = ""
+        elif reponse.stop_reason != "end_turn":  # réponse coupée... : le rapport garde les pages déjà vérifiées
+            journal(f"Attention : réponse de Claude incomplète ({reponse.stop_reason}). Le verdict reste calculé par Alfred.")
         duree = time.monotonic() - debut
         journal(f"Tokens facturés : {tokens_entree} en entrée, {tokens_sortie} en sortie, en {numero} requêtes.")
         journal(f"Durée : {duree:.0f} s au total, dont {temps_outils:.0f} s dans le navigateur.")

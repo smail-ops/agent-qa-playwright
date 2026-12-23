@@ -427,6 +427,26 @@ def test_campagne_attend_le_retour_du_quota(demo_url, tmp_path, monkeypatch, cap
     assert "Quota du jour épuisé : reprise automatique" in capsys.readouterr().out
 
 
+def test_campagne_continue_apres_une_demande_declinee(demo_url, tmp_path, monkeypatch, capsys):
+    """Un cas décliné par le modèle ne se relance pas à l'identique et n'arrête pas la campagne : les suivants passent."""
+    monkeypatch.chdir(tmp_path)
+    _mini_campagne(tmp_path, demo_url)
+    refus = SimpleNamespace(interruption="refus", status="BLOQUE", model_calls=1, duration_s=1.0, provider="claude",
+                            summary="Le modèle n'a pas pu répondre : Demande déclinée par un filtre de sécurité du modèle.")
+    passe = SimpleNamespace(interruption=None, status="PASS", summary="ok", model_calls=3, duration_s=2.0, provider="claude")
+    reponses = iter([passe, refus, passe, passe])
+    appels, pauses = [], []
+    monkeypatch.setattr(campagne, "lancer_cas", lambda args, cas, path, nav, app: appels.append(cas.code) or next(reponses))
+    monkeypatch.setattr(campagne.time, "sleep", pauses.append)
+    monkeypatch.setattr(campagne, "make_provider", lambda *args, **kwargs: None)
+    assert campagne.main(["--campagne", "campagne.md", "--provider", "claude"]) == 0
+    assert appels == ["CT-00", "CT-95", "CT-97", "CT-96"] and pauses == []
+    out = capsys.readouterr().out
+    assert "interrompu : Le modèle n'a pas pu répondre : Demande déclinée par un filtre de sécurité du modèle." in out
+    assert "Cas déclinés par le modèle : CT-95. Relance la campagne avec un autre modèle (--model) pour les reprendre." in out
+    assert "Cas sans verdict : CT-00, CT-97, CT-96. Relance la même commande" in out  # les faux résultats du test n'écrivent rien
+
+
 def test_deux_campagnes_en_cours(tmp_path):
     """Lancer une autre campagne n'oublie pas celle qui attend le retour du quota."""
     terrain, jamais_vus = Path("cas/campagne.md"), Path("cas/campagne_jamais_vus.md")

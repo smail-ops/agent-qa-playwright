@@ -253,7 +253,7 @@ class MissionManager:
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, result.status))
                 mission.serie.passages.append(stabilite.passage(result))
-                if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session"):
+                if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session", "refus"):
                     mission.serie.stop.set()  # inutile d'insister : le passage suivant s'arrêterait au même point
             following_mission = following() if following is not None else None
             done = self._done(mission, result)

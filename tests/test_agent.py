@@ -185,6 +185,16 @@ def test_quota_du_jour_arret_immediat(pw_page, demo_url, tmp_path):
     assert "wait" not in events  # attendre quelques secondes ne servirait à rien
 
 
+def test_demande_declinee_par_le_modele(pw_page, demo_url, tmp_path):
+    """Le modèle décline (filtre de sécurité) : pas un verdict sur le site, et attendre ne changerait rien."""
+    events = []
+    agent = Agent(ScriptedProvider([{"error": "refusal", "category": "cyber"}]), on_event=lambda k, d: events.append(k))
+    result = agent.run(pw_page, make_case(demo_url), tmp_path / "rapport")
+    assert (result.status, result.interruption) == ("BLOQUE", "refus")
+    assert "Demande déclinée par un filtre de sécurité du modèle (catégorie « cyber »)" in result.summary and "autre modèle" in result.summary
+    assert "wait" not in events
+
+
 def test_trop_de_pauses(pw_page, demo_url, tmp_path):
     scenario = [{"error": "rate_limit", "retry_after": 0.05}] * 4
     result = Agent(ScriptedProvider(scenario)).run(pw_page, make_case(demo_url), tmp_path / "rapport")

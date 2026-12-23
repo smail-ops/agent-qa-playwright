@@ -45,7 +45,7 @@ def summary(run: RunResult) -> dict:
         "navigateur": run.navigateur,
         "appareil": run.appareil,
         "valeur_unique": run.unique,
-        "interruption": run.interruption,  # quota_jour, quota, modele, arret, session : à relancer, pas un verdict
+        "interruption": run.interruption,  # quota_jour, quota, modele, refus, arret, session : à relancer, pas un verdict
         "verifications_reussies": sum(1 for step in run.checks if step.result.check),
         "verifications_echouees": [step.result.detail for step in run.checks if step.result.check is False],
         "diagnostic": run.diagnosis,

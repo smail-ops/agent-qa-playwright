@@ -41,7 +41,7 @@ from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, ope
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
 from .memoire import Memory, replay_action
 from .prompts import SYSTEM_PROMPT, VISION_PROMPT, build_user_message
-from .providers import Provider, ProviderError, RateLimitError
+from .providers import Provider, ProviderError, RateLimitError, RefusalError
 from .testcase import TestCase
 
 
@@ -88,7 +88,7 @@ class RunResult:
     coffre: Coffre | None = None  # mots de passe du cas : les étapes ne gardent que leur repère
     secrets: dict | None = None  # repère -> variable du fichier .env, pour les tests générés
     unique: str | None = None  # valeur de {unique} pour cette exécution (voir donnees.py)
-    interruption: str | None = None  # quota_jour, quota, modele, arret ou session : l'exécution n'a pas pu conclure
+    interruption: str | None = None  # quota_jour, quota, modele, refus, arret ou session : l'exécution n'a pas pu conclure
     navigateur: str = "chromium"  # chromium, firefox ou webkit
     appareil: str | None = None  # téléphone ou tablette émulé, par exemple « iPhone 15 »
     session_saved: Path | None = None  # fichier de la session enregistrée (ligne « Enregistrer la session »)
@@ -118,13 +118,14 @@ def final_status(declared: str, summary: str, steps: list[Step]) -> tuple[str, s
 
 
 def interruption_of(exc: ProviderError) -> str:
-    """Pourquoi le modèle n'a pas répondu : quota_jour (il revient demain), quota (dans quelques minutes) ou modele.
+    """Pourquoi le modèle n'a pas répondu : quota_jour (il revient demain), quota (dans quelques minutes), refus ou modele.
 
     no_free_quota (aucun quota gratuit pour ce modèle) compte comme quota_jour : attendre ne suffira pas.
+    refus : le modèle a décliné la demande. Attendre ne changera rien non plus, mais un autre modèle peut répondre.
     """
     if isinstance(exc, RateLimitError):
         return "quota_jour" if exc.daily or exc.no_free_quota else "quota"
-    return "modele"
+    return "refus" if isinstance(exc, RefusalError) else "modele"
 
 
 STOPPED_SUMMARY = "Mission arrêtée à la demande de l'utilisateur."

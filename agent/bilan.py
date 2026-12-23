@@ -191,7 +191,7 @@ class Execution:
     echecs: list[str] = field(default_factory=list)  # vérifications en échec
     diagnostic: dict | None = None  # avis de l'IA sur l'échec
     modele: str = ""
-    interruption: str = ""  # quota_jour, quota, modele, arret ou session (resultat.json depuis la version 0.10)
+    interruption: str = ""  # quota_jour, quota, modele, refus, arret ou session (resultat.json depuis la version 0.10)
     titre: str = ""  # titre complet du cas, pour la synthèse du chef de projet (voir synthese.py)
     url: str = ""
     priorite: str = ""  # haute, moyenne ou basse, si le cas le dit

@@ -32,11 +32,43 @@ DEFAULT_CLAUDE_MODEL = "claude-haiku-5-5"
 # Les modèles Claude récents réfléchissent avant de répondre, et cette réflexion compte dans
 # max_tokens : sans cette marge, la réponse peut être coupée avant le premier mot.
 MARGE_REFLEXION = 8000
+MARGE_REFLEXION_LONGUE = 32000  # à partir du niveau « high », la réflexion prend plus de place
+# Niveaux de réflexion de l'API (output_config.effort). Elle est facturée au prix de la sortie.
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Sans consigne, Fable et Mythos réfléchissent au niveau « high » ; Haiku 5.5, Sonnet 5.6 et Opus 5.6, à « medium ».
+REFLEXION_HAUTE_PAR_DEFAUT = ("claude-fable", "claude-mythos")
 RETRY_CODES = {500, 502, 503, 529}  # serveur surchargé : on réessaie après une courte pause
 
 
 class ProviderError(RuntimeError):
     """Erreur côté API (clé absente, quota, réponse inattendue...)."""
+
+
+class RefusalError(ProviderError):
+    """Le modèle a décliné la demande : un filtre de sécurité de l'API l'a arrêtée (réponse 200, stop_reason « refusal »).
+
+    Ce n'est pas une panne. Le même modèle déclinerait encore la même demande ; un autre modèle peut y répondre.
+    """
+
+    def __init__(self, category: str | None = None, explanation: str | None = None):
+        self.category, self.explanation = category, explanation
+        precision = f" (catégorie « {category} »)" if category else ""
+        super().__init__(f"Demande déclinée par un filtre de sécurité du modèle{precision}. Ce n'est pas une panne, et "
+                         "le même modèle la déclinerait encore : relance ce cas avec un autre modèle.")
+
+
+def effort_claude(model: str) -> str | None:
+    """Le niveau de réflexion à demander à ce modèle Claude, ou None pour lui laisser son niveau par défaut.
+
+    ALFRED_EFFORT (low, medium, high, xhigh ou max) vaut pour tous les modèles Claude. Sans lui, Fable et Mythos
+    sont ramenés de « high » à « medium », le niveau des autres modèles : les campagnes se comparent à réglage
+    égal, et la réflexion, facturée au prix de la sortie, reste contenue.
+    """
+    choisi = (os.getenv("ALFRED_EFFORT") or "").strip().lower()
+    if choisi and choisi not in EFFORTS:
+        raise ProviderError(f"ALFRED_EFFORT vaut « {choisi} » dans le fichier .env : les niveaux possibles sont "
+                            "low, medium, high, xhigh ou max.")
+    return choisi or ("medium" if model.startswith(REFLEXION_HAUTE_PAR_DEFAUT) else None)
 
 
 def quota_reset_time(now: datetime | None = None) -> str:
@@ -219,6 +251,7 @@ class ClaudeProvider:
         if not self.api_key:
             raise ProviderError("Clé ANTHROPIC_API_KEY absente : ajoute-la dans le fichier .env")
         self.model = model or os.getenv("CLAUDE_MODEL") or DEFAULT_CLAUDE_MODEL
+        self.effort = effort_claude(self.model)
 
     def build_request(self, system: str, user: str, images: list[Image] = (), max_tokens: int | None = None,
                       ) -> tuple[str, dict, dict]:
@@ -230,15 +263,20 @@ class ClaudeProvider:
                        for mime, data in images] + [{"type": "text", "text": user}]
         payload = {
             "model": self.model,
-            # pas de temperature : les modèles Claude récents la refusent (erreur 400)
-            "max_tokens": (max_tokens or 1024) + MARGE_REFLEXION,
+            # pas de temperature, de réflexion imposée ni de début de réponse : les modèles récents les refusent (erreur 400)
+            "max_tokens": (max_tokens or 1024) + (MARGE_REFLEXION_LONGUE if self.effort in EFFORTS[2:] else MARGE_REFLEXION),
             "system": system,
             "messages": [{"role": "user", "content": content}],
         }
+        if self.effort:
+            payload["output_config"] = {"effort": self.effort}
         return url, headers, payload
 
     @staticmethod
     def parse_response(data: dict) -> str:
+        if isinstance(data, dict) and data.get("stop_reason") == "refusal":  # à lire avant le contenu : il peut être partiel
+            details = data.get("stop_details") if isinstance(data.get("stop_details"), dict) else {}
+            raise RefusalError(details.get("category"), details.get("explanation"))
         blocks = data.get("content") if isinstance(data, dict) else None
         if not blocks:
             raise ProviderError(f"Réponse Claude inattendue : {json.dumps(data)[:300]}")
@@ -284,6 +322,8 @@ class ScriptedProvider:
             return step["raw"]
         if step.get("error") == "rate_limit":  # permet de simuler une erreur 429 de l'API
             raise RateLimitError("quota simulé", step.get("retry_after"), step.get("daily", False))
+        if step.get("error") == "refusal":  # permet de simuler une demande déclinée par le modèle
+            raise RefusalError(step.get("category"))
         args = dict(step.get("args", {}))
         for key, arg in (("target", "ref"), ("target_to", "to")):  # target_to : où déposer (glisser-déposer)
             if step.get(key) is not None:

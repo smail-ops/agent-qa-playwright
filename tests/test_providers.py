@@ -11,7 +11,7 @@ import urllib.error
 import pytest
 
 from agent import providers
-from agent.providers import ClaudeProvider, GeminiProvider, ProviderError, ScriptedProvider
+from agent.providers import ClaudeProvider, GeminiProvider, ProviderError, RefusalError, ScriptedProvider
 
 
 def test_gemini_requete(monkeypatch):
@@ -54,6 +54,67 @@ def test_claude_reponse_avec_reflexion():
 def test_claude_reponse():
     data = {"content": [{"type": "text", "text": '{"action": "finish"}'}]}
     assert ClaudeProvider.parse_response(data) == '{"action": "finish"}'
+
+
+def test_claude_demande_declinee():
+    """Un filtre de sécurité a décliné la demande : l'API répond 200, sans contenu, avec stop_reason « refusal »."""
+    data = {"content": [], "stop_reason": "refusal",
+            "stop_details": {"type": "refusal", "category": "cyber", "explanation": "This request was declined."}}
+    with pytest.raises(RefusalError) as erreur:
+        ClaudeProvider.parse_response(data)
+    assert erreur.value.category == "cyber"
+    assert "Demande déclinée par un filtre de sécurité du modèle (catégorie « cyber »)" in str(erreur.value)
+    assert "avec un autre modèle" in str(erreur.value)  # le même modèle déclinerait encore
+
+
+def test_claude_demande_declinee_en_cours_de_reponse():
+    """Un refus peut arriver après le début de la réponse : le texte partiel n'est pas une action, il est écarté."""
+    data = {"content": [{"type": "text", "text": '{"action": "click", "args"'}], "stop_reason": "refusal", "stop_details": None}
+    with pytest.raises(RefusalError, match="Demande déclinée par un filtre de sécurité du modèle\\."):
+        ClaudeProvider.parse_response(data)
+
+
+def test_claude_fable_reflexion_moyenne_par_defaut(monkeypatch):
+    """Fable réfléchit au niveau « high » si on ne dit rien : Alfred le ramène au niveau des autres modèles."""
+    monkeypatch.delenv("ALFRED_EFFORT", raising=False)
+    _, _, payload = ClaudeProvider("claude-fable-5-2", api_key="cle").build_request("consignes", "message", max_tokens=500)
+    assert payload["output_config"] == {"effort": "medium"}
+    assert payload["max_tokens"] == 500 + providers.MARGE_REFLEXION
+    assert not {"temperature", "top_p", "top_k", "thinking", "tool_choice"} & payload.keys()  # refusés par Fable (erreur 400)
+    assert payload["messages"][-1]["role"] == "user"  # pas de début de réponse imposé : refusé aussi
+    for modele in ("claude-haiku-5-5", "claude-opus-5-6"):  # eux sont déjà à « medium » : la requête ne change pas
+        assert "output_config" not in ClaudeProvider(modele, api_key="cle").build_request("consignes", "message")[2]
+
+
+def test_claude_niveau_de_reflexion_choisi(monkeypatch):
+    """ALFRED_EFFORT vaut pour tous les modèles Claude ; à partir de « high », la réflexion a plus de place."""
+    monkeypatch.setenv("ALFRED_EFFORT", " High ")
+    for modele in ("claude-fable-5-2", "claude-haiku-5-5"):
+        _, _, payload = ClaudeProvider(modele, api_key="cle").build_request("consignes", "message")
+        assert payload["output_config"] == {"effort": "high"}
+        assert payload["max_tokens"] == 1024 + providers.MARGE_REFLEXION_LONGUE
+    monkeypatch.setenv("ALFRED_EFFORT", "low")
+    _, _, payload = ClaudeProvider("claude-fable-5-2", api_key="cle").build_request("consignes", "message")
+    assert payload["output_config"] == {"effort": "low"} and payload["max_tokens"] == 1024 + providers.MARGE_REFLEXION
+
+
+def test_claude_niveau_de_reflexion_inconnu(monkeypatch):
+    monkeypatch.setenv("ALFRED_EFFORT", "turbo")
+    with pytest.raises(ProviderError, match="ALFRED_EFFORT.*low, medium, high, xhigh ou max"):
+        ClaudeProvider("claude-fable-5-2", api_key="cle")
+
+
+def test_reglage_de_claude_code_ignore(monkeypatch):
+    """Claude Code pose sa propre variable CLAUDE_EFFORT dans ses terminaux : elle ne doit pas régler Alfred à son insu."""
+    monkeypatch.delenv("ALFRED_EFFORT", raising=False)
+    monkeypatch.setenv("CLAUDE_EFFORT", "max")
+    _, _, payload = ClaudeProvider("claude-haiku-5-5", api_key="cle").build_request("consignes", "message")
+    assert "output_config" not in payload and payload["max_tokens"] == 1024 + providers.MARGE_REFLEXION
+
+
+def test_faux_modele_qui_decline():
+    with pytest.raises(RefusalError, match="catégorie « cyber »"):
+        ScriptedProvider([{"error": "refusal", "category": "cyber"}]).next_action("consignes", "message", None)
 
 
 def test_reponse_inattendue():

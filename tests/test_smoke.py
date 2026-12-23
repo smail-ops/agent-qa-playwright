@@ -142,6 +142,10 @@ def test_smoke_complet(fausse_api, site, tmp_path):
     assert bilan["protegees"] == [f"{site}/protege/index.html"]
     rapport = (resultat["dossier"] / "rapport.html").read_text(encoding="utf-8")
     assert set(smoke.TARIFS) == {m["id"] for m in modeles.SUGGESTIONS["claude"]}  # coût estimé pour chaque modèle
+    assert smoke.TARIFS["claude-fable-5-2"] == (8.00, 40.00)
+    assert [m["id"] for m in modeles.SUGGESTIONS["claude"]][:4] == [
+        "claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"]
+    assert all("output_config" not in requete for requete in fausse_api.requetes)  # Haiku garde son niveau par défaut
     assert "OK avec réserves" in rapport and "Corriger la page absente." in rapport
     assert "Relancer avec des identifiants" in rapport and "—" not in rapport
     assert len(list((resultat["dossier"] / "captures").glob("*.jpg"))) == 2
@@ -301,3 +305,31 @@ def test_interface_modele_et_smoke(alfred, fausse_api, site, pw_page):
     assert lien.get_attribute("href").endswith("/rapport.html")
     expect(pw_page.locator("#smoke-lancer")).to_be_visible()
     assert fausse_api.requetes[0]["model"] == "claude-sonnet-5-6"
+
+
+def test_smoke_avec_fable(fausse_api, site, tmp_path, monkeypatch):
+    """Fable 5.2 : sa réflexion est ramenée au niveau « medium », et le coût est estimé à son tarif."""
+    monkeypatch.delenv("ALFRED_EFFORT", raising=False)
+    resultat = dans_un_fil(smoke.executer_smoke, f"{site}/index.html", 10, dossier_rapports=tmp_path,
+                           journal=lambda ligne: None, modele="claude-fable-5-2")
+    assert fausse_api.requetes and all(requete["model"] == "claude-fable-5-2" for requete in fausse_api.requetes)
+    assert all(requete["output_config"] == {"effort": "medium"} for requete in fausse_api.requetes)
+    rapport = (resultat["dossier"] / "rapport.html").read_text(encoding="utf-8")
+    assert "claude-fable-5-2" in rapport and "non estimé" not in rapport
+
+
+def test_smoke_demande_declinee(site, tmp_path, monkeypatch):
+    """Le modèle décline la mission (filtre de sécurité) : son début de réponse est écarté, et le journal dit pourquoi."""
+    def decline(url, headers, payload, timeout=60, retries=3):
+        return {"stop_reason": "refusal", "usage": {"input_tokens": 900, "output_tokens": 12},
+                "stop_details": {"type": "refusal", "category": "cyber", "explanation": "This request was declined."},
+                "content": [{"type": "text", "text": "SYNTHÈSE : Le site est"}]}
+    monkeypatch.setattr(providers, "post_json", decline)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
+    journal = []
+    resultat = dans_un_fil(smoke.executer_smoke, f"{site}/index.html", 10, dossier_rapports=tmp_path,
+                           journal=journal.append, modele="claude-fable-5-2")
+    assert resultat["bilan"]["verdict"] == "Non concluant" and resultat["synthese"] == ""
+    assert any("Demande déclinée par un filtre de sécurité du modèle (catégorie « cyber »)" in ligne and "autre modèle" in ligne for ligne in journal)
+    assert not any("incomplète" in ligne for ligne in journal)
+    assert "Synthèse non disponible." in (resultat["dossier"] / "rapport.html").read_text(encoding="utf-8")

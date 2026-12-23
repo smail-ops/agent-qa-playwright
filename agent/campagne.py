@@ -198,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
           (f", pause de {args.pause:g} s" if args.pause else "") + ("" if args.avec_memoire else ", sans la mémoire"))
 
     code = 0
+    declines: list[str] = []  # cas que le modèle a refusé de traiter : à reprendre avec un autre modèle
     try:
         for position, (cas, execution) in enumerate(liste, 1):
             entete = f"\n[{position}/{len(liste)}] {cas.code} {cas.site}"
@@ -212,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             print(f"{entete} : {path.name}" + (" (avec la vision)" if cas.vision else ""), flush=True)
             essais = 0
-            while True:
+            while True:  # une demande déclinée (« refus ») ne se retente pas : le même modèle la déclinerait encore
                 result = lancer_cas(args, cas, path, navigateur, appareil)
                 if result.interruption == "quota_jour" and args.attendre:
                     _attendre(seconds_until_reset(), f"Quota du jour épuisé : reprise automatique {quota_reset_time()}. "
@@ -227,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
             appels = "démo sans IA" if result.provider == "scripted" else \
                 f"{result.model_calls} appel{'s' if result.model_calls > 1 else ''}"
             mesure = f"{appels}, {duree(result.duration_s)}"
+            if result.interruption == "refus":
+                declines.append(cas.code)
             if result.interruption:
                 print(f"       interrompu : {result.summary}")
             else:
@@ -259,7 +262,13 @@ def main(argv: list[str] | None = None) -> int:
     print("\n" + rendu_terminal(lignes))
     print(f"\nBilan complet : {sortie}")
     if reste and code == 0:
-        print(f"Cas sans verdict : {', '.join(cas.code for cas in reste)}. Relance la même commande pour les reprendre.")
+        refuses = [cas.code for cas in reste if cas.code in declines]
+        autres = [cas.code for cas in reste if cas.code not in declines]
+        if refuses:
+            print(f"Cas déclinés par le modèle : {', '.join(refuses)}. Relance la campagne avec un autre modèle (--model) "
+                  "pour les reprendre.")
+        if autres:
+            print(f"Cas sans verdict : {', '.join(autres)}. Relance la même commande pour les reprendre.")
     return code
 
 

@@ -346,6 +346,23 @@ def test_test_instable_demasque(alfred):
     assert courante.events[-1]["say"].endswith(serie["stabilite"]["phrase"])
 
 
+def test_stabilite_arretee_quand_le_modele_decline(alfred, demo_url):
+    """Le modèle décline le cas : le rejouer donnerait le même refus. La série s'arrête au premier passage."""
+    (alfred.cases_dir / "scenario_CT-00.json").write_text(json.dumps([{"error": "refusal", "category": "cyber"}]),
+                                                         encoding="utf-8")
+    status, data = request(alfred, "POST", "/api/stabilite", {"case": "CT-00_demo_locale.md", "provider": "scripted",
+                                                              "fois": 4, "url": f"{demo_url}/index.html"})
+    assert status == 201, data
+    fin = time.monotonic() + 60
+    while not (alfred.missions.current.finished and alfred.missions.current.events[-1].get("serie", {}).get("suivante") is None):
+        assert time.monotonic() < fin
+        time.sleep(0.2)
+    courante = alfred.missions.current
+    assert courante.position == 1  # pas de deuxième passage
+    assert "Demande déclinée par un filtre de sécurité" in courante.events[-1]["summary"]
+    assert courante.events[-1]["serie"]["stabilite"]["verdict"] == "Non concluant"
+
+
 def test_interface_audit(alfred, pw_page):
     site = servir(Site, version=1, vus=[], ecritures=0)
     try:
