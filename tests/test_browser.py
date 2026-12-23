@@ -210,3 +210,124 @@ def test_page_courte_texte_inchange(pw_page):
     pw_page.set_content("<h1>Accueil</h1><p>Bienvenue</p>")
     prompt = observe(pw_page).to_prompt()
     assert prompt.count("Bienvenue") == 1 and "à l'écran" not in prompt
+
+
+# Le style des « custom controls » de Bootstrap 4 : le vrai bouton radio, invisible, est glissé sous son libellé,
+# qui dessine le bouton (::before) et reçoit le clic à sa place (::after). C'est le panier de sweetshop.netlify.app.
+OPTIONS_DESSINEES = """
+    <style>
+      .option { position: relative; display: block; min-height: 1.5rem; padding-left: 1.5rem; }
+      .option input { position: absolute; left: 0; z-index: -1; width: 1rem; height: 1.25rem; opacity: 0; }
+      .option label { position: relative; }
+      .option label::before, .option label::after { position: absolute; top: .25rem; left: -1.5rem; width: 1rem; height: 1rem; content: ""; }
+      .option label::before { pointer-events: none; border: 1px solid #888; border-radius: 50%; }
+    </style>
+    <div class="option"><input type="radio" name="livraison" id="retrait" value="0" checked><label for="retrait">Retrait en boutique</label></div>
+    <div class="option"><input type="radio" name="livraison" id="standard" value="1.99"><label for="standard">Livraison standard (1,99 €)</label></div>
+    <p id="total">Total : 3,50 €</p>
+    <script>
+      document.querySelectorAll('input[name=livraison]').forEach((option) => option.addEventListener('click', () => {
+        document.getElementById('total').textContent = 'Total : ' + (3.5 + Number(option.value)).toFixed(2).replace('.', ',') + ' €';
+      }));
+    </script>"""
+
+
+def test_option_dessinee_par_son_libelle(pw_page):
+    """Playwright refuse de cliquer sur un bouton radio caché sous son libellé : « label intercepts pointer events ».
+    Alfred clique alors sur le libellé, là où clique un utilisateur. Sans cela, il se bloquait après trois essais."""
+    pw_page.set_content(OPTIONS_DESSINEES)
+    obs = observe(pw_page)
+    option = next(e for e in obs.elements if e.attrs["label"] == "Livraison standard (1,99 €)")
+    result = execute(pw_page, Action("click", {"ref": option.ref}), obs)
+    assert result.ok, result.detail
+    assert pw_page.is_checked("#standard") and pw_page.inner_text("#total") == "Total : 5,49 €"
+    # Le rapport, la mémoire et le récit parlent toujours de l'option ; les tests générés cliquent sur le libellé
+    assert result.element is option and result.detail == f"Clic sur {option.describe()}, par son libellé"
+    libelle = result.via
+    assert (libelle.tag, libelle.text, libelle.selector, libelle.nth) == ("label", "Livraison standard (1,99 €)", 'label[for="standard"]', None)
+    assert libelle.xpath == '//label[@for="standard"]' and pw_page.locator(f"xpath={libelle.xpath}").count() == 1
+    assert libelle.playwright == "get_by_text('Livraison standard (1,99 €)', exact=True)"
+
+
+def test_case_dessinee_dans_son_libelle(pw_page):
+    """La case est dans son libellé, réduite à un point : le dessin d'à côté reçoit le clic."""
+    pw_page.set_content("""
+        <style>
+          .cachee { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+          .dessin { display: inline-block; width: 16px; height: 16px; border: 1px solid #888; vertical-align: middle; }
+        </style>
+        <label><input type="checkbox" class="cachee"><span class="dessin"></span> Recevoir la lettre</label>
+        <label><input type="checkbox" class="cachee"><span class="dessin"></span> Recevoir la lettre et les offres</label>""")
+    obs = observe(pw_page)
+    result = execute(pw_page, Action("click", {"ref": 2}), obs)
+    assert result.ok, result.detail
+    assert [case.is_checked() for case in pw_page.locator("input").all()] == [False, True]
+    libelle = result.via  # deux libellés contiennent « Recevoir la lettre et les offres » ? Non, un seul : pas de rang
+    assert (libelle.selector, libelle.nth) == ('label:has-text("Recevoir la lettre et les offres")', None)
+    assert libelle.xpath == '//label[contains(normalize-space(.), "Recevoir la lettre et les offres")]'
+    premier = execute(pw_page, Action("click", {"ref": 1}), obs).via  # « Recevoir la lettre » est dans les deux libellés
+    assert (premier.selector, premier.nth) == ('label:has-text("Recevoir la lettre")', 0)
+    assert premier.xpath == '(//label[contains(normalize-space(.), "Recevoir la lettre")])[1]'
+    assert pw_page.locator(f"xpath={premier.xpath}").inner_text().strip() == "Recevoir la lettre"
+
+
+def test_bouton_radio_ordinaire_clique_directement(pw_page):
+    pw_page.set_content('<label><input type="radio" name="mode" value="a"> Avion</label>'
+                        '<input type="radio" name="mode" id="train"><label for="train">Train</label>')
+    obs = observe(pw_page)
+    for ref in (1, 2):
+        result = execute(pw_page, Action("click", {"ref": ref}), obs)
+        assert result.ok and result.via is None and result.detail == f"Clic sur {obs.find(ref).describe()}"
+    assert pw_page.is_checked("#train")
+
+
+def test_libelle_avec_un_lien_pas_de_detour(pw_page):
+    """Un clic au milieu de ce libellé ouvrirait les conditions générales : Alfred ne s'y risque pas, et dit ce qui gêne."""
+    pw_page.set_content("""
+        <style>.option { position: relative; padding-left: 1.5rem; } .option input { position: absolute; left: 0; z-index: -1; opacity: 0; }
+          .option label { position: relative; } .option label::after { position: absolute; left: -1.5rem; width: 1rem; height: 1rem; content: ""; }</style>
+        <div class="option"><input type="checkbox" id="cgv"><label for="cgv">J'accepte les <a href="#cgv">conditions générales</a></label></div>""")
+    obs = observe(pw_page)
+    case = next(e for e in obs.elements if e.type == "checkbox")
+    result = execute(pw_page, Action("click", {"ref": case.ref}), obs, timeout_ms=1000)
+    assert not result.ok and result.via is None and not pw_page.is_checked("#cgv")
+    assert result.detail == ("Erreur Playwright : Locator.click: Timeout 1000ms exceeded. Cause : "
+                             """`<label for="cgv">…</label>` intercepts pointer events (un autre élément reçoit le clic à sa place).""")
+
+
+def test_detour_reserve_aux_cases_que_leur_libelle_recouvre(pw_page):
+    """Un champ sous un libellé flottant, une case sous une bulle d'aide : pas de détour, l'erreur dit ce qui gêne."""
+    pw_page.set_content("""
+        <div style="position: relative; height: 40px"><input id="nom" style="width: 200px; height: 30px">
+          <label for="nom" style="position: absolute; left: 0; top: 0; width: 200px; height: 30px">Nom</label></div>
+        <div style="position: relative"><input type="radio" id="express"><label for="express">Express</label>
+          <div id="bulle" style="position: absolute; left: 0; top: 0; width: 24px; height: 24px"></div></div>""")
+    obs = observe(pw_page)
+    ref = {e.attrs.get("id"): e.ref for e in obs.elements}
+    champ = execute(pw_page, Action("click", {"ref": ref["nom"]}), obs, timeout_ms=1000)
+    assert not champ.ok and champ.via is None and '`<label for="nom">Nom</label>` intercepts pointer events' in champ.detail
+    case = execute(pw_page, Action("click", {"ref": ref["express"]}), obs, timeout_ms=1000)
+    assert not case.ok and case.via is None and '`<div id="bulle"></div>` intercepts pointer events' in case.detail
+    assert not pw_page.is_checked("#express")
+
+
+def test_erreur_playwright_avec_sa_cause(pw_page):
+    """« Timeout 5000ms exceeded » ne dit pas quoi faire. Le journal de Playwright, si : ce qu'il attendait encore."""
+    pw_page.set_content("""
+        <button id="payer">Payer</button> <button id="suite" disabled>Suite</button> <input id="code" value="A1" readonly>
+        <div id="voile" style="position: fixed; top: 0; left: 0; width: 80px; height: 40px">Chargement d'une `page`</div>""")
+    obs = observe(pw_page)
+    ref = {e.attrs.get("id"): e.ref for e in obs.elements}
+
+    def erreur(action):
+        result = execute(pw_page, action, obs, timeout_ms=1000)
+        assert not result.ok
+        return result.detail
+
+    assert erreur(Action("click", {"ref": ref["payer"]})) == (
+        "Erreur Playwright : Locator.click: Timeout 1000ms exceeded. Cause : "
+        """`<div id="voile">Chargement d'une 'page'</div>` intercepts pointer events (un autre élément reçoit le clic à sa place).""")
+    assert erreur(Action("click", {"ref": ref["suite"]})) == (
+        "Erreur Playwright : Locator.click: Timeout 1000ms exceeded. Cause : element is not enabled (l'élément est désactivé).")
+    assert erreur(Action("fill", {"ref": ref["code"], "text": "B2"})) == (
+        "Erreur Playwright : Locator.fill: Timeout 1000ms exceeded. Cause : element is not editable (l'élément ne se modifie pas).")

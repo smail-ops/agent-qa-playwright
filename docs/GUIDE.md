@@ -205,7 +205,7 @@ Dans un second terminal (environnement `.venv` activé) :
 python -m agent cas_de_test/demo/CT-00_demo_locale.md --provider scripted --scenario cas_de_test/demo/scenario_CT-00.json --headed
 ```
 
-Une seconde démo, `CT-90`, montre les vérifications plus riches (tri, nombre de boutons, bouton grisé, case cochée) :
+Une seconde démo, `CT-90`, montre les vérifications plus riches (tri, nombre de boutons, bouton grisé, case cochée). Elle finit par une option « dessinée », comme en font Bootstrap et d'autres : le vrai bouton radio est invisible, caché sous son libellé, et Playwright refuse de cliquer dessus. L'agent clique alors sur le libellé, là où clique un utilisateur, et les tests générés font de même :
 
 ```bash
 python -m agent cas_de_test/demo/CT-90_demo_tri_et_commande.md --provider scripted --scenario cas_de_test/demo/scenario_CT-90.json --headed
@@ -742,6 +742,8 @@ Quand un test échoue (ou reste bloqué), l'agent rédige `anomalie.md`, prête 
 Avec Gemini ou Claude, le modèle reçoit ensuite les faits (cas de test, historique, état final de la page) et propose un **diagnostic** : bug de l'application, problème du test ou problème d'environnement, avec une gravité, une explication et la prochaine action conseillée. Ce diagnostic coûte un appel au modèle, et il est présenté comme un avis à confirmer.
 
 Quand l'échec vient d'une erreur technique de Playwright (« Timeout 5000ms exceeded », « strict mode violation », « Input of type "submit" cannot be filled »), le programme lit aussi les pages de la documentation officielle qui en parlent et joint au diagnostic les extraits les plus proches du message. Le modèle s'appuie dessus et cite ceux qui lui ont servi : la fiche et le rapport donnent leurs liens, sous « Dans la documentation officielle ». Une vérification en échec n'est pas une erreur technique : elle ne déclenche aucune lecture.
+
+Un délai dépassé ne dit pas pourquoi. Le programme ajoute donc la cause que Playwright a notée dans son journal : l'élément est désactivé, n'est pas visible, bouge encore, ou un autre élément reçoit le clic à sa place, et lequel. Le modèle la lit dans l'historique et peut changer d'approche ; le rapport et la fiche d'anomalie la reprennent.
 
 ## Smoke test d'un site
 

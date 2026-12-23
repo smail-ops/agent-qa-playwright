@@ -713,7 +713,8 @@ def _step_lines(action, result, lines: list[str], enter, need, names: dict | Non
     elif action.name == "click":
         keyword = "Double Click Element" if args.get("double") else \
             "Open Context Menu" if args.get("button") == "right" else "Cliquer"
-        lines.append(_keyword(keyword, robot_arg(robot_locator(element))))
+        # Une case dessinée par son libellé : Selenium refuserait le clic sur l'<input> caché, on clique sur le libellé
+        lines.append(_keyword(keyword, robot_arg(robot_locator(result.via or element))))
         if keyword == "Cliquer":
             need(_CLICK)
         if result.opened_tab:  # le lien ouvre un nouvel onglet : le test y passe, comme l'agent

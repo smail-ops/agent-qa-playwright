@@ -259,7 +259,11 @@ def generate_script(run: RunResult) -> str:
                 click = "click(button='right')"
             else:
                 click = "click()"
-            lines += _new_tab_code(f"{locator_code(result.element)}.{click}", result)
+            target = result.element
+            if result.via is not None:
+                lines.append("# La case est dessinée par son libellé : c'est lui qui reçoit le clic, comme pour un utilisateur")
+                target = result.via
+            lines += _new_tab_code(f"{locator_code(target)}.{click}", result)
         elif action.name == "press":
             where = locator_code(result.element) if "ref" in args else "page.keyboard"
             lines += _new_tab_code(f"{where}.press({args['key']!r})", result)

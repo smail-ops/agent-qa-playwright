@@ -397,6 +397,8 @@ def _element_step(scenario: _Scenario, names: _Names, action, result) -> None:
         return
     name, feminine = names.get(element)
     locator = robot_arg(robot_locator(element))
+    if action.name == "click" and result.via is not None:  # case dessinée par son libellé : le clic passe par lui
+        locator = robot_arg(robot_locator(result.via))
 
     def define(keyword_name: str, lines: list[str], block: str | None = None) -> None:
         if element.shadow and action.name in ("click", "fill", "select", "hover", "press", "scroll", "upload", "drag"):

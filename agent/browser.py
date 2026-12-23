@@ -631,6 +631,7 @@ class ActionResult:
     titre: str | None = None  # titre vérifié : « heading » (h1 à h6), ou « texte » mis en avant sans balise de titre
     dialog: dict | None = None  # fenêtre JavaScript ouverte par l'action : type, message, réponse donnée
     target: Element | None = None  # glisser-déposer : l'élément où l'on dépose
+    via: Element | None = None  # clic passé par le libellé qui dessine la case ou le bouton radio : les tests générés font de même
     page: object | None = field(default=None, repr=False, compare=False)  # onglet où continuer, s'il a changé
     opened_tab: bool = False  # l'action a ouvert un nouvel onglet
     frames_checked: list | None = None  # vérification « absent » : les cadres (iframes) regardés en plus de la page
@@ -819,9 +820,35 @@ def observe(page: Page, max_elements: int = 80, scan: int = 250) -> Observation:
                        screen_text=data.get("screen", ""))
 
 
+# Ce que Playwright attendait encore quand le délai est tombé, lu dans son journal d'appel (« Call log »)
+_CAUSES = (
+    ("intercepts pointer events", "un autre élément reçoit le clic à sa place"),
+    ("element is not visible", "l'élément n'est pas visible"),
+    ("element is not enabled", "l'élément est désactivé"),
+    ("element is not stable", "l'élément bouge encore"),
+    ("element is not editable", "l'élément ne se modifie pas"),
+)
+
+
 def _short_error(exc: Exception) -> str:
-    """Première ligne du message d'erreur Playwright, souvent très long."""
-    return str(exc).strip().splitlines()[0][:300] if str(exc).strip() else exc.__class__.__name__
+    """Première ligne du message d'erreur Playwright, souvent très long, et la cause notée dans son journal.
+
+    « Timeout 5000ms exceeded » ne dit pas quoi faire. La dernière raison du journal, si : l'élément est
+    désactivé, ou un autre le recouvre. Celui-ci est cité entre accents graves : un rapport Markdown
+    l'affiche tel quel, sans l'interpréter comme du HTML.
+    """
+    lines = str(exc).strip().splitlines()
+    if not lines:
+        return exc.__class__.__name__
+    for line in reversed(lines[1:]):
+        for mark, meaning in _CAUSES:
+            if mark in line:
+                cause = line.strip().lstrip("- ").strip()
+                if mark == "intercepts pointer events":
+                    covering = cause[:cause.rfind(mark)].strip().replace("`", "'")[:200]
+                    cause = f"`{covering}` {mark}"
+                return f"{lines[0][:300]} Cause : {cause} ({meaning})."
+    return lines[0][:300]
 
 
 # --- Vision : la capture envoyée au modèle, données personnelles cachées --------------------------
@@ -1106,6 +1133,72 @@ def _settle(page: Page) -> None:
         pass
 
 
+# Une case ou un bouton radio « dessiné » : le vrai <input>, invisible, est glissé sous son libellé, qui dessine la
+# case et reçoit le clic à sa place (les « custom controls » de Bootstrap, par exemple). Playwright refuse alors de
+# cliquer sur l'<input> : « <label> intercepts pointer events ». Ce script cherche ce libellé, le marque et le décrit
+# comme le fait l'observation (sélecteur, rang, XPath), pour que les tests générés cliquent au même endroit.
+# Il renvoie null quand le clic arrive bien à l'<input>, quand autre chose le recouvre (un vrai obstacle), ou quand
+# le libellé contient un lien, un bouton ou un autre champ, qu'un clic en son milieu pourrait atteindre.
+_LABEL_JS = r"""
+(el, {refAttr, ref}) => {
+  const labels = Array.from(el.labels || []);
+  if (!labels.length) return null;
+  el.scrollIntoView({block: 'center', inline: 'nearest'});
+  const box = el.getBoundingClientRect();
+  const root = el.getRootNode();
+  const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  if (!hit || hit === el) return null;
+  const label = labels.find((l) => l === hit || l.contains(hit));
+  if (!label) return null;
+  const others = 'a[href], button, select, textarea, input, [role=button], [role=link], [tabindex]';
+  if (Array.from(label.querySelectorAll(others)).some((e) => e !== el)) return null;
+  const clean = (t) => (t || '').replace(/\s+/g, ' ').trim();
+  const q = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const xlit = (s) => !s.includes('"') ? `"${s}"` : !s.includes("'") ? `'${s}'`
+    : 'concat(' + s.split('"').map((part) => `"${part}"`).join(`, '"', `) + ')';
+  const docRoot = root === document;
+  const text = clean(label.innerText);
+  const id = label.getAttribute('for');
+  let selector, nth = null, xpath = null;
+  if (id && root.querySelectorAll(`label[for="${q(id)}"]`).length === 1) {
+    selector = `label[for="${q(id)}"]`;
+    if (docRoot) xpath = `//label[@for=${xlit(id)}]`;
+  } else if (text) {
+    const needle = text.slice(0, 60);
+    selector = `label:has-text("${q(needle)}")`;
+    const same = Array.from(root.querySelectorAll('label'))
+      .filter((l) => clean(l.innerText).toLowerCase().includes(needle.toLowerCase()));
+    if (same.length > 1) nth = same.indexOf(label);
+    if (docRoot) {
+      const expr = `//label[contains(normalize-space(.), ${xlit(needle)})]`;
+      const found = document.evaluate(expr, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+      const all = Array.from({length: found.snapshotLength}, (_, i) => found.snapshotItem(i));
+      if (all.includes(label)) xpath = all.length > 1 ? `(${expr})[${all.indexOf(label) + 1}]` : expr;
+    }
+  } else {
+    return null;
+  }
+  root.querySelectorAll(`[${refAttr}="${ref}"]`).forEach((e) => e.removeAttribute(refAttr));
+  label.setAttribute(refAttr, String(ref));
+  return {text, selector, nth, xpath};
+}
+"""
+
+
+def _drawing_label(scope, locator, element: Element, observation: Observation, timeout_ms: int) -> Element | None:
+    """Le libellé qui reçoit le clic à la place de la case ou du bouton radio qu'il dessine, ou None."""
+    if element.tag != "input" or (element.type or "").lower() not in ("radio", "checkbox"):
+        return None
+    ref = max(e.ref for e in observation.elements) + 1  # un numéro que l'observation n'a pas donné
+    found = locator.evaluate(_LABEL_JS, {"refAttr": REF_ATTR, "ref": ref}, timeout=timeout_ms)
+    if not found:
+        return None
+    label = Element(ref, "label", None, found["text"], {}, found["selector"], found["nth"], found["xpath"],
+                    shadow=element.shadow, frame=element.frame)
+    label.playwright = recommend(scope, label)
+    return label
+
+
 def _dialog_detail(dialog: dict) -> str:
     kind = {"alert": "Alerte", "confirm": "Fenêtre de confirmation", "prompt": "Fenêtre de saisie",
             "beforeunload": "Fenêtre de départ"}.get(dialog["type"], "Fenêtre")
@@ -1168,6 +1261,11 @@ def _run(page: Page, action: Action, observation: Observation | None, timeout_ms
                     locator.click(button="right", timeout=timeout_ms)
                     verb = "Clic droit sur"
                 else:
+                    via = _drawing_label(scope, locator, element, observation, timeout_ms)
+                    if via is not None:  # le clic va là où clique un utilisateur : sur le libellé qui dessine la case
+                        scope.locator(f'[{REF_ATTR}="{via.ref}"]').click(timeout=timeout_ms)
+                        _settle(page)
+                        return ActionResult(True, f"Clic sur {element.describe()}, par son libellé", element, via=via)
                     locator.click(timeout=timeout_ms)
                     verb = "Clic sur"
                 _settle(page)

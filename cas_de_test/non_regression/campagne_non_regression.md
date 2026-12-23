@@ -21,6 +21,7 @@ En tout : 2 PASS, 1 FAIL.
 | CT-41 | L'IA ne recevait que le début de la page : de longs filtres cachaient les prix, même après défilement. | Sur une longue page, elle reçoit aussi le texte affiché à l'écran et juste en dessous. |
 | CT-45 | Les tasses réagissent au clic sans que rien dans la page ne l'indique. | Alfred repère les éléments qui écoutent le clic. |
 | CT-49 | Les boutons « Add to Basket » sont des liens sans adresse, et les seize se ressemblent. | Alfred voit ces liens et précise à quel article chacun appartient. |
+| CT-49 | Le bouton radio « Standard Shipping » est invisible, caché sous son libellé : le clic était refusé, et un petit modèle se bloquait après trois essais. | Alfred clique sur le libellé, comme un utilisateur. Une erreur de clic dit maintenant ce qui gêne. |
 
 ## Lancement
 
