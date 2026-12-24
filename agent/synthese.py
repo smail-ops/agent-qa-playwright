@@ -508,7 +508,7 @@ _STYLE = STYLE_RAPPORT + """
 .barre{display:flex;gap:2px;height:14px;margin:.9rem 0 0}
 .barre span{border-radius:4px;min-width:6px}
 .carte{border-left-width:5px}
-.c-OK{border-left-color:#1e8449}.c-KO{border-left-color:#c0392b}.c-reserves{border-left-color:#d68910}.c-neutre{border-left-color:#616e7c}
+.c-OK{border-left-color:var(--ok)}.c-KO{border-left-color:var(--ko)}.c-reserves{border-left-color:var(--reserves)}.c-neutre{border-left-color:var(--discret)}
 @media print{body{margin:0}a{color:inherit;text-decoration:none}}
 """
 

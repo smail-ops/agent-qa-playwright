@@ -680,24 +680,40 @@ def recommandations_par_defaut(bilan: dict) -> list:
     return recos or ["Aucune action nécessaire : relancer ce test après chaque livraison."]
 
 
+# Le thème d'Alfred (alfred/static/css/page.css) : fond bleu nuit à l'écran, fond blanc à l'impression, où un texte
+# clair ne se lirait pas. Toutes les couleurs sont ici, une fois par thème : les pages n'en écrivent aucune.
+# --serie-1 et --serie-2 sont les couleurs des courbes, choisies pour rester distinctes pour un lecteur daltonien.
 STYLE_RAPPORT = """
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:1000px;margin:2rem auto;
-padding:0 1rem;color:#1f2933;line-height:1.5}
-h1{font-size:1.6rem;margin-bottom:.2rem}
-h2{font-size:1.2rem;margin-top:2rem;border-bottom:2px solid #e4e7eb;padding-bottom:.3rem}
-.meta{color:#616e7c;font-size:.9rem}
-.verdict{display:inline-block;padding:.4rem .9rem;border-radius:6px;color:#fff;font-weight:700;font-size:1.1rem}
-.KO{background:#c0392b}.reserves{background:#d68910}.OK{background:#1e8449}.neutre{background:#616e7c}
+:root{color-scheme:dark;--fond:#07111C;--fond-2:#0B1A29;--fond-3:#10263B;--halo:#0D2134;--trait:#1E3A50;
+--texte:#DCEBF5;--discret:#8299AC;--lien:#62D0FF;--ok:#3FE0A0;--reserves:#F5B754;--ko:#FF6680;--info:#62D0FF;
+--sur-etat:#07111C;--serie-1:#338ced;--serie-2:#e76624}
+@media print{:root{color-scheme:light;--fond:#ffffff;--fond-2:#ffffff;--fond-3:#f5f7fa;--halo:#ffffff;--trait:#d5dbe1;
+--texte:#1f2933;--discret:#616e7c;--lien:#1f6391;--ok:#1e8449;--reserves:#9a6206;--ko:#c0392b;--info:#2471a3;
+--sur-etat:#ffffff;--serie-1:#2a78d6;--serie-2:#eb6834}html{background:var(--fond)!important}}
+html{background:radial-gradient(ellipse 80% 460px at 50% 0,var(--halo),var(--fond)) no-repeat var(--fond)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:1000px;margin:0 auto;
+padding:2rem 1rem;color:var(--texte);line-height:1.5}
+h1{font-size:1.6rem;margin:0 0 .2rem}
+h2{font-size:1.2rem;margin-top:2rem;border-bottom:2px solid var(--trait);padding-bottom:.3rem}
+a{color:var(--lien)}
+.meta{color:var(--discret);font-size:.9rem}
+.verdict{display:inline-block;padding:.4rem .9rem;border-radius:6px;color:var(--sur-etat);font-weight:700;font-size:1.1rem}
+.KO{background:var(--ko)}.reserves{background:var(--reserves)}.OK{background:var(--ok)}.neutre{background:var(--discret)}
 table{border-collapse:collapse;width:100%;font-size:.92rem}
-th,td{border:1px solid #e4e7eb;padding:.45rem .6rem;text-align:left;vertical-align:top}
-th{background:#f5f7fa}
+th,td{border:1px solid var(--trait);padding:.45rem .6rem;text-align:left;vertical-align:top}
+th{background:var(--fond-3)}
 .indicateurs{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.8rem}
-.carte{border:1px solid #e4e7eb;border-radius:8px;padding:.7rem}
+.carte{border:1px solid var(--trait);border-radius:8px;padding:.7rem;background:var(--fond-2)}
 .carte b{display:block;font-size:1.5rem}
-.g-Bloquante{color:#c0392b;font-weight:700}.g-Majeure{color:#d68910;font-weight:700}
-.g-Mineure{color:#2471a3;font-weight:700}
-img.preuve{max-width:220px;border:1px solid #cbd2d9;border-radius:4px}
-details{margin:.3rem 0}code{font-size:.85rem;background:#f5f7fa;padding:0 .2rem}
+.g-Bloquante{color:var(--ko);font-weight:700}.g-Majeure{color:var(--reserves);font-weight:700}
+.g-Mineure{color:var(--info);font-weight:700}
+.d-un-bloc{white-space:nowrap}.etat{font-weight:700}.e-ok{color:var(--ok)}.e-reserves{color:var(--reserves)}.e-ko{color:var(--ko)}
+img.preuve{max-width:220px;border:1px solid var(--trait);border-radius:4px}
+details{margin:.3rem 0}code{font-size:.85rem;background:var(--fond-3);padding:0 .2rem}
+svg text{fill:var(--texte)}svg text.discret{fill:var(--discret)}
+svg .grille{stroke:var(--trait)}svg .seuil{stroke:var(--discret)}
+svg .trait-1{stroke:var(--serie-1)}svg .trait-2{stroke:var(--serie-2)}
+svg .point-1{fill:var(--serie-1)}svg .point-2{fill:var(--serie-2)}svg .anneau{stroke:var(--fond)}
 """
 
 

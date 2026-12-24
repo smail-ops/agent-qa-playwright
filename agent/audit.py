@@ -488,9 +488,9 @@ def recommander(problemes: list[dict], pages: list[dict], comparaison: dict | No
 # ---------------------------------------------------------------------------------------
 
 _STYLE = STYLE_RAPPORT + """
-.note{font-weight:700;white-space:nowrap}.n-Bon,.n-Identique{color:#1e8449}.n-moyen{color:#9a6206}.n-Mauvais{color:#c0392b}.n-neutre{color:#616e7c}
-.deux{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.deux img{width:100%;border:1px solid #cbd2d9;border-radius:4px}
-.deux figcaption{font-size:.85rem;color:#616e7c}figure{margin:.5rem 0}
+.note{font-weight:700;white-space:nowrap}.n-Bon,.n-Identique{color:var(--ok)}.n-moyen{color:var(--reserves)}.n-Mauvais{color:var(--ko)}.n-neutre{color:var(--discret)}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.deux img{width:100%;border:1px solid var(--trait);border-radius:4px}
+.deux figcaption{font-size:.85rem;color:var(--discret)}figure{margin:.5rem 0}
 @media(max-width:640px){.deux{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
 """
 _SIGNES = {"Bon": "●", "Identique": "●", "Rapide": "●", "Correct": "●", "À améliorer": "▲", "À vérifier": "▲", "Irrégulier": "▲", "Lent": "▲",

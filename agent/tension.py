@@ -645,9 +645,9 @@ def bilan_pages(pages: list[str], mesures: list[Mesure], indice: int) -> list[di
 # Rapport
 # ---------------------------------------------------------------------------------------
 
-ETATS = {"fluide": ("Fluide", "#1e8449", "●"), "ralenti": ("Ralentit", "#b9770e", "▲"),
-         "degrade": ("Dégradé", "#b9770e", "▲"), "rupture": ("Rupture", "#c0392b", "■")}
-BLEU, ORANGE = "#2a78d6", "#eb6834"
+# Nom, classe de couleur du rapport (STYLE_RAPPORT) et signe : l'état ne se lit jamais par la couleur seule
+ETATS = {"fluide": ("Fluide", "e-ok", "●"), "ralenti": ("Ralentit", "e-reserves", "▲"),
+         "degrade": ("Dégradé", "e-reserves", "▲"), "rupture": ("Rupture", "e-ko", "■")}
 
 
 def _graduations(maximum: float) -> list[float]:
@@ -672,30 +672,31 @@ def courbe(paliers: list[dict]) -> str:
     o = [f'<svg viewBox="0 0 {largeur} {hauteur}" role="img" style="width:100%;height:auto;font-size:13px" '
          f'aria-label="Temps de réponse selon le nombre d\'utilisateurs simultanés">']
     for g in grille:
-        o.append(f'<line x1="{gauche}" x2="{largeur - droite}" y1="{y(g):.1f}" y2="{y(g):.1f}" stroke="#e4e7eb"/>'
-                 f'<text x="{gauche - 10}" y="{y(g) + 4:.1f}" text-anchor="end" fill="#616e7c">{secondes(g) if g else "0"}</text>')
+        o.append(f'<line class="grille" x1="{gauche}" x2="{largeur - droite}" y1="{y(g):.1f}" y2="{y(g):.1f}"/>'
+                 f'<text class="discret" x="{gauche - 10}" y="{y(g) + 4:.1f}" text-anchor="end">{secondes(g) if g else "0"}</text>')
     if SEUIL_LENT_MS < sommet:
-        o.append(f'<line x1="{gauche}" x2="{largeur - droite}" y1="{y(SEUIL_LENT_MS):.1f}" y2="{y(SEUIL_LENT_MS):.1f}" '
-                 f'stroke="#616e7c" stroke-dasharray="5 4"/><text x="{gauche + 6}" y="{y(SEUIL_LENT_MS) - 6:.1f}" '
-                 f'fill="#616e7c">Limite acceptable : {secondes(SEUIL_LENT_MS)}</text>')
+        o.append(f'<line class="seuil" x1="{gauche}" x2="{largeur - droite}" y1="{y(SEUIL_LENT_MS):.1f}" y2="{y(SEUIL_LENT_MS):.1f}" '
+                 f'stroke-dasharray="5 4"/><text class="discret" x="{gauche + 6}" y="{y(SEUIL_LENT_MS) - 6:.1f}">'
+                 f'Limite acceptable : {secondes(SEUIL_LENT_MS)}</text>')
     for i, p in enumerate(points):
-        o.append(f'<text x="{x(i):.1f}" y="{hauteur - bas + 20}" text-anchor="middle" fill="#1f2933">{p["utilisateurs"]}</text>')
-    o.append(f'<text x="{gauche + zone_l / 2:.0f}" y="{hauteur - 6}" text-anchor="middle" fill="#616e7c">Utilisateurs simultanés</text>')
+        o.append(f'<text x="{x(i):.1f}" y="{hauteur - bas + 20}" text-anchor="middle">{p["utilisateurs"]}</text>')
+    o.append(f'<text class="discret" x="{gauche + zone_l / 2:.0f}" y="{hauteur - 6}" text-anchor="middle">Utilisateurs simultanés</text>')
     fins = []
-    for cle, couleur, nom in (("mediane_ms", BLEU, "Moitié des pages"), ("p95_ms", ORANGE, "95 % des pages")):
+    # Une couleur par courbe, prise dans le thème du rapport (STYLE_RAPPORT) : la même courbe à l'écran et imprimée
+    for cle, serie, nom in (("mediane_ms", 1, "Moitié des pages"), ("p95_ms", 2, "95 % des pages")):
         trace = " ".join(f"{x(i):.1f},{y(p[cle]):.1f}" for i, p in enumerate(points))
-        o.append(f'<polyline points="{trace}" fill="none" stroke="{couleur}" stroke-width="2" stroke-linejoin="round"/>')
+        o.append(f'<polyline class="trait-{serie}" points="{trace}" fill="none" stroke-width="2" stroke-linejoin="round"/>')
         for i, p in enumerate(points):
-            o.append(f'<circle cx="{x(i):.1f}" cy="{y(p[cle]):.1f}" r="4.5" fill="{couleur}" stroke="#fff" stroke-width="2">'
+            o.append(f'<circle class="point-{serie} anneau" cx="{x(i):.1f}" cy="{y(p[cle]):.1f}" r="4.5" stroke-width="2">'
                      f'<title>{p["utilisateurs"]} utilisateurs : {nom.lower()} en moins de {secondes(p[cle])}</title></circle>')
-        fins.append([y(points[-1][cle]), nom, secondes(points[-1][cle]), couleur])
+        fins.append([y(points[-1][cle]), nom, secondes(points[-1][cle]), serie])
     fins.sort()
     if fins[1][0] - fins[0][0] < 34:  # étiquettes trop proches : on les écarte
         milieu = min(max((fins[0][0] + fins[1][0]) / 2, haut + 17), hauteur - bas - 17)
         fins[0][0], fins[1][0] = milieu - 17, milieu + 17
-    for position, nom, valeur, couleur in fins:
-        o.append(f'<circle cx="{largeur - droite + 20}" cy="{position:.1f}" r="4" fill="{couleur}"/>'
-                 f'<text x="{largeur - droite + 30}" y="{position + 4:.1f}" fill="#1f2933">{nom} : {valeur}</text>')
+    for position, nom, valeur, serie in fins:
+        o.append(f'<circle class="point-{serie}" cx="{largeur - droite + 20}" cy="{position:.1f}" r="4"/>'
+                 f'<text x="{largeur - droite + 30}" y="{position + 4:.1f}">{nom} : {valeur}</text>')
     return "".join(o) + "</svg>"
 
 
@@ -714,8 +715,8 @@ def ecrire_rapport(dossier: Path, url: str, bilan: dict, paliers: list[dict], pa
     html_cartes = "".join(f'<div class="carte"><b>{e(str(v))}</b>{e(t)}</div>' for t, v in cartes)
 
     def etat(p):
-        nom, couleur, signe = ETATS[p["etat"]]
-        return f'<span style="color:{couleur};font-weight:700">{signe}</span> {nom}'
+        nom, classe, signe = ETATS[p["etat"]]
+        return f'<span class="d-un-bloc"><span class="etat {classe}">{signe}</span> {nom}</span>'
     rangees = "".join(
         f"<tr><td>{p['utilisateurs']}</td><td>{etat(p)}</td><td>{secondes(p['mediane_ms'])}</td><td>{secondes(p['p95_ms'])}</td>"
         f"<td>{pourcent(p['taux_erreur'])}</td><td>{str(p['par_seconde']).replace('.', ',')}</td></tr>" for p in paliers)
