@@ -25,6 +25,7 @@ from .navigateur import DESKTOP_VIEWPORT, choisir, lancer, libelle, options_cont
 from .postman import ApiRecorder, write_postman
 from .providers import Provider
 from .report import write_report
+from .report_html import write_report_html
 from .resultat import write_result
 from .runner import Agent, RunResult
 from .testcase import TestCase
@@ -144,5 +145,6 @@ def run_case(
         diagnosis, missing = diagnose(result, provider)
         write_anomaly(result, diagnosis, missing)
     write_report(result)
+    write_report_html(result)
     write_result(result)  # resultat.json : le même bilan, lisible par un programme (Alfred, intégration continue)
     return result

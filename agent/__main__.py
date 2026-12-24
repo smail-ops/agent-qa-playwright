@@ -148,7 +148,7 @@ def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, vi
         print(f"Session     : « {case.save_session} » enregistrée ({result.session_saved.as_posix()})")
     print(f"Statut      : {STATUS_LABELS.get(result.status, result.status)}")
     print(f"Conclusion  : {result.summary}")
-    print(f"Rapport     : {result.report_path}")
+    print(f"Rapport     : {result.html_path} (à ouvrir dans un navigateur ; en Markdown : {result.report_path.name})")
     print(f"Test pytest : {result.script_path}")
     print(f"Test Robot  : {result.robot_path}")
     print(f"Gherkin     : {result.feature_path} (exécutable : {result.bdd_path.name})")

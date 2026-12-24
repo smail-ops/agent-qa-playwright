@@ -197,6 +197,7 @@ class Execution:
     priorite: str = ""  # haute, moyenne ou basse, si le cas le dit
     exigence: str = ""  # l'exigence ou la user story que le cas vérifie
     anomalie: str = ""  # nom de la fiche d'anomalie dans le dossier du rapport, s'il y en a une
+    page: str = ""  # nom de la page du rapport (rapport.html), pour les exécutions qui en ont une
 
     @property
     def interrompue(self) -> bool:
@@ -261,6 +262,7 @@ def execution_depuis(data: object, dossier: str, code_obligatoire: bool = True) 
         priorite=str(data.get("priorite") or ""),
         exigence=" ".join(str(data.get("exigence") or "").split()),
         anomalie=str(fichiers.get("anomalie") or "") if isinstance(fichiers, dict) else "",
+        page=str(fichiers.get("rapport_html") or "") if isinstance(fichiers, dict) else "",
     )
 
 

@@ -70,7 +70,7 @@ C'est tout. Pas de code.
 
 ## Ce que tu récupères
 
-- un rapport avec une capture par étape
+- un rapport à lire comme une page : verdict, chiffres, temps de chaque étape, une capture par étape
 - un test **pytest** et un test **Robot Framework** prêts à rejouer
 - un scénario **Gherkin**
 - une collection **Postman**, si la page appelle une API

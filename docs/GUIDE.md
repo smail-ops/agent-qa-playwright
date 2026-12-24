@@ -93,9 +93,10 @@ Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
 - **Diagnostic présenté comme un avis** : la fiche d'anomalie sépare les faits (étapes, résultats, capture) de l'avis de l'IA, à confirmer par un testeur.
 - **Quotas respectés** : quand l'API signale une limite par minute, l'agent patiente le temps qu'elle indique, et Alfred l'annonce. Un quota du jour épuisé arrête la mission, avec l'heure de renouvellement.
 - **Clés protégées** : les clés d'API restent dans un fichier `.env`, exclu de Git, comme les dossiers `memoire/` et `sessions/` (cookies de connexion du compte de test).
-- **Mots de passe jamais envoyés au modèle** : un mot de passe du cas de test est remplacé par le repère « [mot de passe] » dans tout ce qui part au modèle. Le modèle saisit ce repère, et le programme tape le vrai mot de passe à sa place. Le rapport, la fiche d'anomalie et la mémoire ne gardent que le repère. Les tests générés lisent le mot de passe dans le fichier `.env`, où l'agent le range (`MOT_DE_PASSE_SAUCEDEMO_COM`) : il n'est écrit dans aucun fichier produit. Un mot de passe que la page affiche elle-même (certains sites d'entraînement le font) est caché de la même façon, et la collection Postman comme l'import Squash TM ne gardent que des repères.
+- **Mots de passe jamais envoyés au modèle** : un mot de passe du cas de test est remplacé par le repère « [mot de passe] » dans tout ce qui part au modèle. Le modèle saisit ce repère, et le programme tape le vrai mot de passe à sa place. Le rapport, la fiche d'anomalie et la mémoire ne gardent que le repère, y compris quand une vérification porte sur le mot de passe (« le champ affiche le mot de passe saisi »). Les tests générés lisent le mot de passe dans le fichier `.env`, où l'agent le range (`MOT_DE_PASSE_SAUCEDEMO_COM`) : il n'est écrit dans aucun fichier produit. Un mot de passe que la page affiche elle-même (certains sites d'entraînement le font) est caché de la même façon, et la collection Postman comme l'import Squash TM ne gardent que des repères.
 - **Terrain borné** : le terrain d'un cas, ce sont les sites dont l'adresse est écrite dans le cas, plus celui où l'adresse du cas mène d'elle-même à l'ouverture (une application qui renvoie vers sa page de connexion). Hors de ce terrain, le modèle n'ouvre aucune adresse, ne tape rien (le mot de passe comme le reste) et ne joint aucun fichier : le programme refuse, et le rapport le dit (« Adresse refusée », « Saisie refusée »). Un fichier de l'ordinateur (`file:///.../.env`) ou Alfred lui-même (`127.0.0.1:8765`) ne s'ouvrent donc pas, et le cadre (iframe) d'un autre site affiché dans une page du terrain reste hors terrain. Un clic du site testé peut mener ailleurs : l'agent y regarde, vérifie et clique, sans rien y envoyer. Si le test se poursuit sur un autre site (connexion, paiement), écris son adresse dans une étape du cas.
 - **Texte des pages jamais pris pour un ordre** : les consignes disent au modèle que le texte d'une page est une donnée à tester, pas une consigne (« ouvre cette adresse », « ressaisis ton mot de passe »). Une consigne ne garantit rien : ce sont les bornes du programme, ci-dessus, qui tiennent la porte.
+- **Rapports sans script** : le texte d'une page testée arrive dans les rapports (libellés, messages). Il y est toujours écrit comme du texte, et chaque page de rapport interdit elle-même tout script, y compris ouverte comme un fichier, hors d'Alfred.
 - **Fichiers joints contrôlés** : l'agent ne joint qu'un fichier du dossier `donnees_de_test/`, désigné par son nom, sans chemin. Une réponse du modèle qui donnerait un chemin (`../.env`) est refusée à la lecture, et le programme revérifie le dossier juste avant de joindre le fichier.
 - **Données personnelles masquées** : avant chaque envoi au modèle, les adresses e-mail, numéros de téléphone, de carte bancaire et IBAN affichés par la page sont remplacés par un repère (« [e-mail masqué] »), sauf ceux que le cas de test donne lui-même. Les noms et les adresses postales aussi : la valeur d'un champ Nom, Prénom, Adresse, Code postal ou Ville, une adresse comme « 12 rue de la Paix, 75002 Paris », et le nom qui suit « Bonjour » ou « Logged in as ». Un numéro de carte n'est masqué que s'il passe le contrôle de Luhn, un IBAN que si sa clé est juste : un numéro de commande reste lisible. Avec la vision, les mêmes données sont cachées sous un rectangle noir sur la capture d'écran envoyée au modèle.
 - **Bandeau de cookies accepté sans IA** : seul le bouton qui accepte un bandeau de cookies est cliqué par le programme. Un bouton « Accepter » hors d'un tel bandeau ne l'est jamais, et un cas de test qui porte sur le bandeau (le refuser, vérifier qu'il s'affiche) le laisse au modèle.
@@ -633,7 +634,8 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 
 | Fichier | Contenu |
 |---|---|
-| `rapport.md` | statut, appels au modèle, usage de la mémoire, tableau des étapes avec la raison de chaque action, vérifications |
+| `rapport.html` | le rapport à lire et à partager, pour un testeur, un PO ou un chef de projet : verdict, chiffres (durée, étapes, vérifications réussies, appels à l'IA), frise du temps de chaque étape, étapes dites en français avec leur capture, vérifications. Si le cas a déjà été joué : combien de passages réussis, et sa durée habituelle. Les sélecteurs et le cas de test sont dans une annexe repliée. Thème d'Alfred à l'écran, fond blanc à l'impression |
+| `rapport.md` | le même rapport en Markdown, lisible sur GitHub : statut, appels au modèle, usage de la mémoire, tableau des étapes avec la raison de chaque action, vérifications |
 | `captures/` | une capture d'écran par étape |
 | `test_<cas_de_test>.py` | le script pytest qui rejoue le test sans IA |
 | `<cas_de_test>.robot` | le test Robot Framework qui rejoue le test avec Selenium |
@@ -641,7 +643,9 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 | `<cas_de_test>_bdd.robot` | le même scénario Gherkin, exécutable avec Robot Framework |
 | `<cas_de_test>.postman_collection.json` | la collection Postman des appels d'API de la page, avec son environnement (`.postman_environment.json`), seulement si la page en a fait |
 | `anomalie.md` | la fiche d'anomalie, seulement si le test échoue ou reste bloqué |
-| `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits |
+| `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits, et chaque étape avec son résultat et son temps (lecture de la page, réponse du modèle, action) |
+
+Dans Alfred, « Lire le rapport » ouvre `rapport.html` dans un onglet. La frise répond à une question simple : où le temps est-il parti ? Une ligne par étape, en deux couleurs, la réflexion de l'IA et le temps passé dans le navigateur. Un parcours rejoué de mémoire n'a pas de temps d'IA, et un blanc entre deux étapes est la pause réglée entre deux actions.
 
 Pour rejouer le script pytest :
 
@@ -937,6 +941,8 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/masquage.py` | masquage des données personnelles (e-mail, téléphone, carte, IBAN, noms et adresses) avant l'envoi au modèle |
 | `agent/coffre.py` | mots de passe du cas : repérés, remplacés par un repère pour le modèle, rangés dans `.env` pour les tests générés |
 | `agent/bornes.py` | terrain du cas : hors des sites écrits dans le cas, le programme refuse une adresse, une saisie ou un fichier joint |
+| `agent/report_html.py` | la page du rapport d'une mission (`rapport.html`) : verdict, chiffres, frise du temps, étapes en français, annexe technique |
+| `agent/libelles.py` | les mots d'un testeur pour chaque action (« Clic sur le bouton « Login » »), communs au journal d'Alfred et aux rapports |
 | `agent/donnees.py` | donnée unique d'une exécution (`{unique}`) : valeur, remplacement, repère gardé dans la mémoire |
 | `agent/navigateur.py` | choix du navigateur (Chromium, Firefox, WebKit) et de l'appareil émulé |
 | `agent/providers.py` | appels aux API Gemini et Claude, faux modèle pour les tests |

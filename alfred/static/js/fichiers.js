@@ -13,6 +13,14 @@ const TITRES_FICHIERS = {
 // url : un fichier d'une exécution passée, trouvé par Alfred (« ouvre la fiche d'anomalie de CT-14 »)
 export async function ouvrirFichier(nom, url = etat.fichiers[nom], titreCas = "") {
   if (!url) return annoncer("Il n'y a pas encore de fichier : lancez d'abord une mission.", { important: true });
+  // Le rapport a sa page, mise en forme : elle s'ouvre dans un onglet. Si le navigateur refuse l'onglet (commande
+  // vocale, sans clic), ou pour une exécution d'avant cette page, le texte du rapport s'affiche ici.
+  if (nom === "rapport") {
+    const page = url === etat.fichiers.rapport ? etat.fichiers.rapport_html : /\.html$/.test(url) ? url : null;
+    const onglet = page ? window.open(page, "_blank") : null;
+    if (onglet) { onglet.opener = null; return; }
+    if (page) url = page.replace(/\.html$/, ".md");
+  }
   let texte;
   try {
     const reponse = await fetch(url);

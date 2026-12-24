@@ -56,6 +56,11 @@ class Step:
     screenshot: str | None = None  # chemin relatif au dossier du rapport
     raw: str = ""  # réponse brute du modèle, utile pour comprendre une erreur
     source: str = ""  # « memoire » : rejouée depuis la mémoire ; « programme » : faite sans le modèle (bandeau de cookies)
+    # Où le temps est parti, en secondes : la frise du rapport (report_html.py)
+    debut_s: float = 0.0  # début de l'étape, depuis le début de l'exécution
+    observation_s: float = 0.0  # lecture de la page, avant de demander au modèle
+    ia_s: float = 0.0  # attente de la réponse du modèle (0 : mémoire, ou étape faite par le programme)
+    action_s: float = 0.0  # l'action dans le navigateur, capture comprise
 
 
 @dataclass
@@ -72,6 +77,7 @@ class RunResult:
     duration_s: float
     out_dir: Path
     report_path: Path | None = None
+    html_path: Path | None = None  # le même rapport en page web, pour un lecteur qui ne code pas (report_html.py)
     script_path: Path | None = None  # test pytest-playwright généré
     robot_path: Path | None = None  # test Robot Framework / SeleniumLibrary généré
     feature_path: Path | None = None  # scénario Gherkin (.feature) généré
@@ -94,6 +100,7 @@ class RunResult:
     appareil: str | None = None  # téléphone ou tablette émulé, par exemple « iPhone 15 »
     session_saved: Path | None = None  # fichier de la session enregistrée (ligne « Enregistrer la session »)
     ads_blocked: int = 0  # requêtes de régies publicitaires bloquées (une publicité plein écran couvrirait la page)
+    conclusion: dict | None = None  # temps de la dernière réponse du modèle (finish) : debut_s, observation_s, ia_s
     api_calls: list | None = None  # appels d'API faits par la page (fetch, XMLHttpRequest), voir postman.py
     postman_path: Path | None = None  # collection Postman de ces appels
     postman_env_path: Path | None = None  # son environnement ({{baseUrl}}, variables secrètes vides)
@@ -180,6 +187,7 @@ class Agent:
         self._closed_shadows = 0
         self.coffre = Coffre()  # mots de passe du cas de test en cours
         self.bornes = Bornes()  # sites du cas de test en cours : l'agent n'en sort pas (bornes.py)
+        self._depart = time.monotonic()  # début de l'exécution en cours : les étapes notent leur temps depuis là
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
         self.interruption: str | None = None
@@ -233,7 +241,9 @@ class Agent:
         return observation
 
     def _do(self, page: Page, action: Action, observation: Observation | None, out_dir: Path, number: int, raw: str = "",
-            source: str = "") -> Step:
+            source: str = "", temps: dict | None = None) -> Step:
+        """temps : ce que l'étape a déjà pris avant l'action (debut_s, observation_s, ia_s), voir _temps."""
+        debut = time.monotonic()
         # {unique} recopié tel quel (par le modèle, ou par la mémoire) : la valeur de cette exécution
         action = remplacer_action(action, self.unique)
         # L'étape garde le repère « [mot de passe] » ; seule l'action exécutée porte le vrai mot de passe
@@ -263,7 +273,12 @@ class Agent:
             page.screenshot(path=str(out_dir / screenshot))
         except PlaywrightError:
             screenshot = None
-        return Step(number, action, result, screenshot, raw, source)
+        temps = temps or {"debut_s": debut - self._depart}
+        return Step(number, action, result, screenshot, raw, source, action_s=time.monotonic() - debut, **temps)
+
+    def _temps(self, debut: float, lu: float, repondu: float | None = None) -> dict:
+        """Le temps d'une étape avant son action : quand elle a commencé, la lecture de la page, la réponse du modèle."""
+        return {"debut_s": debut - self._depart, "observation_s": lu - debut, "ia_s": (repondu - lu) if repondu else 0.0}
 
     def _exiger_un_titre(self, action: Action) -> Action:
         """« Le titre « X » s'affiche » : le programme demande un vrai titre, quoi qu'en dise le modèle."""
@@ -284,13 +299,15 @@ class Agent:
         number = len(steps) + 1
         action = Action("cookies", banner.args(), "Bandeau de cookies accepté par le programme, comme le ferait un testeur")
         self._emit("phase", phase="act", number=number, action=action, observation=None)
+        debut = time.monotonic()
         result = cookies.accept(page, banner)
         screenshot = f"captures/etape-{number:02d}.png"
         try:
             page.screenshot(path=str(out_dir / screenshot))
         except PlaywrightError:
             screenshot = None
-        self._add(steps, Step(number, action, result, screenshot, source="programme"))
+        self._add(steps, Step(number, action, result, screenshot, source="programme", debut_s=debut - self._depart,
+                              action_s=time.monotonic() - debut))
 
     def _replay(self, page: Page, plan: dict, steps: list[Step], out_dir: Path) -> tuple[str | None, str, int | None]:
         """Rejoue le parcours mémorisé. Renvoie (statut, conclusion, étape de rupture).
@@ -304,12 +321,14 @@ class Agent:
             self._cookies(self.page, steps, out_dir)
             number = len(steps) + 1
             self._emit("phase", phase="observe", number=number)
+            debut = time.monotonic()
             observation = self._observe(self.page)
             action, problem = replay_action(entry, observation)
             if action is None:
                 self._emit("heal", number=number, reason=problem)
                 return None, "", number
-            step = self._add(steps, self._do(self.page, action, observation, out_dir, number, source="memoire"))
+            step = self._add(steps, self._do(self.page, action, observation, out_dir, number, source="memoire",
+                                             temps=self._temps(debut, time.monotonic())))
             if not step.result.ok:  # l'action n'a pas abouti : le site a changé
                 self._emit("heal", number=number, reason=step.result.detail)
                 return None, "", number
@@ -330,6 +349,7 @@ class Agent:
         out_dir = Path(out_dir)
         (out_dir / "captures").mkdir(parents=True, exist_ok=True)
         started_at, start = datetime.now(), time.monotonic()
+        self._depart, conclusion = start, None
 
         # Première étape : ouvrir l'URL du cas de test, sans solliciter le modèle.
         opening = Action("goto", {"url": model_case.url}, "Ouverture de l'URL indiquée dans le cas de test")
@@ -358,6 +378,7 @@ class Agent:
                 break
             self._cookies(self.page, steps, out_dir)
             self._emit("phase", phase="observe", number=len(steps) + 1)
+            debut = time.monotonic()
             observation = self._observe(self.page)
             if self.vision:  # le modèle voit la page comme un testeur : capture JPEG légère, données personnelles cachées
                 try:
@@ -367,6 +388,7 @@ class Agent:
                     observation.screenshot = None
             user_message = build_user_message(model_case, steps, observation)
             self._emit("phase", phase="think", number=len(steps) + 1)
+            lu = time.monotonic()
             try:
                 raw = self._ask_model(user_message, observation)
             except ProviderError as exc:
@@ -377,16 +399,18 @@ class Agent:
                     self.interruption = interruption_of(exc)
                 break
 
+            temps = self._temps(debut, lu, time.monotonic())
             try:
                 action = parse_action(raw)
             except ValueError as exc:
-                self._add(steps, Step(len(steps) + 1, None, ActionResult(False, f"Réponse illisible : {exc}"), raw=raw))
+                self._add(steps, Step(len(steps) + 1, None, ActionResult(False, f"Réponse illisible : {exc}"), raw=raw, **temps))
                 errors += 1
             else:
                 if action.name == "finish":
-                    status, summary = action.args["status"], action.args.get("summary", "")
+                    status, summary, conclusion = action.args["status"], action.args.get("summary", ""), temps
                     break
-                step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1, raw=raw))
+                step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1, raw=raw,
+                                                 temps=temps))
                 errors = 0 if step.result.ok else errors + 1
 
             if errors >= self.max_errors:
@@ -431,4 +455,5 @@ class Agent:
             coffre=self.coffre,
             unique=self.unique,
             interruption=self.interruption,
+            conclusion=conclusion,
         )

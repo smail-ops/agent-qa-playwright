@@ -445,6 +445,62 @@ def test_interface_adresses_nettoyees_bornees_et_oubliees(alfred, pw_page, demo_
     assert _adresses_proposees(pw_page) == [f"{demo_url}/index.html"]
 
 
+def test_interface_lire_le_rapport_ouvre_la_page_du_rapport(alfred, pw_page):
+    """« Lire le rapport » n'affiche plus le Markdown brut : la page du rapport s'ouvre dans un onglet."""
+    pw_page.goto(alfred.url)
+    pw_page.fill("#option-pause", "0")
+    pw_page.click("#bouton-lancer")
+    expect(pw_page.locator(".verdict-mot")).to_have_text("Réussi", timeout=30_000)
+    with pw_page.expect_popup() as ouverture:
+        pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
+    rapport = ouverture.value
+    rapport.wait_for_load_state()
+    assert rapport.url.endswith("/rapport.html")
+    expect(rapport.locator("h1")).to_have_text("Rapport de mission : CT-00 Démo locale : connexion et panier")
+    expect(rapport.locator(".verdict")).to_have_text("Réussi")
+    expect(rapport.locator(".etapes li")).to_have_count(8)
+    # Les captures s'affichent, et la page est servie sans droit d'exécuter un script
+    rapport.locator(".etapes img").first.scroll_into_view_if_needed()
+    expect(rapport.locator(".etapes img").first).to_have_js_property("complete", True)
+    assert rapport.evaluate("document.querySelector('.etapes img').naturalWidth") > 0
+    expect(pw_page.locator("#fenetre-fichier")).to_be_hidden()  # plus de fenêtre de texte brut
+    rapport.close()
+    # Si le navigateur refuse d'ouvrir un onglet (une commande vocale, sans clic), le texte du rapport s'affiche dans Alfred
+    pw_page.evaluate("() => { window.open = () => null; }")
+    pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
+    expect(pw_page.locator("#fenetre-fichier")).to_be_visible()
+    expect(pw_page.locator("#fichier-contenu")).to_contain_text("# Rapport : CT-00 Démo locale : connexion et panier")
+    # Pareil pour le rapport d'une exécution passée, qu'Alfred retrouve par sa page (« ouvre le rapport de CT-00 »)
+    pw_page.click("#fichier-fermer")
+    pw_page.evaluate("""() => window.Alfred.executerAction({ type: "ouvrir", fichier: "rapport",
+      url: window.Alfred.etat.fichiers.rapport_html, titre: "CT-00 Démo locale" })""")
+    expect(pw_page.locator("#fichier-titre")).to_have_text("Rapport de la mission : CT-00 Démo locale")
+    expect(pw_page.locator("#fichier-contenu")).to_contain_text("# Rapport : CT-00 Démo locale : connexion et panier")
+    assert "<!DOCTYPE" not in pw_page.locator("#fichier-contenu").inner_text()
+
+
+def test_rapport_d_une_mission_servi_avec_ses_captures(alfred):
+    """La page du rapport, d'une mission en cours comme d'une exécution passée, avec ses captures. Rien d'autre en HTML."""
+    status, data = request(alfred, "POST", "/api/missions", {"case": "demo/CT-00_demo_locale.md", "provider": "scripted", "pause": 0})
+    assert status == 201, data
+    events = read_events(alfred, data["id"])
+    fichiers = next(e for e in events if e["type"] == "done")["files"]
+    assert fichiers["rapport_html"].endswith("/rapport.html") and fichiers["rapport"].endswith("/rapport.md")
+    status, page = request(alfred, "GET", fichiers["rapport_html"])
+    assert status == 200 and b"<h1>Rapport de mission : CT-00" in page and b"<script" not in page
+    dossier = fichiers["rapport_html"].split("/")[2]
+    execution = next(alfred.missions.reports_dir.glob("*_ct_00_*"))
+    assert request(alfred, "GET", f"/rapports/{execution.name}/rapport.html")[0] == 200
+    status, capture = request(alfred, "GET", f"/rapports/{execution.name}/captures/etape-01.png")
+    assert status == 200 and capture.startswith(b"\x89PNG")
+    # Un autre fichier HTML posé dans le dossier (un fichier joint par un test, par exemple) n'est pas servi
+    (execution / "piece.html").write_text("<script>alert(1)</script>", encoding="utf-8")
+    assert request(alfred, "GET", f"/missions/{dossier}/piece.html")[0] == 404
+    assert request(alfred, "GET", f"/rapports/{execution.name}/piece.html")[0] == 404
+    for chemin in ("captures/../../../.env", "captures/%2e%2e/rapport.md", "autre/etape-01.png"):
+        assert request(alfred, "GET", f"/rapports/{execution.name}/{chemin}")[0] == 404, chemin
+
+
 def test_interface_mission_de_demo(alfred, pw_page):
     errors = []
     pw_page.on("pageerror", lambda exc: errors.append(str(exc)))

@@ -94,7 +94,8 @@ MAX_BODY = 200_000  # octets
 MAX_PAUSE = 30.0  # secondes
 TEXT = "text/plain; charset=utf-8"
 MISSION_FILE_TYPES = {".png": "image/png", ".md": TEXT, ".py": TEXT, ".robot": TEXT, ".feature": TEXT,
-                      ".json": "application/json; charset=utf-8"}
+                      ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8"}
+REPORT_PAGE = "rapport.html"  # la seule page HTML servie dans le dossier d'une exécution (report_html.py)
 POSTMAN_FILES = (".postman_collection.json", ".postman_environment.json")  # les seuls .json servis (pas resultat.json)
 DEMO_PROPOSALS = "propositions_demo.json"  # réponses enregistrées : propositions de la démo sans IA
 DEMO_ORIGIN = "http://localhost:8000"
@@ -331,7 +332,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._events(match.group(1))
         if match := re.fullmatch(rf"/missions/({MISSION_ID})/(.+)", path):
             return self._mission_file(match.group(1), unquote(match.group(2)))
-        if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/([\w.-]+)", path):
+        if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/((?:captures/)?[\w.-]+)", path):
             return self._report_file(match.group(1), match.group(2))
         if path in ("/rapports/synthese.html", "/rapports/synthese.md"):  # à côté des rapports : ses liens y mènent
             return self._send_file(self.server.missions.reports_dir / path.rpartition("/")[2],
@@ -587,6 +588,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if path is None or root is None or not path.is_relative_to(root) or path.suffix not in MISSION_FILE_TYPES:
             return False
         if path.suffix == ".json" and not path.name.endswith(POSTMAN_FILES):
+            return False
+        if path.suffix == ".html" and path.name != REPORT_PAGE:  # un fichier joint par un test n'est pas une page d'Alfred
             return False
         return path.is_file()
 

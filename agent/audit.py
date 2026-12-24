@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlsplit
 
 from . import controles as c
-from .smoke import STYLE_RAPPORT, ArretDemande, evaluer_page, lancer_navigateur
+from .smoke import META_SECURITE, STYLE_RAPPORT, ArretDemande, evaluer_page, lancer_navigateur
 from .tension import _chemin, meme_site, secondes
 
 DOSSIER_AUDIT = Path("rapports") / "audit"
@@ -590,7 +590,7 @@ def ecrire_rapport(dossier: Path, donnees: dict, comparaison: dict | None, recom
               ("Navigateur", donnees["poste"])]
     corps = "".join(f"<h2>{i}. {e(titre)}</h2>{contenu}" for i, (titre, contenu) in enumerate(sections, start=1))
     document = f"""<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8">{META_SECURITE}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Audit : {e(nom)}</title><style>{_STYLE}</style></head><body>
 <h1>Audit de {e(nom)}</h1>
 <p class="meta">{e(datetime.fromisoformat(donnees['date']).strftime('%d/%m/%Y à %H:%M'))} · Page de départ : {e(donnees['url'])}</p>

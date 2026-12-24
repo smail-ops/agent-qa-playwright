@@ -702,7 +702,7 @@ def courbe(paliers: list[dict]) -> str:
 
 def ecrire_rapport(dossier: Path, url: str, bilan: dict, paliers: list[dict], pages: list[dict], remarques: list[str],
                    contexte: dict, horodatage: datetime) -> Path:
-    from .smoke import STYLE_RAPPORT  # même présentation que le smoke test
+    from .smoke import META_SECURITE, STYLE_RAPPORT  # même présentation que le smoke test
     dossier.mkdir(parents=True, exist_ok=True)
     e = html.escape
     classe = {"KO": "KO", "OK avec réserves": "reserves", "OK": "OK"}.get(bilan["verdict"], "neutre")
@@ -752,7 +752,7 @@ def ecrire_rapport(dossier: Path, url: str, bilan: dict, paliers: list[dict], pa
               ("Délai le plus long", secondes(max((p["max_ms"] or 0) for p in paliers)))]
     graphique = courbe(paliers)
     document = f"""<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8">{META_SECURITE}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Test de tension : {e(contexte['nom'])}</title>
 <style>{STYLE_RAPPORT}</style></head><body>
 <h1>Rapport de test de tension : {e(contexte['nom'])}</h1>

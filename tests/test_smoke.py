@@ -141,6 +141,7 @@ def test_smoke_complet(fausse_api, site, tmp_path):
     assert bilan["anomalies"] == {"Bloquante": 0, "Majeure": 2, "Mineure": 0}
     assert bilan["protegees"] == [f"{site}/protege/index.html"]
     rapport = (resultat["dossier"] / "rapport.html").read_text(encoding="utf-8")
+    assert smoke.META_SECURITE in rapport and "<script" not in rapport  # un rapport n'exécute rien
     assert set(smoke.TARIFS) == {m["id"] for m in modeles.SUGGESTIONS["claude"]}  # coût estimé pour chaque modèle
     assert smoke.TARIFS["claude-fable-5-2"] == (8.00, 40.00)
     assert [m["id"] for m in modeles.SUGGESTIONS["claude"]][:4] == [

@@ -49,6 +49,7 @@ def test_bandeau_accepte_sans_ia(run92):
     """Le bandeau couvre la page : sans lui, la saisie de l'adresse échouerait. Le programme l'accepte avant."""
     cookie_step = run92.steps[1]
     assert cookie_step.action.name == "cookies" and cookie_step.source == "programme" and cookie_step.result.ok
+    assert cookie_step.action_s > 0 and cookie_step.debut_s > 0 and cookie_step.ia_s == 0  # son temps, pour la frise du rapport
     assert cookie_step.action.args == {"outil": "Google", "bouton": "Autoriser", "playwright": "page.locator('button.fc-cta-consent')",
                                        "robot": "css:button.fc-cta-consent"}
     assert all(step.result.ok for step in run92.steps) and len(run92.checks) == 2

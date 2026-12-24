@@ -329,6 +329,7 @@ class MissionManager:
     def _done(mission: Mission, result: RunResult) -> dict:
         files = {
             "rapport": result.report_path,
+            "rapport_html": result.html_path,  # la page du rapport : c'est elle qu'ouvre « Lire le rapport »
             "pytest": result.script_path,
             "robot": result.robot_path,
             "gherkin": result.feature_path,

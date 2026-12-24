@@ -13,18 +13,47 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .libelles import action_label
+
 if TYPE_CHECKING:
-    from .runner import RunResult
+    from .runner import RunResult, Step
 
 FILE = "resultat.json"
-VERSION = 1
+VERSION = 2  # 2 : les étapes, avec leur temps
 _FOLDER_DATE = re.compile(r"^(\d{8}-\d{6})_")
 
 
+def _etat(step: Step) -> str:
+    """verifie ou echec pour une vérification ; ok ou erreur pour une action."""
+    if step.result.check is not None:
+        return "verifie" if step.result.check else "echec"
+    return "ok" if step.result.ok else "erreur"
+
+
+def etapes(run: RunResult) -> list[dict]:
+    """Chaque étape comme la dirait un testeur, avec son résultat, sa capture et où son temps est parti (en secondes)."""
+    from .report import _target  # la cible technique (sélecteur), pour l'annexe du rapport
+
+    cache = run.coffre.hide if run.coffre is not None else str  # jamais un mot de passe du cas, même dans un message d'erreur
+    return [{
+        "numero": step.number,
+        "action": step.action.name if step.action else None,
+        "libelle": cache(action_label(step.action, step.result.element, step.result.target)),
+        "resultat": _etat(step),
+        "detail": cache(step.result.detail or ""),
+        "raison": cache(step.action.reason if step.action else ""),
+        "technique": cache(_target(step).replace("`", "").strip()),
+        "capture": step.screenshot,
+        "source": step.source,  # memoire : rejouée sans IA ; programme : faite par le programme (bandeau de cookies)
+        "debut_s": round(step.debut_s, 2), "observation_s": round(step.observation_s, 2),
+        "ia_s": round(step.ia_s, 2), "action_s": round(step.action_s, 2),
+    } for step in run.steps]
+
+
 def summary(run: RunResult) -> dict:
-    """L'essentiel d'une exécution : statut, conclusion, vérifications en échec, diagnostic, fichiers produits."""
+    """L'essentiel d'une exécution : statut, conclusion, vérifications en échec, diagnostic, fichiers produits, étapes."""
     files = {
-        "rapport": run.report_path, "pytest": run.script_path, "robot": run.robot_path,
+        "rapport": run.report_path, "rapport_html": run.html_path, "pytest": run.script_path, "robot": run.robot_path,
         "gherkin": run.feature_path, "robot_bdd": run.bdd_path, "anomalie": run.anomaly_path,
         "postman": run.postman_path, "postman_environnement": run.postman_env_path,
     }
@@ -50,6 +79,9 @@ def summary(run: RunResult) -> dict:
         "verifications_echouees": [step.result.detail for step in run.checks if step.result.check is False],
         "diagnostic": run.diagnosis,
         "fichiers": {name: path.name for name, path in files.items() if path is not None},
+        "etapes": etapes(run),
+        # La dernière réponse du modèle (sa conclusion) : elle prend du temps sans être une étape
+        "conclusion_ia": {nom: round(valeur, 2) for nom, valeur in run.conclusion.items()} if run.conclusion else None,
     }
 
 

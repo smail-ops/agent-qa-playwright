@@ -23,7 +23,20 @@ def test_execution_sans_code_lue_pour_la_synthese(tmp_path):
     (execution,) = lire_executions(tmp_path, code_obligatoire=False)
     assert (execution.titre, execution.code, execution.url) == ("Connexion valide", "", "https://boutique.exemple.fr/connexion")
     assert (execution.priorite, execution.exigence, execution.anomalie) == ("haute", "US-01 Connexion", "anomalie.md")
+    assert execution.page == ""  # une exécution d'avant la page du rapport n'a que son Markdown
     assert execution.debut == datetime(2026, 12, 22, 9, 0)  # sans « debut », la date vient du nom du dossier
+
+
+def test_le_point_de_recette_mene_a_la_page_du_rapport(tmp_path):
+    """Un chef de projet qui clique sur « rapport » arrive sur la page mise en forme, pas sur du Markdown."""
+    ecrire(tmp_path / "20261224-090000_ct-05", titre="CT-05 Aide", statut="FAIL",
+           fichiers={"rapport": "rapport.md", "rapport_html": "rapport.html"})
+    ecrire(tmp_path / "20261224-091000_ct-06", titre="CT-06 Contact", statut="FAIL", fichiers={"rapport": "rapport.md"})
+    passages = lire_executions(tmp_path, code_obligatoire=False)
+    assert [execution.page for execution in passages] == ["rapport.html", ""]
+    page = synthese.rendu_html(synthese.blocs(synthetiser(passages)))
+    assert '<a href="20261224-090000_ct-05/rapport.html">rapport</a>' in page
+    assert '<a href="20261224-091000_ct-06/rapport.md">rapport</a>' in page
 
 
 # --- Les règles ----------------------------------------------------------------------------------
@@ -295,7 +308,9 @@ def test_page_html_autonome_et_echappee():
     assert '<a href="20261222-090000_ct-02/anomalie.md">fiche d\'anomalie</a>' in page
     assert 'title="Réussis : 2"' in page and 'title="À traiter avant de livrer : 1"' in page
     assert 'aria-label="2 réussis, 1 à traiter avant de livrer, 1 sous réserve, 1 non testé"' in page
-    assert "<script" not in page and "<link" not in page and "http" not in page  # rien à charger : la page s'envoie telle quelle
+    # Rien à charger : la page s'envoie telle quelle. « http-equiv » est l'attribut de la balise qui interdit les scripts
+    assert "<script" not in page and "<link" not in page and "http" not in page.replace(synthese.META_SECURITE, "")
+    assert page.count(synthese.META_SECURITE) == 1
     assert '<div class="defile"><table>' in page  # sur un téléphone, un tableau large défile sans élargir la page
 
 
@@ -340,6 +355,7 @@ def test_commande_ecrit_la_page_et_sort_avec_le_code_du_feu(tmp_path, capsys):
     assert "🔴 Feu rouge. 1 point à traiter avant de livrer." in sortie
     assert "Réussis : 1 · À traiter avant de livrer : 1 · Sous réserve : 0 · Non testés : 1" in sortie
     page = (rapports / "synthese.html").read_text(encoding="utf-8")
+    assert synthese.META_SECURITE in page and "<script" not in page  # un rapport n'exécute rien
     assert '<a href="20261222-091000_ct_02/anomalie.md">' in page
     assert (rapports / "synthese.md").read_text(encoding="utf-8").startswith("# Point de recette : Boutique v1.2\n")
 

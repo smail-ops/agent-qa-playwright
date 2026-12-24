@@ -43,7 +43,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from .bilan import RAPPORTS, Execution, _jour, _ordre, dans_la_periode, duree, lire_executions, retenue
-from .smoke import STYLE_RAPPORT  # même présentation que les autres rapports
+from .smoke import META_SECURITE, STYLE_RAPPORT  # même présentation que les autres rapports
 from .testcase import TestCase, parse_test_case
 from .user_stories import feature_cases
 
@@ -366,7 +366,7 @@ def _detail(ligne: Ligne, liens: str) -> Lien | str:
         return ""
     if execution.anomalie:
         return Lien("fiche d'anomalie", f"{liens}{execution.dossier}/{execution.anomalie}")
-    return Lien("rapport", f"{liens}{execution.dossier}/rapport.md")
+    return Lien("rapport", f"{liens}{execution.dossier}/{execution.page or 'rapport.md'}")
 
 
 def _cas(ligne: Ligne) -> str:
@@ -552,7 +552,7 @@ def rendu_html(page: list[tuple]) -> str:
                                    for rangee in rangees) + "</table></div>")
         else:  # note
             corps.append(f"<p>{e(contenu[0])}</p>")
-    return (f'<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">'
+    return (f'<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">{META_SECURITE}'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{e(titre)}</title><style>{_STYLE}</style></head><body>\n" + "\n".join(corps) + "\n</body></html>\n")
 

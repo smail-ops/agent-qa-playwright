@@ -190,6 +190,7 @@ def test_comparaison_des_deux_versions(deux_audits):
     assert c["visuel"][0]["part"] < 5
     assert "4 problèmes corrigés" in second["synthese"] and "fois plus lente" in second["synthese"]
     assert "Maintenant, différences en rouge" in second["html"] and "—" not in second["html"]
+    assert audit.META_SECURITE in second["html"] and "<script" not in second["html"]  # un rapport n'exécute rien
 
 
 def test_rien_de_dangereux_ni_de_secret(deux_audits):

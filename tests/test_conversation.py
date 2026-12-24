@@ -96,6 +96,17 @@ def test_fichiers_des_resultats_recents(tmp_path):
     assert absent == {"reponse": "Je n'ai pas encore le scénario Gherkin à vous montrer.", "action": {"type": "aucune"}}
 
 
+def test_le_rapport_ouvert_est_sa_page_quand_elle_existe():
+    """« Ouvre le rapport de CT-02 » : la page mise en forme. Une exécution d'avant cette page n'a que son Markdown."""
+    from alfred.conversation import locate_file
+    resultats = [{"titre": "CT-02 Panier", "dossier": "20261224-190000_ct_02",
+                  "fichiers": {"rapport": "rapport.md", "rapport_html": "rapport.html", "pytest": "test_ct_02.py"}},
+                 {"titre": "CT-01 Connexion", "dossier": "20261017-233000_ct_01", "fichiers": {"rapport": "rapport.md"}}]
+    assert locate_file({"fichier": "rapport"}, resultats)[0]["url"] == "/rapports/20261224-190000_ct_02/rapport.html"
+    assert locate_file({"fichier": "rapport", "cas": "CT-01"}, resultats)[0]["url"] == "/rapports/20261017-233000_ct_01/rapport.md"
+    assert locate_file({"fichier": "pytest"}, resultats)[0]["url"] == "/rapports/20261224-190000_ct_02/test_ct_02.py"
+
+
 def test_cas_dicte(tmp_path):
     (tmp_path / "CT-03_panier.md").write_text("# CT-03 Panier\nURL : https://www.saucedemo.com/\n", encoding="utf-8")
     dicte = reply({"type": "rediger", "titre": "Commande sans code postal",

@@ -680,6 +680,11 @@ def recommandations_par_defaut(bilan: dict) -> list:
     return recos or ["Aucune action nécessaire : relancer ce test après chaque livraison."]
 
 
+# Aucun script dans un rapport : le texte d'une page testée y arrive (libellés, messages), et il doit rester du texte,
+# même quand le rapport est ouvert comme un fichier, hors d'Alfred. À placer dans l'en-tête de chaque page.
+META_SECURITE = ("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+                 "img-src 'self' data: file:; style-src 'unsafe-inline'\">")
+
 # Le thème d'Alfred (alfred/static/css/page.css) : fond bleu nuit à l'écran, fond blanc à l'impression, où un texte
 # clair ne se lirait pas. Toutes les couleurs sont ici, une fois par thème : les pages n'en écrivent aucune.
 # --serie-1 et --serie-2 sont les couleurs des courbes, choisies pour rester distinctes pour un lecteur daltonien.
@@ -820,7 +825,7 @@ def ecrire_rapport(dossier, url_depart: str, outils_alfred: OutilsAlfred, bilan:
             details.append(f"<details><summary>{e(_chemin_lisible(url))}</summary>{contenu}</details>")
 
     document = f"""<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><title>Rapport de test Alfred - {e(outils_alfred.domaine)}</title>
+<html lang="fr"><head><meta charset="utf-8">{META_SECURITE}<title>Rapport de test Alfred - {e(outils_alfred.domaine)}</title>
 <style>{STYLE_RAPPORT}</style></head><body>
 <h1>Rapport de test : smoke test de {e(outils_alfred.domaine)}</h1>
 <p class="meta">{e(horodatage.strftime('%d/%m/%Y à %H:%M'))} · Page de départ : {e(url_depart)}</p>

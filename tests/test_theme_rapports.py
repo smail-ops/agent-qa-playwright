@@ -2,12 +2,16 @@
 fond blanc à l'impression. Ils restent lisibles dans les deux cas, courbes comprises."""
 
 import re
+import time
 from datetime import datetime
 
 import pytest
+from test_industrialisation import demo_case, in_thread, scenario
 
-from agent import audit, synthese, tension
-from agent.smoke import STYLE_RAPPORT
+from agent import audit, report_html, synthese, tension
+from agent.execution import run_case
+from agent.providers import ScriptedProvider
+from agent.smoke import META_SECURITE, STYLE_RAPPORT
 
 ABYSSE = (7, 17, 28)  # le fond d'Alfred (--abysse, alfred/static/css/page.css)
 BLANC = (255, 255, 255)
@@ -62,10 +66,10 @@ _LIRE = """([selecteur, propriete, fond]) => {
 }"""
 
 
-def lisibles(page) -> list:
+def lisibles(page, textes=None) -> list:
     """Les textes trop pâles pour leur fond (moins de 4,5 pour 1), et les sélecteurs qui ne trouvent rien."""
     defauts = []
-    for selecteur, propriete, fond in TEXTES:
+    for selecteur, propriete, fond in textes or TEXTES:
         trouves = page.evaluate(_LIRE, [selecteur, propriete, fond])
         if not trouves:
             defauts.append((selecteur, "introuvable"))
@@ -108,7 +112,7 @@ def test_aucune_couleur_fixe_hors_du_theme(rapport_tension):
     # Les couleurs ne sont écrites qu'une fois : dans les deux jeux de variables, écran et impression
     hors_variables = re.sub(r":root\{[^}]*\}", "", STYLE_RAPPORT)
     assert re.findall(r"#[0-9a-fA-F]{3,6}\b", hors_variables) == []
-    for style in (audit._STYLE, synthese._STYLE):
+    for style in (audit._STYLE, synthese._STYLE, report_html._STYLE):
         assert re.findall(r"#[0-9a-fA-F]{3,6}\b", style.replace(STYLE_RAPPORT, "")) == []
 
 
@@ -121,3 +125,111 @@ def test_couleurs_des_etats_et_des_notes_sur_fond_sombre():
         for nom in ("texte", "discret", "lien", "ok", "reserves", "ko", "info"):
             couleur = tuple(int(variables[nom][i:i + 2], 16) for i in (1, 3, 5))
             assert contraste(couleur, fond) >= 4.5, (nom, variables[nom])
+
+
+# --- Le rapport d'une mission ------------------------------------------------------------------
+
+TEXTES_MISSION = [("h1", "color", None), ("h2", "color", None), ("p.meta", "color", None), (".carte", "color", ".carte"),
+                  (".carte b", "color", ".carte"), (".verdict", "color", ".verdict"), ("svg text", "fill", None),
+                  (".legende", "color", None), (".etapes .libelle", "color", None), (".etapes .numero", "color", None),
+                  (".etapes .fait", "color", None), (".etapes .etat", "color", None), ("li a", "color", None),
+                  ("th", "color", "th"), ("td", "color", None), ("summary", "color", None)]
+
+
+class Lent(ScriptedProvider):
+    """Un modèle prend du temps à répondre : la frise a alors ses deux couleurs."""
+
+    def next_action(self, system, user, observation):
+        time.sleep(0.05)
+        return super().next_action(system, user, observation)
+
+
+@pytest.fixture
+def rapport_mission(demo_url, tmp_path):
+    run = in_thread(lambda: run_case(demo_case("CT-00", demo_url), Lent(scenario("CT-00").steps),
+                                     tmp_path / "20261224-190000_ct_00", env_path=tmp_path / ".env"))
+    assert run.status == "PASS", run.summary
+    return run.html_path
+
+
+def test_rapport_de_mission_au_theme_d_alfred(pw_page, rapport_mission):
+    erreurs = []
+    pw_page.on("console", lambda message: erreurs.append(message.text) if message.type == "error" else None)
+    pw_page.goto(rapport_mission.as_uri())
+    assert rvb(pw_page.evaluate(FOND)) == ABYSSE
+    assert lisibles(pw_page, TEXTES_MISSION) == []
+    couleurs = "(classe) => [...new Set([...document.querySelectorAll('svg rect.' + classe)].map((r) => getComputedStyle(r).fill))]"
+    assert [rvb(c) for c in pw_page.evaluate(couleurs, "aire-1")] == [(51, 140, 237)]  # la réflexion de l'IA
+    assert [rvb(c) for c in pw_page.evaluate(couleurs, "aire-2")] == [(231, 102, 36)]  # le navigateur
+    # Ouverte comme un fichier, hors d'Alfred : les captures s'affichent, et rien n'est bloqué à tort
+    pw_page.locator(".etapes img").first.scroll_into_view_if_needed()
+    pw_page.wait_for_function("() => document.querySelector('.etapes img').complete")
+    assert pw_page.evaluate("document.querySelector('.etapes img').naturalWidth") > 0
+    assert erreurs == []
+
+    pw_page.emulate_media(media="print")
+    assert rvb(pw_page.evaluate(FOND)) == BLANC
+    assert lisibles(pw_page, TEXTES_MISSION) == []
+    assert [rvb(c) for c in pw_page.evaluate(couleurs, "aire-1")] == [(42, 120, 214)]
+    corps = rapport_mission.read_text(encoding="utf-8")
+    assert re.findall(r"#[0-9a-fA-F]{6}\b", corps[corps.index("</style>"):]) == []  # aucune couleur écrite dans la page
+
+
+def test_rapport_de_mission_lisible_dans_une_fenetre_etroite(pw_page, rapport_mission):
+    """Fenêtre rangée sur un côté de l'écran, ou téléphone : rien ne dépasse, la frise garde une taille lisible."""
+    pw_page.set_viewport_size({"width": 390, "height": 800})
+    pw_page.goto(rapport_mission.as_uri())
+    deborde = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    assert pw_page.evaluate(deborde) <= 0  # les noms de fichiers longs passent à la ligne
+    pw_page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+    assert pw_page.evaluate(deborde) <= 0  # l'annexe ouverte non plus : son tableau défile dans son cadre
+    frise = pw_page.evaluate("""() => { const svg = document.querySelector('svg'), cadre = svg.parentElement;
+      return { largeur: svg.getBoundingClientRect().width, defile: cadre.scrollWidth > cadre.clientWidth,
+               cadre: getComputedStyle(cadre).overflowX }; }""")
+    assert frise["largeur"] >= 640 and frise["defile"] and frise["cadre"] == "auto"  # elle défile au lieu de rapetisser
+    # Le tableau de l'annexe garde des colonnes lisibles, même quand ses cellules sont courtes : il défile lui aussi
+    tableau = pw_page.evaluate("""() => { const t = document.querySelector('details table'), cadre = t.parentElement;
+      t.querySelectorAll('td').forEach((td) => { td.textContent = 'x'; });
+      return { largeur: t.getBoundingClientRect().width, cadre: getComputedStyle(cadre).overflowX }; }""")
+    assert tableau["largeur"] >= 720 and tableau["cadre"] == "auto"
+    assert pw_page.evaluate(deborde) <= 0
+    # Une adresse longue dans une étape passe à la ligne au lieu d'élargir la page, fenêtre étroite ou non
+    pw_page.evaluate("""() => { document.querySelector('.etapes .libelle').textContent =
+      'Ouverture de https://exemple.test/' + 'a'.repeat(120); }""")
+    assert pw_page.evaluate(deborde) <= 0
+    pw_page.set_viewport_size({"width": 800, "height": 800})
+    assert pw_page.evaluate(deborde) <= 0
+    # À la largeur d'un écran de bureau, la frise tient entière, sans défilement
+    pw_page.set_viewport_size({"width": 1280, "height": 800})
+    assert pw_page.evaluate("() => { const c = document.querySelector('svg').parentElement; return c.scrollWidth <= c.clientWidth; }")
+
+
+def test_rapport_de_mission_imprime_avec_toutes_ses_captures(pw_page, rapport_mission):
+    """Un rapport se partage en PDF : les captures du bas de la page y sont, sans avoir fait défiler l'écran."""
+    pw_page.set_viewport_size({"width": 1280, "height": 600})
+    pw_page.goto(rapport_mission.as_uri(), wait_until="load")
+    images = pw_page.evaluate("() => [...document.querySelectorAll('.etapes img')].map((i) => i.complete && i.naturalWidth > 0)")
+    assert len(images) >= 5 and all(images), images
+    # Aucune n'attend d'être à l'écran pour se charger : sur un long rapport, celles du bas manqueraient
+    assert pw_page.evaluate("() => [...document.images].filter((i) => i.loading === 'lazy').length") == 0
+    # À l'impression, rien n'est coupé par un cadre qui défile
+    pw_page.emulate_media(media="print")
+    cadres = pw_page.evaluate("() => [...document.querySelectorAll('.defile')].map((c) => getComputedStyle(c).overflowX)")
+    assert cadres and set(cadres) == {"visible"}
+    # Et le tableau de l'annexe se range dans la largeur de la feuille au lieu d'en sortir
+    pw_page.set_viewport_size({"width": 600, "height": 800})
+    largeurs = pw_page.evaluate("""() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
+      const t = document.querySelector('details table');
+      t.querySelectorAll('td').forEach((td) => { td.textContent = 'x'; });
+      return [t.getBoundingClientRect().width, t.parentElement.clientWidth]; }""")
+    assert largeurs[0] <= largeurs[1]
+
+
+def test_aucun_script_dans_un_rapport(rapport_tension, rapport_mission):
+    """Le texte d'une page testée arrive dans les rapports. Même ouverts comme des fichiers, ils n'exécutent rien."""
+    assert META_SECURITE == ("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+                             "img-src 'self' data: file:; style-src 'unsafe-inline'\">")
+    for rapport in (rapport_tension, rapport_mission):
+        page = rapport.read_text(encoding="utf-8")
+        assert page.count(META_SECURITE) == 1 and page.index(META_SECURITE) < page.index("<style>")
+        assert "<script" not in page
