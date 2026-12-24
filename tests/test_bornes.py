@@ -275,6 +275,34 @@ def test_rien_n_est_tape_dans_le_cadre_d_un_autre_site(pw_page, tmp_path):
         vrai.shutdown()
 
 
+def test_l_adresse_tapee_par_le_testeur_devient_le_terrain(pw_page, tmp_path):
+    """« Site à tester » : le même cas lancé sur un site jamais vu, que le testeur vient de taper. L'agent y agit librement."""
+    connu, adresse_connue = servir(tmp_path / "connu")
+    inconnu, adresse_inconnue = servir(tmp_path / "inconnu")
+    try:
+        for dossier in ("connu", "inconnu"):
+            (tmp_path / dossier / "index.html").write_text(
+                '<input id="nom" aria-label="Nom"> <input id="mdp" type="password" aria-label="Mot de passe">', encoding="utf-8")
+        (tmp_path / "inconnu" / "suite.html").write_text("<p>Bienvenue</p>", encoding="utf-8")
+        cas = parse_test_case(f"# CT-75 : Inscription\n\nURL : {adresse_connue}/index.html\n\n## Étapes\n"
+                              "1. Saisir « Jean » dans le champ Nom\n2. Saisir « s3cret-du-test » dans le champ Mot de passe\n\n"
+                              "## Résultats attendus\n- Le texte « Bienvenue » s'affiche\n")
+        modele = ScriptedProvider([
+            {"action": "fill", "target": "#nom", "args": {"text": "Jean"}, "reason": "Étape 1"},
+            {"action": "fill", "target": "#mdp", "args": {"text": "[mot de passe]"}, "reason": "Étape 2"},
+            {"action": "goto", "args": {"url": f"{adresse_inconnue}/suite.html"}, "reason": "Page suivante"},
+            {"action": "check_text", "args": {"text": "Bienvenue"}, "reason": "Résultat attendu"},
+            {"action": "finish", "args": {"status": "PASS", "summary": "Inscription faite"}},
+        ])
+        run = Agent(modele).run(pw_page, cas.with_url(f"{adresse_inconnue}/index.html"), tmp_path / "rapport")
+        assert run.status == "PASS", [step.result.detail for step in run.steps]
+        assert all(step.result.ok for step in run.steps)
+        assert pw_page.url == f"{adresse_inconnue}/suite.html"
+    finally:
+        connu.shutdown()
+        inconnu.shutdown()
+
+
 class Renvoi(http.server.BaseHTTPRequestHandler):
     """Un site qui renvoie tout de suite vers sa page de connexion, sur un autre site."""
 
