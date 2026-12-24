@@ -636,7 +636,8 @@ def barres(durees: list[tuple]) -> str:
         fin = gauche + max((largeur - gauche - droite) * secondes / maximum, 2)
         r = min(4.0, fin - gauche)
         nom = titre if len(titre) <= 44 else titre[:43].rstrip() + "…"
-        o.append(f'<g class="ligne"><title>{e(titre)} : {duree(secondes)}, {e(_nombre(appels, "appel à l\'IA", "appels à l\'IA"))}</title>'
+        ia = e(_nombre(appels, "appel à l'IA", "appels à l'IA"))
+        o.append(f'<g class="ligne"><title>{e(titre)} : {duree(secondes)}, {ia}</title>'
                  f'<rect class="survol" x="0" y="{y}" width="{largeur}" height="{rang}"/>'
                  f'<text x="{gauche - 12}" y="{y + 16}" text-anchor="end">{e(nom)}</text>'
                  f'<path class="aire-1" d="M{gauche:.1f},{y + 5:.1f} H{fin - r:.1f} Q{fin:.1f},{y + 5:.1f} {fin:.1f},{y + 5 + r:.1f} '
