@@ -111,6 +111,37 @@ def test_un_vrai_mot_de_passe_saisi_est_note_avec_son_repere(pw_page, demo_url, 
     assert run.status == "PASS" and run.steps[2].action.args["text"] == "[mot de passe]"
 
 
+def test_une_verification_du_mot_de_passe_ne_l_ecrit_nulle_part(pw_page, tmp_path):
+    """« Vérifier que le champ affiche le mot de passe saisi » : le programme compare le vrai mot de passe, mais le résultat
+    de l'étape, les rapports et les tests générés ne gardent que son repère."""
+    from agent.resultat import summary
+
+    (tmp_path / "page.html").write_text(
+        '<input id="mdp" type="text" aria-label="Mot de passe"><p>Votre mot de passe est s3cret-du-test</p>'
+        """<button id="montrer" onclick="alert('Mot de passe : ' + document.getElementById('mdp').value)">Montrer</button>""",
+        encoding="utf-8")
+    cas = parse_test_case(f"# CT-80 Mot de passe affiché\nURL : {(tmp_path / 'page.html').as_uri()}\n\n## Étapes\n"
+                          "1. Saisir « s3cret-du-test » dans le champ Mot de passe\n\n"
+                          "## Résultats attendus\n- Le champ Mot de passe affiche le mot de passe saisi\n")
+    run = Agent(ScriptedProvider([
+        {"action": "fill", "target": "#mdp", "args": {"text": "[mot de passe]"}},
+        {"action": "check_value", "target": "#mdp", "args": {"value": "[mot de passe]"}},
+        {"action": "check_text", "args": {"text": "[mot de passe]"}},
+        {"action": "click", "target": "#montrer"},  # la page le redit dans une fenêtre d'alerte
+        {"action": "finish", "args": {"status": "PASS", "summary": "Le mot de passe saisi s'affiche"}},
+    ])).run(pw_page, cas, tmp_path / "rapport")
+    assert run.steps[-1].result.dialog["message"] == "Mot de passe : [mot de passe]"
+    assert run.status == "PASS" and pw_page.input_value("#mdp") == "s3cret-du-test"  # le vrai mot de passe a bien servi
+    assert [step.result.detail for step in run.checks] == ["« Mot de passe » contient « [mot de passe] »",
+                                                            "Texte « [mot de passe] » présent"]
+    run.secrets = {"[mot de passe]": "MOT_DE_PASSE_TEST"}
+    ecrits = {"rapport": build_report(run), "resultat": json.dumps(summary(run), ensure_ascii=False),
+              "pytest": generate_script(run), "robot": generate_robot(run), "gherkin": generate_feature(run),
+              "gherkin pour Robot": generate_bdd_robot(run)}
+    assert [nom for nom, texte in ecrits.items() if "s3cret-du-test" in texte] == []
+    assert "%{MOT_DE_PASSE_TEST}" in ecrits["robot"]  # le test Robot relit le mot de passe dans le fichier .env
+
+
 def test_memoire_sans_mot_de_passe(pw_browser, demo_url, tmp_path):
     memory = Memory(tmp_path / "memoire")
 

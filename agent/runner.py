@@ -244,6 +244,13 @@ class Agent:
         # modèle (ou la page qu'il lit) ait demandé
         refus = self.bornes.refus(action, _lieu(page, action, observation))
         result = ActionResult(False, refus) if refus else execute(page, self.coffre.reveal_action(action), observation)
+        # Comme l'action, le résultat ne garde que le repère : une vérification qui porte sur le mot de passe
+        # (« le champ affiche le mot de passe saisi ») ne l'écrit ni dans le rapport, ni dans les tests générés
+        result.detail = self.coffre.hide(result.detail)
+        if isinstance(result.value, str):
+            result.value = self.coffre.hide(result.value)
+        if result.dialog is not None:  # le message d'une fenêtre JavaScript ouverte par l'action
+            result.dialog = {**result.dialog, "message": self.coffre.hide(str(result.dialog["message"]))}
         if result.page is not None:  # nouvel onglet, ou retour à un autre onglet : l'agent continue là
             self.page = page = result.page
         if action.name == "upload" and result.ok:  # le fichier accompagne les tests générés, qui le joignent aussi
