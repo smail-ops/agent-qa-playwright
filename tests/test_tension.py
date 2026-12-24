@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -175,6 +176,95 @@ def test_page_de_depart_en_erreur(site):
 
 
 # --- Verdict -------------------------------------------------------------------------------
+
+class SiteQuiRaccroche(BaseHTTPRequestHandler):
+    """Comme « python -m http.server » : HTTP/1.0, la connexion est fermée après chaque page."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.server.hotes.append(self.headers.get("Host"))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<p>Bonjour</p>")
+
+
+def test_un_nom_a_deux_adresses_n_est_cherche_qu_une_fois(monkeypatch):
+    """Sous Windows, « localhost » donne d'abord une adresse où personne n'écoute : chaque connexion y perdait
+    environ 2 secondes, et le test mesurait ce délai au lieu du site (2,1 s lus pour un site qui répond en 22 ms)."""
+    serveur = ThreadingHTTPServer(("127.0.0.1", 0), SiteQuiRaccroche)
+    serveur.hotes = []
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    port = serveur.server_port
+    vraie = socket.getaddrinfo
+
+    def deux_adresses(hote, *args, **kwargs):
+        if hote == "monsite.test":  # la première adresse ne répond pas, la seconde est la bonne
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", port)),
+                    (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return vraie(hote, *args, **kwargs)
+
+    tentatives = []
+
+    class Espion(socket.socket):
+        def connect(self, adresse):
+            tentatives.append(adresse[0])
+            return super().connect(adresse)
+
+    monkeypatch.setattr(socket, "getaddrinfo", deux_adresses)
+    monkeypatch.setattr(socket, "socket", Espion)
+    tension.oublier_les_adresses()
+    try:
+        visiteur = tension.Visiteur(f"http://monsite.test:{port}/")
+        for _ in range(4):
+            statut, erreur, corps, _ = visiteur.ouvrir(f"http://monsite.test:{port}/")
+            assert (statut, erreur, corps) == (200, "", b"<p>Bonjour</p>")
+        autre = tension.Visiteur(f"http://monsite.test:{port}/")  # un autre utilisateur simulé du même test
+        assert autre.ouvrir(f"http://monsite.test:{port}/")[0] == 200
+    finally:
+        serveur.shutdown()
+        serveur.server_close()
+    assert tentatives.count("127.0.0.2") == 1  # essayée une fois, puis plus jamais
+    assert tentatives.count("127.0.0.1") >= 5
+    assert set(serveur.hotes) == {f"monsite.test:{port}"}  # le site reçoit toujours son nom
+
+
+def test_un_nom_dont_la_premiere_adresse_repond_reste_un_nom(monkeypatch):
+    """Un site servi par plusieurs machines : on ne les ramène pas toutes à une seule, la charge s'y répartit."""
+    serveur = ThreadingHTTPServer(("127.0.0.1", 0), SiteQuiRaccroche)
+    port = serveur.server_port
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", port))])
+    tension.oublier_les_adresses()
+    try:
+        assert tension._adresse_qui_repond("monsite.test", port) == "monsite.test"
+    finally:
+        serveur.server_close()
+        tension.oublier_les_adresses()
+
+
+def test_un_nom_a_une_seule_adresse_n_est_pas_essaye(monkeypatch):
+    """Le cas ordinaire : aucune connexion de plus vers le site."""
+    essais = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", 9))])
+    monkeypatch.setattr(socket, "socket", lambda *args, **kwargs: essais.append(args))
+    tension.oublier_les_adresses()
+    assert tension._adresse_qui_repond("monsite.test", 9) == "monsite.test" and essais == []
+    tension.oublier_les_adresses()
+
+
+def test_chaque_test_de_tension_recherche_l_adresse(site):
+    """Entre deux tests, le site a pu être relancé autrement : l'adresse retenue ne survit pas au test."""
+    tension._ADRESSES["monsite.test", 80] = "127.0.0.2"
+    site.statut = lambda chemin, numero: 503
+    with pytest.raises(ValueError, match="un seul visiteur"):
+        tension.executer_tension(site.url, journal=muet)
+    assert ("monsite.test", 80) not in tension._ADRESSES
+
 
 def palier(utilisateurs, p95, taux=0.0, demandes=200):
     p = {"utilisateurs": utilisateurs, "demandes": demandes, "p95_ms": p95, "mediane_ms": p95, "max_ms": p95,

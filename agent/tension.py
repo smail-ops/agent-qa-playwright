@@ -34,6 +34,7 @@ import json
 import math
 import random
 import re
+import socket
 import ssl
 import sys
 import threading
@@ -126,6 +127,48 @@ class Mesure:
     fin: float = 0.0  # heure de la réponse, pour compter les pages servies pendant chaque palier
 
 
+_ADRESSES: dict[tuple[str, int], str] = {}  # (nom, port) -> l'adresse qui a répondu
+_VERROU_ADRESSES = threading.Lock()
+
+
+def oublier_les_adresses() -> None:
+    """À chaque nouveau test : le site a pu être relancé autrement."""
+    with _VERROU_ADRESSES:
+        _ADRESSES.clear()
+
+
+def _adresse_qui_repond(hote: str, port: int) -> str:
+    """Parmi les adresses d'un nom, celle qui accepte la connexion. Cherchée une fois, puis réutilisée.
+
+    Sous Windows, « localhost » donne d'abord l'adresse IPv6 (::1). Si le site n'écoute qu'en IPv4, chaque
+    connexion y perd environ 2 secondes avant de se rabattre sur 127.0.0.1 : le test mesurerait ce délai,
+    pas le site. Un navigateur, lui, garde l'adresse qui a répondu.
+    """
+    with _VERROU_ADRESSES:
+        if (hote, port) not in _ADRESSES:
+            _ADRESSES[hote, port] = _chercher_adresse(hote, port)
+        return _ADRESSES[hote, port]
+
+
+def _chercher_adresse(hote: str, port: int) -> str:
+    try:
+        candidates = socket.getaddrinfo(hote, port, type=socket.SOCK_STREAM)
+    except OSError:
+        return hote
+    if len({adresse[0] for *_, adresse in candidates}) < 2:
+        return hote  # une seule adresse : rien à choisir
+    for rang, (famille, genre, protocole, _, adresse) in enumerate(candidates):
+        try:
+            with socket.socket(famille, genre, protocole) as essai:
+                essai.settimeout(DELAI_S)
+                essai.connect(adresse)
+        except OSError:
+            continue
+        # La première répond : le nom reste (un site servi par plusieurs machines garde sa répartition)
+        return hote if rang == 0 else adresse[0]
+    return hote
+
+
 class Visiteur:
     def __init__(self, base: str, identifiants: str | None = None, contexte_ssl=None, compresse: bool = True):
         morceaux = urlsplit(base)
@@ -146,8 +189,8 @@ class Visiteur:
             connexion = http.client.HTTPSConnection(hote, port, timeout=DELAI_S, context=self.contexte)
             if self.proxy:
                 connexion.set_tunnel(self.hote, self.port or 443)
-        else:
-            connexion = http.client.HTTPConnection(hote, port, timeout=DELAI_S)
+        else:  # le site reçoit toujours son nom (en-tête Host) ; en https, le certificat exige le nom : rien ne change
+            connexion = http.client.HTTPConnection(_adresse_qui_repond(hote, port or 80), port, timeout=DELAI_S)
         return connexion
 
     def fermer(self) -> None:
@@ -821,6 +864,7 @@ def executer_tension(url: str, utilisateurs: int = MAX_UTILISATEURS, duree_s: in
     if identifiants and ":" not in identifiants:
         raise ValueError("Identifiants attendus au format utilisateur:motdepasse.")
     arret = arret or threading.Event()
+    oublier_les_adresses()
     prevus = paliers_pour(utilisateurs)
     etat = Etat(prevus, duree_s)
     if suivi:

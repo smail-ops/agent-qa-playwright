@@ -827,6 +827,7 @@ Le bouton « Test de tension » répond à une question : combien d'utilisateurs
 - **États**, par des règles fixes : fluide, ralentit (temps doublé et supérieur à 500 ms), dégradé (plus de 2 s, ou plus de 1 % d'échecs), rupture (10 % d'échecs, ou plus de 10 s).
 - **Rapport** : verdict, synthèse en français simple, courbe du temps de réponse selon le nombre d'utilisateurs, tableau des paliers, pages les plus lentes, limites, recommandations, annexe technique.
 - **Limites** : le test mesure la réponse du serveur, pas l'affichage des images et des scripts, et tous les visiteurs partent du même ordinateur.
+- **`localhost` sous Windows** : ce nom donne d'abord une adresse IPv6, où un petit serveur local n'écoute souvent pas. Chaque connexion y perdrait environ 2 secondes. Alfred cherche une fois l'adresse qui répond, puis s'y tient : la mesure est celle du site, pas celle de ce délai.
 
 « Essayer sur la démo qui sature » lance un petit site local fait pour casser vers 100 utilisateurs : de quoi montrer le test sans risque. En ligne de commande :
 
