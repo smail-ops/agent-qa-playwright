@@ -6,7 +6,7 @@ import { Cadran, changerEtat } from "./cadran.js";
 import { chargerCas, ouvrirEditeur } from "./cas.js";
 import { ajusterMoteur, Modele } from "./moteur.js";
 import { arreter, choisirAppareil, lancer, testerStabilite } from "./mission.js";
-import { suivre } from "./journal.js";
+import { accueil, suivre } from "./journal.js";
 import { comprendre, executer } from "./commandes.js";
 import { converser, executerAction } from "./conversation.js";
 import { Smoke } from "./smoke.js";
@@ -64,6 +64,11 @@ function brancher() {
     majBoutonVoix();
     if (Parole.active) Parole.dire("Voix activée. À votre service.", { important: true });
     else Parole.taire();
+  });
+  $("bouton-accueil").addEventListener("click", () => {
+    accueil();
+    for (const zone of document.querySelectorAll("main > section")) zone.scrollTop = 0;
+    window.scrollTo(0, 0);
   });
   $("bouton-reglages").addEventListener("click", () => Reglages.ouvrir());
   $("bouton-quitter").addEventListener("click", quitter);

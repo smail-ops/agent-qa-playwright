@@ -1,7 +1,7 @@
 // Le journal d'une mission, suivi en direct : chaque événement du serveur devient une ligne.
 
 import { $, element, etat, VERDICTS } from "./outils.js";
-import { annoncer } from "./voix.js";
+import { annoncer, Parole, salutation } from "./voix.js";
 import { Cadran, changerEtat } from "./cadran.js";
 import { majBoutons } from "./moteur.js";
 import { ouvrirFichier } from "./fichiers.js";
@@ -15,6 +15,22 @@ function reinitialiserJournal() {
   etat.fichiers = {};
   Cadran.vider();
   Cadran.compteur(0);
+}
+
+// Retour à l'écran de départ : plus rien de la mission précédente. Une mission en cours ne s'efface pas.
+// texte : ce qu'Alfred affiche alors, sans le dire à voix haute (la salutation, ou le cas qu'on vient de choisir).
+export function accueil(texte = salutation()) {
+  if (etat.mission && !etat.mission.fini) return;
+  reinitialiserJournal();
+  $("journal-vide").hidden = false;
+  $("chrono").textContent = "";
+  $("vous").hidden = true;
+  $("sources").hidden = true;
+  document.body.classList.remove("en-mission");
+  changerEtat("pret");
+  Parole.taire();
+  annoncer(texte, { parler: false });
+  majBoutons();
 }
 
 export function suivre(id) {

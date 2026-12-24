@@ -2,6 +2,7 @@
 
 import { $, api, element, etat, memoire } from "./outils.js";
 import { ajusterMoteur, majBoutons } from "./moteur.js";
+import { accueil } from "./journal.js";
 
 // --- Cas de test --------------------------------------------------------------------
 function rendreListe() {
@@ -18,7 +19,8 @@ function rendreListe() {
     bouton.append(ligne, element("span", "carte-cas-titre", titre));
     if (cas.demo) bouton.append(element("span", "carte-cas-demo", "Démo sans IA disponible"));
     if (cas.gherkin) bouton.append(element("span", "carte-cas-demo", "Scénario Gherkin"));
-    bouton.addEventListener("click", () => choisirCas(cas));
+    // L'écran suit le cas choisi : il ne garde pas le résultat de la mission d'avant
+    bouton.addEventListener("click", () => { choisirCas(cas); accueil(`${cas.title}. Je suis prêt.`); });
     const item = element("li");
     item.append(bouton);
     liste.append(item);

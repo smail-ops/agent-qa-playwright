@@ -325,6 +325,69 @@ def test_enregistrer_un_cas(alfred):
 # --- Interface -----------------------------------------------------------------------
 
 
+def _ecran_au_depart(pw_page, phrase):
+    """Plus rien de la mission précédente : cadran au repos, journal vide, grande mise en page du départ."""
+    expect(pw_page.locator("#voix")).to_have_text(phrase)
+    expect(pw_page.locator("#cadran-mot")).to_have_text("PRÊT")
+    expect(pw_page.locator("#cadran-compteur")).to_have_text("0 / 20")
+    expect(pw_page.locator("#verdict")).to_be_hidden()
+    expect(pw_page.locator(".etape")).to_have_count(0)
+    expect(pw_page.locator("#vision")).to_be_hidden()
+    expect(pw_page.locator("#journal-vide")).to_be_visible()
+    expect(pw_page.locator("#chrono")).to_have_text("")
+    assert pw_page.locator("body").get_attribute("data-etat") == "pret"
+    assert "en-mission" not in (pw_page.locator("body").get_attribute("class") or "")
+    assert pw_page.evaluate("[...document.querySelectorAll('#cases path')].every((c) => c.getAttribute('class') === 'case')")
+    assert pw_page.evaluate("window.Alfred.etat.fichiers") == {}
+
+
+def test_interface_l_ecran_suit_le_cas_choisi(alfred, pw_page):
+    """Après une mission, un clic sur un autre cas ne laisse pas à l'écran le résultat du cas d'avant."""
+    pw_page.goto(alfred.url)
+    pw_page.fill("#option-pause", "0")
+    pw_page.click("#bouton-lancer")
+    expect(pw_page.locator(".verdict-mot")).to_have_text("Réussi", timeout=30_000)
+    expect(pw_page.locator("#cadran-mot")).to_have_text("RÉUSSI")
+    assert "en-mission" in pw_page.locator("body").get_attribute("class")
+    # Ce qui restait de la mission et de la conversation : la phrase tapée, les sources citées, la voix en train de parler
+    pw_page.evaluate("""() => {
+      Object.assign(document.getElementById('vous'), { hidden: false, textContent: 'Vous : « bonjour »' });
+      document.getElementById('sources').hidden = false;
+      speechSynthesis.cancel = () => { window.voixCoupee = true; };
+    }""")
+
+    pw_page.click('.carte-cas:has-text("CT-01")')
+    _ecran_au_depart(pw_page, "CT-01 Autre cas. Je suis prêt.")
+    assert pw_page.evaluate("[document.getElementById('vous').hidden, document.getElementById('sources').hidden]") == [True, True]
+    assert pw_page.evaluate("window.voixCoupee") is True  # Alfred ne continue pas à lire le verdict du cas d'avant
+    expect(pw_page.locator('.carte-cas[aria-pressed="true"]')).to_contain_text("CT-01")
+    expect(pw_page.locator("#detail h3")).to_have_text("CT-01 Autre cas")
+
+
+def test_interface_bouton_accueil(alfred, pw_page):
+    """Le bouton Accueil ramène l'écran du départ. Pendant une mission, il attend : on arrête d'abord la mission."""
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator("#voix")).to_contain_text("Alfred, votre assistant de test")  # la page a fini de démarrer
+    salutation = pw_page.evaluate("window.Alfred.etat.statut.salutation")
+    expect(pw_page.locator("#bouton-accueil")).to_be_enabled()
+    pw_page.fill("#option-pause", "2")
+    pw_page.click("#bouton-lancer")
+    expect(pw_page.locator(".etape").first).to_be_visible(timeout=30_000)
+    expect(pw_page.locator("#bouton-accueil")).to_be_disabled()
+    # Même forcé, le retour à l'accueil n'efface pas une mission en cours
+    pw_page.evaluate("() => { const b = document.getElementById('bouton-accueil'); b.disabled = false; b.click(); }")
+    assert "en-mission" in pw_page.locator("body").get_attribute("class")
+    assert pw_page.locator(".etape").count() >= 1 and pw_page.locator("#journal-vide").is_hidden()
+    pw_page.click("#bouton-arret")
+    expect(pw_page.locator(".verdict-mot")).to_be_visible(timeout=30_000)
+    expect(pw_page.locator("#bouton-accueil")).to_be_enabled()
+
+    pw_page.click("#bouton-accueil")
+    _ecran_au_depart(pw_page, salutation)
+    expect(pw_page.locator('.carte-cas[aria-pressed="true"]')).to_contain_text("CT-00")  # le cas choisi reste choisi
+    expect(pw_page.locator("#bouton-lancer")).to_be_enabled()
+
+
 def test_interface_mission_de_demo(alfred, pw_page):
     errors = []
     pw_page.on("pageerror", lambda exc: errors.append(str(exc)))

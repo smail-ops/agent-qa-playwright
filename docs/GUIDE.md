@@ -286,6 +286,8 @@ Le programme renvoie un code de sortie exploitable en intégration continue : 0 
 
 Alfred est une interface web locale. On choisit un cas de test (ou on l'écrit), Alfred lance l'agent et annonce chaque action à voix haute, pendant que le cadran montre où en est la mission et que la vue du navigateur s'affiche en direct. À la fin : le verdict, le rapport, les tests générés et, en cas d'échec, la fiche d'anomalie.
 
+L'écran suit le cas choisi : un clic sur un autre cas remet le cadran sur « Prêt », sans garder le résultat de la mission d'avant. Le bouton « Accueil », en haut, ramène l'écran du départ à tout moment (sauf pendant une mission : arrête-la d'abord).
+
 ```bash
 python -m alfred
 ```

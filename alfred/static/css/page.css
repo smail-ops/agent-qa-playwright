@@ -71,6 +71,7 @@ h2, h3, h4, p { margin: 0; }
   padding: 6px 10px; color: var(--glace); font-size: 14px;
 }
 .bouton-discret:hover { border-color: var(--trait-fort); }
+.bouton-discret:disabled { color: var(--brume); border-color: transparent; cursor: default; }
 .bouton-discret svg { width: 18px; height: 18px; }
 #bouton-quitter[data-confirmer="1"] { color: var(--ambre); border-color: var(--ambre); }
 .arret {
