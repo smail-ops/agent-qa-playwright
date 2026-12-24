@@ -107,6 +107,9 @@ function brancher() {
   if (!$("option-navigateur").value) $("option-navigateur").value = "chromium";
   choisirAppareil(memoire.lire("appareil", ""));
   $("option-navigateur").addEventListener("change", (e) => memoire.ecrire("navigateur", e.target.value));
+  // Oracle interdit (application confidentielle) : le choix reste, même après un rechargement de la page
+  $("option-oracle").checked = memoire.lire("oracle", "oui") !== "non";
+  $("option-oracle").addEventListener("change", (e) => memoire.ecrire("oracle", e.target.checked ? "oui" : "non"));
   $("option-appareil").addEventListener("change", (e) => memoire.ecrire("appareil", e.target.value));
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;

@@ -299,8 +299,15 @@ def test_totaux_et_bilan_markdown(tmp_path):
     assert "- **Vérifications en échec** : Texte « Bonjour Alfred » absent de la page" in texte
     assert "\n\n\n" not in texte
     assert "- **Avis de l'IA** : bug de l'application (à confirmer)" in texte
-    # Un FAIL juste reste à confirmer : la bonne raison, et la vision qui manquait
-    assert "### CT-19 Site B : FAIL attendu et obtenu" in texte and "lancé sans --vision" in texte
+    # Un FAIL juste reste à confirmer : la bonne raison, et personne n'a regardé l'écran (ni la vision, ni Oracle)
+    assert "### CT-19 Site B : FAIL attendu et obtenu" in texte
+    assert "lancé sans que l'écran soit regardé (ni --vision, ni Oracle), alors que le cas se vérifie à l'œil" in texte
+    # Oracle a regardé : le cas a eu ce qu'il lui fallait, même sans --vision
+    executions[2] = execution("CT-19", "FAIL", appels=6, duree_s=30.0, modele=modele, conclusion="Deux images cassées.",
+                              echecs=["Avis d'Oracle sur la capture d'écran (non conforme) : deux images cassées"], oracle=True)
+    regarde = rendu_markdown(comparer(lire_campagne(MINI), executions), campagne=Path("cas_de_test/terrain/campagne.md"),
+                             rapports=rapports, sortie=rapports / "bilan_campagne.md", maintenant=datetime(2026, 10, 23, 18, 5))
+    assert "sans que l'écran soit regardé" not in regarde
 
     terminal = rendu_terminal(lignes)
     assert "Verdicts justes  : 2 sur 3 (67 %)" in terminal

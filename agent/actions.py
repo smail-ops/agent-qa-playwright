@@ -27,7 +27,7 @@ ACTIONS: dict[str, dict[str, type]] = {
     "check_count": {"text": str, "count": int},
     "check_value": {"ref": int, "value": str},
     "check_state": {"ref": int, "state": str},
-    "check_visual": {"expected": str, "seen": str, "ok": bool},
+    "check_visual": {"expected": str},  # ce qu'il faut voir : c'est Oracle qui regarde et qui juge (oracle.py)
     "wait": {"seconds": int},
     "dialog": {"accept": bool},
     "press": {"key": str},
@@ -230,8 +230,8 @@ def parse_action(raw: str) -> Action:
 
     if name == "check_count" and (clean_args["count"] < 0 or not clean_args["text"].strip()):
         raise ValueError("arguments invalides pour l'action check_count (texte non vide, nombre positif ou nul)")
-    if name == "check_visual" and (not clean_args["expected"].strip() or not clean_args["seen"].strip()):
-        raise ValueError("arguments « expected » et « seen » obligatoires pour l'action check_visual")
+    if name == "check_visual" and not clean_args["expected"].strip():
+        raise ValueError("argument « expected » obligatoire pour l'action check_visual : le résultat attendu à vérifier à l'œil")
     if name == "check_state":
         state = clean_args["state"].strip().lower()
         state = _STATE_ALIASES.get(state, state)

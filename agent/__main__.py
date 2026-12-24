@@ -22,7 +22,7 @@ from .anomalie import NATURES
 from .execution import memory_for, new_out_dir, run_case
 from .navigateur import NavigateurAbsent, choisir
 from .providers import ProviderError, make_provider
-from .report import STATUS_LABELS
+from .report import STATUS_LABELS, oracle_label
 from .testcase import TestCase, load_test_case
 from .user_stories import feature_cases
 
@@ -63,6 +63,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="ignore le parcours mémorisé : tout le test passe par le modèle")
     parser.add_argument("--vision", action="store_true",
                         help="envoie aussi la capture d'écran au modèle (par défaut : AGENT_VISION dans .env)")
+    parser.add_argument("--sans-oracle", action="store_true",
+                        help="interdit à Oracle, l'agent de vision, de regarder l'écran : aucune capture ne part à l'IA")
     add_browser_options(parser)
     return parser.parse_args(argv)
 
@@ -137,9 +139,14 @@ def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, vi
     memory = None if args.sans_memoire else memory_for(provider)
     if vision:
         print("Vision      : le modèle voit aussi la capture d'écran de la page")
+    if args.sans_oracle:
+        print("Oracle      : interdit pour ce test, aucune capture d'écran ne part à l'IA" if not vision else
+              "Oracle      : interdit pour ce test (la vision, elle, envoie une capture à chaque tour)")
     result = run_case(case, provider, new_out_dir(args.out, case), headed=args.headed, max_steps=args.max_steps,
                       pause_s=pause, on_event=show_events, memory=memory, vision=vision, navigateur=navigateur,
-                      appareil=appareil)
+                      appareil=appareil, oracle=not args.sans_oracle)
+    if result.regards:
+        print(f"Oracle      : {oracle_label(result)}")
 
     print(f"Navigateur  : {result.browser}")
     if result.unique:

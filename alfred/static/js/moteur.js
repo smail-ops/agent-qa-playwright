@@ -49,7 +49,7 @@ export function majBoutons() {
   $("bouton-lancer").hidden = enCours;
   $("bouton-arret").hidden = !enCours;
   $("ligne-stabilite").hidden = enCours || !peutLancer();
-  for (const b of document.querySelectorAll(".carte-cas, #bouton-accueil, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-audit, #bouton-tension, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
+  for (const b of document.querySelectorAll(".carte-cas, #bouton-accueil, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-audit, #bouton-tension, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-oracle, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
     if (b.name === "moteur" && b.value === "scripted" && !(etat.selection && etat.selection.demo)) continue;
     b.disabled = enCours;
   }

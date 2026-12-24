@@ -150,11 +150,12 @@ def test_pas_de_memoire_pour_la_demo_sans_ia(tmp_path):
 
 
 def test_avis_visuel_jamais_memorise(pw_page, demo_url, tmp_path):
-    """Un avis visuel de l'IA ne se rejoue pas sans IA : ce parcours reste fait par le modèle."""
+    """Un avis visuel de l'IA (Oracle) ne se rejoue pas sans IA : ce parcours reste fait par le modèle."""
     memory = Memory(tmp_path / "memoire")
     scenario = [{"action": "check_text", "args": {"text": "Boutique"}},
-                {"action": "check_visual", "args": {"expected": "Le formulaire est centré", "seen": "Il est centré", "ok": True}},
+                {"action": "check_visual", "args": {"expected": "Le formulaire est centré"}},
+                {"raw": '{"conforme": true, "constat": "Il est centré"}'},  # la réponse d'Oracle
                 {"action": "finish", "args": {"status": "PASS", "summary": "Page conforme."}}]
-    result = Agent(FauxModele(scenario), memory=memory, vision=True).run(pw_page, make_case(demo_url), tmp_path / "rapport")
+    result = Agent(FauxModele(scenario), memory=memory).run(pw_page, make_case(demo_url), tmp_path / "rapport")
     assert result.status == "PASS" and not result.memory_saved
     assert memory.load(make_case(demo_url)) is None

@@ -14,7 +14,7 @@ from statistics import median
 from typing import TYPE_CHECKING
 
 from .anomalie import GRAVITES, NATURES
-from .report import VISION_LABELS, memory_note
+from .report import VISION_LABELS, memory_note, oracle_label
 from .resultat import etapes, read_results
 from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT, carre
 
@@ -197,6 +197,11 @@ def build_report_html(run: RunResult) -> str:
             bloc.append(f'<p class="meta">{e(etape["raison"])}</p>')
         if etape["resultat"] in ("echec", "erreur") and etape["detail"]:
             bloc.append(f"<p>{e(etape['detail'])}</p>")
+        elif etape["action"] == "check_visual" and etape["detail"]:  # un avis conforme se lit aussi : ce n'est pas une mesure
+            bloc.append(f'<p class="meta">{e(etape["detail"])}</p>')
+        if etape.get("vu"):  # ce que l'IA a reçu à cette étape, données personnelles cachées : le lecteur peut le voir
+            qui = "Oracle" if etape["action"] == "check_visual" else "l'IA"
+            bloc.append(f'<p class="meta"><a href="{e(etape["vu"])}">Capture vue par {qui}</a></p>')
         bloc.append("</div>" + (f'<span class="etat {couleur}">{etat}</span>' if couleur else f'<span class="fait">{etat}</span>'))
         if etape["capture"]:
             capture = e(etape["capture"])
@@ -224,7 +229,7 @@ def build_report_html(run: RunResult) -> str:
         f"<tr><td>{etape['numero']}</td><td>{e(etape['action'] or 'réponse illisible')}</td><td><code>{e(etape['technique'])}</code></td>"
         f"<td>{e(etape['detail'])}</td><td>{duree(etape['observation_s'])}</td><td>{duree(etape['ia_s'])}</td>"
         f"<td>{duree(etape['action_s'])}</td></tr>" for etape in liste)
-    faits = [("Modèle", f"{run.provider} ({run.model})"), ("Vision", VISION_LABELS[run.vision])]
+    faits = [("Modèle", f"{run.provider} ({run.model})"), ("Vision", VISION_LABELS[run.vision]), ("Oracle", oracle_label(run))]
     if run.browser:
         faits.append(("Navigateur", run.browser))
     if run.unique:
@@ -233,6 +238,7 @@ def build_report_html(run: RunResult) -> str:
         faits.append(("Publicités", f"{run.ads_blocked} requête(s) de régies publicitaires bloquée(s)"))
     if run.case.session:
         faits.append(("Session", f"« {run.case.session} » reprise : le test commence déjà connecté"))
+    faits += [("Solution appliquée", solution) for solution in getattr(run, "solutions", None) or []]
     corps += ["<h2>Annexe technique</h2>",
               "<table>" + "".join(f"<tr><th>{e(nom)}</th><td>{e(valeur)}</td></tr>" for nom, valeur in faits) + "</table>",
               '<details><summary>Détail technique des étapes : sélecteurs et temps</summary><div class="defile"><table><tr><th>N°</th>'

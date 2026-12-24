@@ -133,5 +133,5 @@ def action_label(action: Action | None, element: Element | None = None, target: 
     if action.name == "check_state":
         return f"Vérification : {element_name(element)} est {state_word(args['state'], element)}"
     if action.name == "check_visual":
-        return f"Vérification visuelle (avis de l'IA) : {q(args['expected'])}"
+        return f"Vérification visuelle par Oracle : {q(args['expected'])}"
     return action.name

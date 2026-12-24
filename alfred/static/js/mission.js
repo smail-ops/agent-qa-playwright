@@ -11,7 +11,7 @@ import { suivre } from "./journal.js";
 // Réglages communs à une mission et à la relance des tests en échec
 function reglagesMission() {
   return { provider: etat.moteur, headed: $("option-fenetre").checked, pause: parseFloat($("option-pause").value) || 0,
-           memoire: !$("option-sans-memoire").checked, vision: $("option-vision").checked,
+           memoire: !$("option-sans-memoire").checked, vision: $("option-vision").checked, oracle: $("option-oracle").checked,
            navigateur: $("option-navigateur").value, appareil: $("option-appareil").value };
 }
 
@@ -32,6 +32,8 @@ export async function lancer() {
     const reponse = await api("/api/missions", { method: "POST", corps });
     if (corps.url) Adresses.retenir(corps.url);
     suivre(reponse.id);
+    // Alfred applique une solution avant le cas demandé (session manquante) : il le dit d'abord
+    if (reponse.say) annoncer(reponse.say, { important: true, interrompre: true });
   } catch (erreur) {
     changerEtat("erreur");
     annoncer(erreur.message, { important: true });

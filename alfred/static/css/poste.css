@@ -135,6 +135,8 @@ body[data-etat="attente"] .anneau-rotatif { animation: respiration 2.4s ease-in-
 .etape-corps { display: grid; gap: 2px; min-width: 0; }
 .etape-libelle { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .etape-raison { font-size: 13px; color: var(--brume); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* La capture que l'IA a reçue pour une vérification visuelle (Oracle) : un lien sous l'étape */
+.etape-vu { display: inline-block; margin: 0 0 8px 44px; font-size: 13px; color: var(--holo); }
 .etape-issue { font-size: 13px; font-weight: 600; padding-top: 1px; white-space: nowrap; }
 .etape[data-type="verifie"] .etape-issue { color: var(--vert); }
 .etape[data-type="echec"] .etape-issue { color: var(--rouge); }

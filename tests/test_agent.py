@@ -1,5 +1,6 @@
 """Exécutions complètes de l'agent avec le faux modèle, sur le site de démo."""
 
+import json
 import threading
 import time
 
@@ -286,29 +287,31 @@ def test_vision_envoie_la_capture(pw_page, demo_url, tmp_path):
     result = Agent(regard, vision=True).run(pw_page, make_case(demo_url), tmp_path / "rapport")
     assert result.status == "PASS" and result.vision
     system, capture = regard.recu[0]
-    assert "check_visual" in system and capture.startswith(b"\xff\xd8")  # une image JPEG à chaque tour
+    assert "une capture d'écran de la page est jointe à chaque tour" in system and capture.startswith(b"\xff\xd8")  # une image JPEG
 
     sans = Regard([{"action": "finish", "args": {"status": "BLOQUE", "summary": "stop"}}])
     Agent(sans).run(pw_page, make_case(demo_url), tmp_path / "rapport2")
-    assert sans.recu[0][1] is None and "check_visual" not in sans.recu[0][0]
+    assert sans.recu[0][1] is None and "jointe à chaque tour" not in sans.recu[0][0]
+    assert "check_visual" in sans.recu[0][0]  # sans la vision, le pilote peut quand même faire regarder l'écran (test_oracle.py)
 
 
+# Le pilote dit ce qu'il faut voir ; la ligne suivante du scénario est la réponse d'Oracle, l'agent de vision (test_oracle.py)
 VISUEL = [
     {"action": "check_text", "args": {"text": "Produits"}},
-    {"action": "check_visual", "args": {"expected": "Chaque produit a sa propre image",
-                                        "seen": "Aucune image de produit n'est affichée", "ok": False}},
+    {"action": "check_visual", "args": {"expected": "Chaque produit a sa propre image"}},
+    {"raw": json.dumps({"conforme": False, "constat": "Aucune image de produit n'est affichée"}, ensure_ascii=False)},
     {"action": "finish", "args": {"status": "FAIL", "summary": "Les images des produits manquent."}},
 ]
 
 
 def test_verification_visuelle(pw_page, pw_browser, demo_url, tmp_path):
-    """L'avis du modèle sur la capture compte comme une vérification, signalée comme un avis de l'IA."""
+    """L'avis d'Oracle sur la capture compte comme une vérification, signalée comme un avis de l'IA."""
     pw_page.goto(f"{demo_url}/inventory.html")
     case = parse_test_case(f"# CT-16 Images des produits\nURL : {demo_url}/inventory.html\n\n## Étapes\n1. ...")
-    result = Agent(ScriptedProvider(VISUEL), vision=True).run(pw_page, case, tmp_path / "rapport")
+    result = Agent(ScriptedProvider(VISUEL)).run(pw_page, case, tmp_path / "rapport")
     assert result.status == "FAIL"
     visual = result.steps[2].result
-    assert visual.check is False and visual.by_ai and visual.detail.startswith("Avis de l'IA sur la capture d'écran (non conforme)")
+    assert visual.check is False and visual.by_ai and visual.detail.startswith("Avis d'Oracle sur la capture d'écran (non conforme)")
 
     code = generate_script(result)
     assert "# À automatiser : vérification visuelle faite par l'IA (non conforme) : Chaque produit a sa propre image" in code
@@ -321,14 +324,19 @@ def test_verification_visuelle(pw_page, pw_browser, demo_url, tmp_path):
         context.close()
 
 
-def test_verification_visuelle_sans_vision(pw_page, demo_url, tmp_path):
-    scenario = [VISUEL[1], {"action": "finish", "args": {"status": "PASS", "summary": "ok"}}]
-    result = Agent(ScriptedProvider(scenario)).run(pw_page, make_case(demo_url), tmp_path / "rapport")
-    assert not result.steps[1].result.ok and "demande la vision" in result.steps[1].result.detail
+def test_verification_visuelle_hors_d_un_test_de_l_agent(pw_page, demo_url):
+    """Hors d'un test mené par l'agent, il n'y a pas d'Oracle à qui demander : l'action le dit, sans rien juger."""
+    from agent.actions import Action
+    from agent.browser import execute, observe
+
+    pw_page.goto(f"{demo_url}/index.html")
+    seule = execute(pw_page, Action("check_visual", {"expected": "Le logo s'affiche"}, ""), observe(pw_page))
+    assert not seule.ok and seule.check is None and "passe par Oracle" in seule.detail
 
 
 def test_pass_seulement_visuel_signale(pw_page, demo_url, tmp_path):
-    scenario = [{"action": "check_visual", "args": {"expected": "Le logo s'affiche", "seen": "Le titre est visible", "ok": True}},
+    scenario = [{"action": "check_visual", "args": {"expected": "Le logo s'affiche"}},
+                {"raw": json.dumps({"conforme": True, "constat": "Le titre est visible"}, ensure_ascii=False)},
                 {"action": "finish", "args": {"status": "PASS", "summary": "Page conforme."}}]
-    result = Agent(ScriptedProvider(scenario), vision=True).run(pw_page, make_case(demo_url), tmp_path / "rapport")
+    result = Agent(ScriptedProvider(scenario)).run(pw_page, make_case(demo_url), tmp_path / "rapport")
     assert result.status == "PASS" and result.summary.startswith("PASS fondé uniquement sur l'avis visuel de l'IA")

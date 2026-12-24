@@ -22,6 +22,8 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 
 Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
 
+Il règle ses problèmes lui-même. Un résultat qui ne se vérifie qu'à l'œil (une image cassée, une couleur) ? Il le fait regarder par **Oracle**, son second agent IA, au lieu de s'arrêter sur « je ne vois pas l'écran ». Un cas qui reprend une session pas encore enregistrée ? Il lance d'abord le cas qui l'enregistre.
+
 ## Essaie-le en 5 minutes, sans clé d'API
 
 Il te faut Python 3.10 ou plus.
@@ -96,7 +98,8 @@ Sur plusieurs jours, la même page montre la tendance, les cas dont le verdict c
 - Aucune vérification ? Pas de « réussi ».
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
-- Plus de 700 tests automatiques vérifient Alfred lui-même.
+- Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle.
+- Plus de 800 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 

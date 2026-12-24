@@ -187,6 +187,7 @@ class Execution:
     duree_s: float = 0.0  # exécution par l'agent, sans la rédaction de la fiche d'anomalie
     appels: int = 0  # appels au modèle, diagnostic de la fiche d'anomalie compris
     vision: bool = False
+    oracle: bool = False  # Oracle, l'agent de vision, a regardé l'écran pendant l'exécution
     memoire: int = 0  # étapes rejouées depuis la mémoire, sans le modèle
     echecs: list[str] = field(default_factory=list)  # vérifications en échec
     diagnostic: dict | None = None  # avis de l'IA sur l'échec
@@ -252,6 +253,7 @@ def execution_depuis(data: object, dossier: str, code_obligatoire: bool = True) 
         duree_s=_reel(data.get("duree_s")),
         appels=_entier(data.get("appels_modele")),
         vision=data.get("vision") is True,
+        oracle=isinstance(data.get("oracle"), dict) and bool(data["oracle"].get("etapes")),
         memoire=_entier(data.get("etapes_rejouees_depuis_la_memoire")),
         echecs=[str(e) for e in echecs] if isinstance(echecs, list) else [],
         diagnostic=diagnostic if isinstance(diagnostic, dict) else None,
@@ -328,8 +330,8 @@ def _remarques(cas: CasAttendu, execution: Execution | None, nombre: int) -> lis
         remarques.append(f"{nombre} exécutions, celle{quand} est retenue")
     if execution.interrompue:
         remarques.append(f"interrompue : {execution.conclusion}")
-    if cas.vision and not execution.vision:
-        remarques.append("lancé sans --vision, alors que le cas en a besoin")
+    if cas.vision and not execution.vision and not execution.oracle:
+        remarques.append("lancé sans que l'écran soit regardé (ni --vision, ni Oracle), alors que le cas se vérifie à l'œil")
     if execution.memoire:
         remarques.append(f"{execution.memoire} étape(s) rejouée(s) depuis la mémoire : relancer avec --sans-memoire "
                          "pour mesurer le modèle")

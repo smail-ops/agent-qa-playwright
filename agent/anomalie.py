@@ -235,12 +235,16 @@ def parse_diagnosis(raw: str) -> dict:
 
 
 def _failure_capture(run: RunResult) -> list[tuple[str, bytes]]:
-    """Avec la vision, le modèle voit aussi la capture de l'étape qui échoue."""
-    if not run.vision or not run.steps:
+    """Le modèle revoit la capture que l'IA a déjà reçue à l'étape qui échoue : celle d'Oracle, ou celle du pilote
+    avec la vision. Les données personnelles y sont cachées.
+
+    Jamais la capture du rapport (step.screenshot) : elle n'est pas masquée, elle ne part donc pas à l'IA.
+    """
+    if not run.steps:
         return []
     step = run.steps[_failure_index(run)]
     try:
-        return [("image/png", (run.out_dir / step.screenshot).read_bytes())] if step.screenshot else []
+        return [("image/jpeg", (run.out_dir / step.vu).read_bytes())] if getattr(step, "vu", None) else []
     except OSError:
         return []
 

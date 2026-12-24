@@ -3,7 +3,7 @@ URL : https://www.saucedemo.com/
 
 ## Préconditions
 L'utilisateur « problem_user » existe, avec le mot de passe « secret_sauce ».
-Ce cas se lance avec la vision : l'agent doit voir les photos des produits.
+Les photos des produits se vérifient à l'œil.
 
 ## Étapes
 1. Saisir « problem_user » dans le champ Username

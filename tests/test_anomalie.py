@@ -159,13 +159,16 @@ def test_diagnostic_normalise():
     assert data == {"nature": "bug", "gravite": "majeure", "titre": "T", "explication": "E", "suggestion": "S", "sources": []}
 
 
-def test_diagnostic_avec_la_vision(echec):
-    """Avec la vision, le modèle voit aussi la capture de l'étape qui échoue."""
-    echec.vision = True
+def test_diagnostic_jamais_la_capture_brute_du_rapport(echec):
+    """La capture d'une étape, dans le rapport, n'est pas masquée : elle ne part pas à l'IA, même avec la vision.
+
+    Le diagnostic revoit seulement la capture que l'IA a déjà reçue, données personnelles cachées (test_oracle.py).
+    """
+    echec.vision = True  # mais aucune capture masquée n'a été gardée pour l'étape qui échoue
+    assert echec.steps[-1].screenshot and (echec.out_dir / echec.steps[-1].screenshot).read_bytes().startswith(b"\x89PNG")
     modele = FauxModele(json.dumps(DIAGNOSTIC, ensure_ascii=False))
     diagnose(echec, modele)
-    assert [mime for mime, _ in modele.images] == ["image/png"]
-    assert modele.images[0][1].startswith(b"\x89PNG")
+    assert modele.images == []
 
 
 def test_etapes_pour_reproduire_avec_cadre_fenetre_et_attente():

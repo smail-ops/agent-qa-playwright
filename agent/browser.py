@@ -980,8 +980,10 @@ def step_screenshot(page: Page, path: Path, action: Action | None = None, result
                     continue
 
 
-def vision_screenshot(page: Page, observation: Observation, known: str = "", secrets: list[str] = ()) -> bytes:
-    """La capture JPEG envoyée au modèle avec la vision : les données personnelles sont sous un rectangle noir.
+def vision_screenshot(page: Page, observation: Observation, known: str = "", secrets: list[str] = (),
+                      entiere: bool = False) -> bytes:
+    """La capture JPEG envoyée au modèle (le pilote avec la vision, ou Oracle) : les données personnelles sont sous
+    un rectangle noir. entiere : toute la page, pas seulement ce qui est à l'écran.
 
     Ce sont les mêmes que celles masquées dans le texte (e-mails, téléphones, cartes, IBAN, noms, adresses),
     sauf celles que le cas de test donne lui-même (known) : l'agent doit pouvoir les vérifier. Les mots de passe
@@ -1004,7 +1006,7 @@ def vision_screenshot(page: Page, observation: Observation, known: str = "", sec
         if _personal_field(element, known):
             masks.append((observation.frames.get(element.ref) or page.main_frame).locator(f'[{REF_ATTR}="{element.ref}"]'))
     try:
-        return page.screenshot(type="jpeg", quality=55, mask=masks, mask_color="#000000")
+        return page.screenshot(type="jpeg", quality=55, mask=masks, mask_color="#000000", full_page=entiere)
     finally:
         for scope in scopes:
             try:
@@ -1464,12 +1466,8 @@ def _run(page: Page, action: Action, observation: Observation | None, timeout_ms
             return ActionResult(True, f"Texte « {text} » présent{place}", check=True, value=exact, frame=path,
                                 in_shadow=in_shadow)
 
-        if action.name == "check_visual":  # avis du modèle sur la capture d'écran qu'il a reçue
-            if observation is None or observation.screenshot is None:
-                return ActionResult(False, "La vérification visuelle demande la vision (option --vision, ou case Vision dans Alfred)")
-            verdict = "conforme" if args["ok"] else "non conforme"
-            return ActionResult(True, f"Avis de l'IA sur la capture d'écran ({verdict}) : {args['seen']}",
-                                check=args["ok"], by_ai=True)
+        if action.name == "check_visual":  # c'est Oracle qui regarde : l'agent lui pose la question (runner.py)
+            return ActionResult(False, "La vérification visuelle passe par Oracle, pendant un test mené par l'agent")
 
         if action.name == "check_order":
             ok, detail, _ = _poll(page, lambda: _order(visible_text(page), args["texts"]))

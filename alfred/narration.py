@@ -97,7 +97,7 @@ def action_speech(action: Action, element: Element | None = None, number: int = 
     if action.name == "check_state":
         return f"Je vérifie que {element_name(element)} est {state_word(args['state'], element)}."
     if action.name == "check_visual":
-        return f"Je regarde l'écran : {args['expected']}."
+        return f"Ce résultat se vérifie à l'œil : {args['expected']}."
     return ""
 
 
@@ -128,6 +128,11 @@ def memory_speech(steps: int) -> str:
 def heal_speech(number: int, provider_label: str) -> str:
     """Annonce de l'auto-réparation : le site a changé, le modèle prend le relais."""
     return f"Le site a changé à l'étape {number}. Je demande à {provider_label} de trouver le nouveau chemin."
+
+
+def oracle_speech() -> str:
+    """Un résultat se vérifie à l'œil : l'agent de vision regarde l'écran."""
+    return "Je demande à Oracle de regarder l'écran."
 
 
 def analysis_speech() -> str:
@@ -245,6 +250,39 @@ def relaunch_speech(titles: list[str], skipped: int = 0) -> str:
 
 def nothing_to_relaunch_speech() -> str:
     return "Aucun test en échec dans les derniers résultats : il n'y a rien à relancer."
+
+
+# --- Solution appliquée : la session que le cas reprend n'est pas enregistrée ------------------------
+
+
+def prerequisite_speech(session: str, prealable: str, demande: str) -> str:
+    """Annonce de la solution : le cas qui enregistre la session est joué d'abord."""
+    return (f"La session « {session} » n'est pas encore enregistrée. Je lance d'abord {_code(prealable)}, qui l'enregistre, "
+            f"puis {_code(demande)}.")
+
+
+def prerequisite_note(session: str, prealable: str, demande: str, position: int) -> str:
+    """La ligne du journal, pour chacune des deux missions."""
+    if position == 1:
+        return (f"Solution appliquée : la session « {session} » manquait. {_code(prealable)} est lancé d'abord pour l'enregistrer, "
+                f"puis {_code(demande)}.")
+    return f"Cas demandé : {_code(demande)}, avec la session « {session} » enregistrée à l'instant par {_code(prealable)}."
+
+
+def prerequisite_next_speech(session: str, prealable: str, demande: str, position: int, reussi: bool, suite: bool) -> str:
+    """Après le cas préalable : la suite, ou pourquoi il n'y en a pas. Après le cas demandé : rien, son verdict suffit."""
+    if position > 1:
+        return ""
+    if suite:
+        return f"La session « {session} » est enregistrée. Je lance maintenant {_code(demande)}."
+    if reussi:  # arrêt demandé entre les deux
+        return f"Je ne lance pas {_code(demande)}, comme demandé."
+    return f"{_code(prealable)} n'a pas réussi : la session « {session} » n'est pas enregistrée, je ne lance pas {_code(demande)}."
+
+
+def prerequisite_trace(session: str, prealable: str) -> str:
+    """La trace gardée dans le rapport du cas demandé."""
+    return f"La session « {session} » manquait : {_code(prealable)} a été lancé d'abord pour l'enregistrer."
 
 
 def series_start_speech(position: int, total: int) -> str:

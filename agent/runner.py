@@ -41,7 +41,8 @@ from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, ope
                       watch_clicks)
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
 from .memoire import Memory, replay_action
-from .prompts import SYSTEM_PROMPT, VISION_PROMPT, build_user_message
+from . import oracle as _oracle  # l'agent a un réglage « oracle » : le module porte un autre nom ici
+from .prompts import build_user_message, system_prompt
 from .providers import Provider, ProviderError, RateLimitError, RefusalError
 from .testcase import TestCase
 
@@ -61,6 +62,7 @@ class Step:
     observation_s: float = 0.0  # lecture de la page, avant de demander au modèle
     ia_s: float = 0.0  # attente de la réponse du modèle (0 : mémoire, ou étape faite par le programme)
     action_s: float = 0.0  # l'action dans le navigateur, capture comprise
+    vu: str | None = None  # vérification visuelle : la capture qu'Oracle a reçue, données personnelles cachées
 
 
 @dataclass
@@ -104,6 +106,9 @@ class RunResult:
     api_calls: list | None = None  # appels d'API faits par la page (fetch, XMLHttpRequest), voir postman.py
     postman_path: Path | None = None  # collection Postman de ces appels
     postman_env_path: Path | None = None  # son environnement ({{baseUrl}}, variables secrètes vides)
+    regards: list | None = None  # numéros des étapes où Oracle a regardé l'écran : une capture est partie à l'IA
+    oracle: str = ""  # le modèle qui a regardé, par exemple « claude (claude-sonnet-5-6) »
+    solutions: list | None = None  # ce que l'agent a réglé lui-même avant ce test (session manquante enregistrée d'abord)
 
     @property
     def checks(self) -> list[Step]:
@@ -169,6 +174,7 @@ class Agent:
         memory: Memory | None = None,
         vision: bool = False,
         accept_cookies: bool = True,
+        oracle: bool = True,
     ):
         self.provider = provider
         self.max_steps = max_steps
@@ -181,7 +187,11 @@ class Agent:
         self.vision = vision  # le modèle reçoit aussi la capture d'écran de la page
         self.accept_cookies = accept_cookies  # bandeau de cookies accepté par le programme (sauf cas qui en parle)
         self._cookies_on = accept_cookies
-        self.system_prompt = SYSTEM_PROMPT + (VISION_PROMPT if vision else "")
+        # Oracle, l'agent de vision : il regarde l'écran quand un résultat se vérifie à l'œil (False : aucune capture ne part)
+        self.oracle = oracle
+        self._oeil: Provider | None = None  # le modèle d'Oracle, choisi au premier regard
+        self._regards: list[int] = []
+        self.system_prompt = system_prompt(vision, oracle)
         self.model_calls = 0
         self.page: Page | None = None  # onglet où agit l'agent : il change quand un clic ouvre un nouvel onglet
         self._closed_shadows = 0
@@ -253,7 +263,15 @@ class Agent:
         # Une adresse, une saisie ou un fichier joint hors des sites du cas : le programme refuse, quoi que le
         # modèle (ou la page qu'il lit) ait demandé
         refus = self.bornes.refus(action, _lieu(page, action, observation))
-        result = ActionResult(False, refus) if refus else execute(page, self.coffre.reveal_action(action), observation)
+        vu, regard_s = None, 0.0
+        if refus:
+            result = ActionResult(False, refus)
+        elif action.name == "check_visual":  # ce qui se vérifie à l'œil : Oracle regarde, le programme note son avis
+            avant = time.monotonic()
+            result, vu = self._regard(page, action, observation, out_dir, number)
+            regard_s = time.monotonic() - avant
+        else:
+            result = execute(page, self.coffre.reveal_action(action), observation)
         # Comme l'action, le résultat ne garde que le repère : une vérification qui porte sur le mot de passe
         # (« le champ affiche le mot de passe saisi ») ne l'écrit ni dans le rapport, ni dans les tests générés
         result.detail = self.coffre.hide(result.detail)
@@ -268,13 +286,61 @@ class Agent:
                 shutil.copyfile(DATA_DIR / action.args["file"], out_dir / action.args["file"])
             except OSError:
                 pass
+        if vu is None and self.vision and observation is not None and observation.screenshot and (
+                result.check is False or not result.ok):
+            # Ce que le pilote a vu à l'étape qui échoue, données personnelles cachées : c'est cette capture, et pas celle
+            # du rapport, que le diagnostic pourra revoir (anomalie.py)
+            vu = f"captures/etape-{number:02d}-ia.jpg"
+            try:
+                (out_dir / vu).write_bytes(observation.screenshot)
+            except OSError:
+                vu = None
         screenshot = f"captures/etape-{number:02d}.png"
         try:  # après une vérification, la capture montre ce qui a été vérifié, surligné
             step_screenshot(page, out_dir / screenshot, action, result, observation)
         except PlaywrightError:
             screenshot = None
-        temps = temps or {"debut_s": debut - self._depart}
-        return Step(number, action, result, screenshot, raw, source, action_s=time.monotonic() - debut, **temps)
+        temps = dict(temps or {"debut_s": debut - self._depart})
+        temps["ia_s"] = temps.get("ia_s", 0.0) + regard_s  # le regard d'Oracle est du temps d'IA, pas de navigateur
+        return Step(number, action, result, screenshot, raw, source, action_s=time.monotonic() - debut - regard_s, vu=vu,
+                    **temps)
+
+    def _regard(self, page: Page, action: Action, observation: Observation | None, out_dir: Path,
+                number: int) -> tuple[ActionResult, str | None]:
+        """Une vérification visuelle : le programme prend la capture, Oracle la regarde. Renvoie (résultat, capture vue).
+
+        Oracle n'a pas de mains : de sa réponse, le programme ne garde que « conforme » et un constat (voir oracle.py).
+        """
+        if not self.oracle:
+            return ActionResult(False, _oracle.INTERDIT), None
+        if len(self._regards) >= _oracle.MAX_REGARDS:
+            return ActionResult(False, _oracle.LIMITE), None
+        try:
+            if self._oeil is None:
+                self._oeil = _oracle.fournisseur(self.provider)
+            capture = vision_screenshot(page, observation or self._observe(page), self.case.text,
+                                        list(self.coffre.secrets.values()), entiere=_oracle.hauteur_de_capture(page) is not None)
+        except (PlaywrightError, ProviderError) as exc:
+            return ActionResult(False, f"{_oracle.NOM} n'a pas pu regarder l'écran : {str(exc).splitlines()[0][:160]}"), None
+        vu = f"captures/etape-{number:02d}-oracle.jpg"  # ce qui part à l'IA est gardé avec le rapport
+        try:
+            (out_dir / vu).write_bytes(capture)
+        except OSError:
+            vu = None
+        self._regards.append(number)
+        self._emit("oracle", number=number, expected=action.args["expected"], model=_oracle.libelle(self._oeil))
+        try:
+            regard = _oracle.regarder(self._oeil, capture, self.coffre.hide(action.args["expected"]), self._sleep)
+        except _oracle.OracleError as exc:  # il a répondu, mais pas dans la forme attendue
+            self.model_calls += 1
+            return ActionResult(False, f"Réponse d'{_oracle.NOM} inutilisable : {exc}"), vu
+        except ProviderError as exc:
+            return ActionResult(False, f"{_oracle.NOM} n'a pas pu répondre : {exc}"), vu
+        self.model_calls += 1
+        if regard.conforme is None:  # ni réussite ni échec : le pilote peut faire défiler la page et redemander
+            return ActionResult(False, f"{_oracle.NOM} ne peut pas trancher : {regard.constat}"), vu
+        return ActionResult(True, f"Avis d'{_oracle.NOM} sur la capture d'écran ({regard.verdict}) : {regard.constat}",
+                            check=regard.conforme, by_ai=True), vu
 
     def _temps(self, debut: float, lu: float, repondu: float | None = None) -> dict:
         """Le temps d'une étape avant son action : quand elle a commencé, la lecture de la page, la réponse du modèle."""
@@ -338,6 +404,7 @@ class Agent:
 
     def run(self, page: Page, case: TestCase, out_dir: Path) -> RunResult:
         self.model_calls, self.page, self._closed_shadows, self.interruption = 0, page, 0, None
+        self._regards, self._oeil = [], None
         # {unique} : une valeur propre à cette exécution. Le modèle lit le cas avec cette valeur (model_case) ;
         # la mémoire et les tests générés, eux, gardent {unique} (case reste le cas tel qu'il est écrit).
         self.unique = valeur_unique() if contient(case.text) or contient(case.url) else None
@@ -456,4 +523,6 @@ class Agent:
             unique=self.unique,
             interruption=self.interruption,
             conclusion=conclusion,
+            regards=list(self._regards),
+            oracle=_oracle.libelle(self._oeil) if self._regards and self._oeil is not None else "",
         )

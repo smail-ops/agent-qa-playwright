@@ -50,6 +50,7 @@ export function suivre(id) {
   recu("memory", surMemoire);
   recu("heal", surReparation);
   recu("analysis", surAnalyse);
+  recu("oracle", surOracle);
   recu("done", (d) => { surFin(d); source.close(); suivant(d); });
   recu("fault", (d) => { surPanne(d); source.close(); suivant(d); });
   source.onerror = () => {
@@ -70,6 +71,7 @@ function surDebut(d) {
   majChrono();
   changerEtat("observe");
   if (d.serie && d.serie.mode === "stabilite") ajouterNote(`Test de stabilité : passage ${d.serie.position} sur ${d.serie.total}.`);
+  else if (d.serie && d.serie.note) ajouterNote(d.serie.note);  // solution appliquée : le cas qui enregistre la session, d'abord
   else if (d.serie) ajouterNote(`Relance des tests en échec : test ${d.serie.position} sur ${d.serie.total}, ${d.title}.`);
   if (d.navigateur && (d.navigateur !== "chromium" || d.appareil)) ajouterNote(`Navigateur : ${d.navigateur_libelle}.`);
   annoncer(d.say, { important: true, parler: recent(d) });
@@ -113,6 +115,13 @@ function surMemoire(d) {
 // Le site a changé : le modèle reprend la main à cette étape (auto-réparation).
 function surReparation(d) {
   ajouterNote(`Étape ${d.number} : ${d.reason}. Le modèle prend le relais pour réparer le parcours.`, "alerte");
+  annoncer(d.say, { important: true, parler: recent(d) });
+}
+
+// Un résultat se vérifie à l'œil : Oracle, l'agent de vision, regarde l'écran. Le journal dit qu'une capture part à l'IA.
+function surOracle(d) {
+  const modele = String(d.model || "").replace(" (", ", ").replace(/\)$/, "");
+  ajouterNote(`Étape ${d.number} : Oracle regarde l'écran (${modele}). Une capture part à l'IA, données personnelles cachées.`);
   annoncer(d.say, { important: true, parler: recent(d) });
 }
 
@@ -189,6 +198,13 @@ function ajouterEtape(d, type) {
   else bouton.disabled = true;
   bouton.dataset.numero = d.number;
   item.append(bouton);
+  if (d.vu) {  // ce qu'Oracle a reçu, données personnelles cachées : le testeur peut le voir
+    const lien = element("a", "etape-vu", d.action === "check_visual" ? "Capture vue par Oracle" : "Capture vue par l'IA");
+    lien.href = d.vu;
+    lien.target = "_blank";
+    lien.rel = "noopener";
+    item.append(lien);
+  }
   $("etapes").append(item);
   setTimeout(() => item.classList.remove("nouvelle"), 1000);
   // Sur grand écran, le journal défile seul. Sur un écran étroit, la page ne bouge pas : on garde le cadran sous les yeux.

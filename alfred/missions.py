@@ -64,13 +64,17 @@ class Serie:
     total: int
     stop: threading.Event = field(default_factory=threading.Event)
     results: list[tuple[str, str]] = field(default_factory=list)  # (cas, statut) de chaque mission terminée
-    mode: str = "relance"  # relance ou stabilite
+    mode: str = "relance"  # relance, stabilite ou prerequis
     passages: list[dict] = field(default_factory=list)  # test de stabilité : ce qu'a donné chaque passage
+    # prerequis : le cas demandé reprend une session qui manque ; le cas qui l'enregistre est joué d'abord
+    session: str = ""
+    prealable: str = ""  # titre du cas joué d'abord
+    demande: str = ""  # titre du cas demandé
 
 
 @dataclass
 class Options:
-    """Réglages communs aux missions : fenêtre, pause, mémoire, vision, navigateur et appareil."""
+    """Réglages communs aux missions : fenêtre, pause, mémoire, vision, navigateur, appareil et Oracle."""
 
     headed: bool = False
     pause_s: float = 0.0
@@ -78,13 +82,15 @@ class Options:
     vision: bool = False
     navigateur: str = "chromium"
     appareil: str | None = None
+    oracle: bool = True  # l'agent de vision regarde l'écran quand il le faut (False : aucune capture ne part à l'IA)
 
 
 class Mission:
     def __init__(self, case: TestCase, provider: Provider, out_dir: Path, headed: bool, pause_s: float, max_steps: int,
                  memory: Memory | None = None, vision: bool = False, navigateur: str = "chromium",
-                 appareil: str | None = None, serie: Serie | None = None, position: int = 0):
+                 appareil: str | None = None, serie: Serie | None = None, position: int = 0, oracle: bool = True):
         self.id = out_dir.name
+        self.oracle = oracle  # Oracle peut regarder l'écran pour une vérification visuelle
         self.case = case
         self.provider = provider
         self.out_dir = out_dir
@@ -153,7 +159,8 @@ class MissionManager:
         """Une mission prête à partir, son dossier réservé ; elle devient la mission en cours (verrou pris)."""
         memory = memory_for(provider, self.memory_dir) if options.use_memory else None
         mission = Mission(case, provider, new_out_dir(self.reports_dir, case), options.headed, options.pause_s,
-                          self.max_steps, memory, options.vision, options.navigateur, options.appareil, serie, position)
+                          self.max_steps, memory, options.vision, options.navigateur, options.appareil, serie, position,
+                          oracle=options.oracle)
         mission.out_dir.mkdir(parents=True)  # réserve le nom du dossier
         self.missions[mission.id] = mission
         self.current = mission
@@ -161,22 +168,26 @@ class MissionManager:
 
     def start(self, case: TestCase, provider: Provider, headed: bool = False, pause_s: float = 0.0,
               use_memory: bool = True, vision: bool = False, navigateur: str = "chromium",
-              appareil: str | None = None) -> Mission:
-        options = Options(headed, pause_s, use_memory, vision, navigateur, appareil)
+              appareil: str | None = None, oracle: bool = True) -> Mission:
+        options = Options(headed, pause_s, use_memory, vision, navigateur, appareil, oracle)
         with self._lock:
             self._busy()
             mission = self._create(case, provider, options)
         threading.Thread(target=self._run, args=(mission,), name=f"mission-{mission.id}", daemon=True).start()
         return mission
 
-    def start_series(self, items: list[tuple[TestCase, Provider]], options: Options, mode: str = "relance") -> Mission:
-        """Lance les missions l'une après l'autre (au plus MAX_SERIES). Renvoie la première, déjà partie."""
+    def start_series(self, items: list[tuple[TestCase, Provider]], options: Options, mode: str = "relance",
+                     session: str = "") -> Mission:
+        """Lance les missions l'une après l'autre (au plus MAX_SERIES). Renvoie la première, déjà partie.
+
+        mode « prerequis » : deux missions, le cas qui enregistre la session manquante, puis le cas demandé.
+        """
         items = items[:MAX_SERIES]
         if not items:
             raise ValueError("Aucun cas à relancer.")
         with self._lock:
             self._busy()
-            serie = Serie(len(items), mode=mode)
+            serie = Serie(len(items), mode=mode, session=session, prealable=items[0][0].title, demande=items[-1][0].title)
             first = self._create(*items[0], options, serie, 1)
         threading.Thread(target=self._run_series, args=(first, items, options), name=f"serie-{first.id}",
                          daemon=True).start()
@@ -205,7 +216,12 @@ class MissionManager:
             start["serie"] = {"position": mission.position, "total": mission.serie.total}
             if mission.serie.mode != "relance":
                 start["serie"]["mode"] = mission.serie.mode
-            say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
+            if mission.serie.mode == "prerequis":  # la solution est déjà annoncée : pas de « Test 1 sur 2 »
+                serie = mission.serie
+                start["serie"].update(session=serie.session, pour=serie.demande,
+                                      note=narration.prerequisite_note(serie.session, serie.prealable, serie.demande, mission.position))
+            else:
+                say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
         mission.emit(
             "start",
             title=mission.case.title,
@@ -237,6 +253,8 @@ class MissionManager:
                 navigateur=mission.navigateur,
                 appareil=mission.appareil,
                 sessions_dir=self.sessions_dir,
+                oracle=mission.oracle,
+                solutions=self._solutions(mission),
             )
         except Exception as exc:  # navigateur absent, erreur inattendue... : la page doit le savoir
             message = f"{type(exc).__name__} : {exc}".strip()
@@ -255,15 +273,25 @@ class MissionManager:
                 mission.serie.passages.append(stabilite.passage(result))
                 if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session", "refus"):
                     mission.serie.stop.set()  # inutile d'insister : le passage suivant s'arrêterait au même point
+                if mission.serie.mode == "prerequis" and mission.position == 1 and result.status != "PASS":
+                    mission.serie.stop.set()  # la session n'est pas enregistrée : le cas demandé se bloquerait au même endroit
             following_mission = following() if following is not None else None
             done = self._done(mission, result)
             info = self._series_info(mission, following_mission)
             if info:  # la phrase du verdict annonce la suite, ou le bilan de la série
-                done["say"] = done["say"] + " " + info["serie"].pop("say")
+                done["say"] = (done["say"] + " " + info["serie"].pop("say")).strip()
             mission.emit("done", **done, **info)
         finally:
             mission.finish()
         return following_mission
+
+    @staticmethod
+    def _solutions(mission: Mission) -> list[str]:
+        """Ce qu'Alfred a réglé lui-même avant cette mission : le rapport en garde la trace."""
+        serie = mission.serie
+        if serie is not None and serie.mode == "prerequis" and mission.position == 2:
+            return [narration.prerequisite_trace(serie.session, serie.prealable)]
+        return []
 
     @staticmethod
     def _series_info(mission: Mission, following: Mission | None) -> dict:
@@ -274,6 +302,11 @@ class MissionManager:
         info = {"position": mission.position, "total": serie.total, "suivante": following.id if following else None}
         if serie.mode != "relance":
             info["mode"] = serie.mode
+        if serie.mode == "prerequis":  # ni « test suivant », ni bilan de relance : la solution, puis le verdict du cas demandé
+            reussi = bool(serie.results) and serie.results[0][1] == "PASS"
+            info["say"] = narration.prerequisite_next_speech(serie.session, serie.prealable, serie.demande, mission.position,
+                                                             reussi, following is not None)
+            return {"serie": info}
         if following is not None:
             info["say"] = narration.series_next_speech(following.position, serie.total)
         else:
@@ -304,6 +337,8 @@ class MissionManager:
             mission.emit("memory", steps=data["steps"], saved_at=data.get("saved_at"), say=narration.memory_speech(data["steps"]))
         elif kind == "analysis":  # test en échec : le modèle rédige son diagnostic
             mission.emit("analysis", say=narration.analysis_speech())
+        elif kind == "oracle":  # un résultat se vérifie à l'œil : l'agent de vision regarde, une capture part à l'IA
+            mission.emit("oracle", number=data["number"], model=data["model"], say=narration.oracle_speech())
         elif kind == "heal":  # le site a changé : le modèle reprend la main à cette étape
             label = PROVIDER_LABELS.get(mission.provider.name, mission.provider.name)
             mission.emit("heal", number=data["number"], reason=data["reason"], say=narration.heal_speech(data["number"], label))
@@ -320,6 +355,7 @@ class MissionManager:
             "check": step.result.check,
             "detail": step.result.detail,
             "screenshot": mission.url(step.screenshot) if step.screenshot else None,
+            "vu": mission.url(step.vu) if step.vu else None,  # la capture que l'IA a reçue (Oracle), données personnelles cachées
             "memory": step.source == "memoire",
             "programme": step.source == "programme",  # bandeau de cookies accepté sans IA
             "say": narration.step_speech(step),

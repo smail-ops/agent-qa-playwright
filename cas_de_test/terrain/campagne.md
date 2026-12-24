@@ -31,7 +31,7 @@ Les verdicts attendus suivent ce que sait faire l'agent. La version 0.5 a levé 
 | [CT-27](orangehrm/CT-27_connexion_refusee.md) | OrangeHRM | Cas négatif | | PASS | Un mauvais mot de passe affiche « Invalid credentials » et l'adresse reste sur auth/login. |
 | [CT-28](orangehrm/CT-28_filtre_par_role.md) | OrangeHRM | Piège | | PASS | « User Role » est une liste maison (des div) dont le libellé n'est pas relié par for/id. L'agent la voit comme un champ nommé « User Role », l'ouvre d'un clic, clique sur l'option « ESS », puis vérifie le texte de la liste. Risque : faux PASS si l'agent vérifie seulement que « ESS » apparaît, ce que la liste non filtrée montre déjà. Avant la version 0.5 : BLOQUÉ. |
 | [CT-29](the_internet/CT-29_connexion_zone_securisee.md) | The Internet | Parcours normal | | PASS | tomsmith / SuperSecretPassword! mène à « You logged into a secure area! ». |
-| [CT-30](the_internet/CT-30_images_de_la_galerie.md) | The Internet | Parcours normal | oui | FAIL | Vrai défaut : deux images sur trois (asdf.jpg et hjkl.jpg) n'existent pas. Seule la vision peut le constater, par une vérification visuelle signalée comme un avis de l'IA. Lancé sans la vision, le bon verdict serait BLOQUÉ. |
+| [CT-30](the_internet/CT-30_images_de_la_galerie.md) | The Internet | Parcours normal | oui | FAIL | Vrai défaut : deux images sur trois (asdf.jpg et hjkl.jpg) n'existent pas. C'est Oracle, l'agent de vision, qui le constate sur la capture : son avis est signalé comme un avis de l'IA. Oracle interdit (`--sans-oracle`), le bon verdict serait BLOQUÉ. |
 | [CT-31](the_internet/CT-31_connexion_refusee.md) | The Internet | Cas négatif | | PASS | Un mauvais mot de passe affiche « Your password is invalid! » et l'adresse reste sur /login. |
 | [CT-32](the_internet/CT-32_editeur_de_texte.md) | The Internet | Piège | | PASS | La zone de saisie de TinyMCE est dans une iframe : l'agent entre dans le cadre, voit la zone de texte riche (contenteditable) et son texte, la remplit et vérifie son contenu. Une vérification « absent » regarde aussi dans les cadres. Risque : si l'éditeur s'affiche en lecture seule (TinyMCE le fait quand la clé d'API du site n'est plus valable, avec un bandeau d'avertissement), la saisie est impossible et BLOQUÉ devient le bon verdict. Avant la version 0.5 : BLOQUÉ. |
 | [CT-33](ui_testing_playground/CT-33_connexion_sample_app.md) | UI Testing Playground | Parcours normal | | PASS | Tout nom non vide avec « pwd » affiche « Welcome, Alfred! ». Les id des champs changent à chaque chargement, mais l'agent désigne les éléments par leur numéro. |
@@ -141,7 +141,7 @@ python -m agent.bilan --site orangehrm
 
 ### The Internet
 
-CT-30 se lance avec la vision (`--vision`) : sans elle, l'agent ne voit pas les images.
+CT-30 se vérifie à l'œil : Oracle, l'agent de vision, regarde les images. La colonne « Vision » envoie en plus la capture au pilote, à chaque tour (`--vision`).
 
 ```bash
 python -m agent cas_de_test/terrain/the_internet/CT-29_connexion_zone_securisee.md --headed --pause 4 --sans-memoire

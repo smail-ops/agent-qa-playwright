@@ -2,7 +2,7 @@
 URL : https://the-internet.herokuapp.com/broken_images
 
 ## Préconditions
-Ce cas se lance avec la vision : l'agent doit voir les images de la page.
+Les images de la page se vérifient à l'œil.
 
 ## Étapes
 1. Regarder les trois images affichées sous le titre de la page

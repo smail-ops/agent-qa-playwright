@@ -8,6 +8,7 @@ Routes :
     POST /api/cases                     enregistre un cas de test écrit dans la page
     POST /api/missions                  lance une mission (« memoire »: false pour tout refaire avec l'IA,
                                         « vision »: true pour envoyer aussi la capture d'écran au modèle,
+                                        « oracle »: false pour interdire à l'agent de vision de regarder l'écran,
                                         « navigateur »: chromium, firefox ou webkit, « appareil »: "iPhone 15"...)
     POST /api/relance                   relance, l'un après l'autre, les cas dont la dernière exécution n'a pas réussi
     POST /api/propositions/stories      analyse un site et propose des user stories (critères en Gherkin)
@@ -51,6 +52,7 @@ from playwright.sync_api import Error as PlaywrightError
 from agent import documentation, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
 from agent.bilan import lire_executions
+from agent.execution import missing_session
 from agent.memoire import Memory
 from agent.navigateur import choisir
 from agent.propositions import (
@@ -93,7 +95,7 @@ CASE_CODE = re.compile(r"\s*([A-Z]{2,}-\d+)\b")
 MAX_BODY = 200_000  # octets
 MAX_PAUSE = 30.0  # secondes
 TEXT = "text/plain; charset=utf-8"
-MISSION_FILE_TYPES = {".png": "image/png", ".md": TEXT, ".py": TEXT, ".robot": TEXT, ".feature": TEXT,
+MISSION_FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".md": TEXT, ".py": TEXT, ".robot": TEXT, ".feature": TEXT,
                       ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8"}
 REPORT_PAGE = "rapport.html"  # la seule page HTML servie dans le dossier d'une exécution (report_html.py)
 POSTMAN_FILES = (".postman_collection.json", ".postman_environment.json")  # les seuls .json servis (pas resultat.json)
@@ -456,7 +458,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             raise ValueError(str(exc)[:1].upper() + str(exc)[1:]) from None
         return Options(headed=bool(body.get("headed")), pause_s=min(max(float(body.get("pause") or 0), 0.0), MAX_PAUSE),
                        use_memory=body.get("memoire", True) is not False, vision=body.get("vision") is True,
-                       navigateur=navigateur, appareil=appareil)
+                       navigateur=navigateur, appareil=appareil, oracle=body.get("oracle", True) is not False)
 
     def _start_mission(self):
         if self.server.essai_en_cours():
@@ -469,14 +471,48 @@ class AlfredHandler(BaseHTTPRequestHandler):
                 case = case.with_url(str(body["url"]))
             provider = self._provider_from(body.get("provider", "gemini"), scenario)
             options = self._options(body)
-            mission = self.server.missions.start(case, provider, headed=options.headed, pause_s=options.pause_s,
-                                                 use_memory=options.use_memory, vision=options.vision,
-                                                 navigateur=options.navigateur, appareil=options.appareil)
+            # Le cas reprend une session qui n'est pas encore enregistrée : Alfred joue d'abord le cas qui l'enregistre
+            prealable = None if body.get("url") else self._prealable(case, str(body.get("provider") or "gemini"))
+            if prealable is not None:
+                mission = self.server.missions.start_series([prealable, (case, provider)], options, mode="prerequis",
+                                                            session=case.session)
+            else:
+                mission = self.server.missions.start(case, provider, headed=options.headed, pause_s=options.pause_s,
+                                                     use_memory=options.use_memory, vision=options.vision,
+                                                     navigateur=options.navigateur, appareil=options.appareil,
+                                                     oracle=options.oracle)
         except MissionBusy as exc:
             return self._json(409, {"error": str(exc)})
         except (ValueError, TypeError, ProviderError) as exc:
             return self._json(400, {"error": str(exc)})
-        self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events"})
+        reponse = {"id": mission.id, "events": f"/api/missions/{mission.id}/events"}
+        if prealable is not None:
+            reponse["solution"] = {"session": case.session, "prealable": prealable[0].title, "demande": case.title}
+            reponse["say"] = narration.prerequisite_speech(case.session, prealable[0].title, case.title)
+        self._json(201, reponse)
+
+    def _prealable(self, case: TestCase, name: str):
+        """Le cas du dossier qui enregistre la session que ce cas reprend, si elle manque : (cas, modèle), sinon None.
+
+        Seulement un cas du dossier des cas de test, et un seul : Alfred ne remonte pas une chaîne de prérequis.
+        Avec la démo sans IA, ce cas doit avoir son scénario enregistré.
+        """
+        if missing_session(case, self.server.missions.sessions_dir) is None:
+            return None
+        for entry in list_cases(self.server.cases_dir, self.server.memory):
+            try:
+                autre, path = load_case(self.server.cases_dir, entry["id"])
+            except ValueError:
+                continue
+            if autre.save_session != case.session:
+                continue
+            if missing_session(autre, self.server.missions.sessions_dir) is not None:
+                continue  # ce cas attend lui-même une session qui manque (ou c'est le cas demandé) : pas de chaîne
+            scenario = scenario_for(path, autre)
+            if name == "scripted" and scenario is None:
+                continue
+            return autre, self._provider_from(name, scenario)
+        return None
 
     def _relaunch(self):
         """« Relance les tests en échec » : les cas dont la dernière exécution n'a pas réussi, l'un après l'autre."""

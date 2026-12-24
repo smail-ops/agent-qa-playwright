@@ -12,7 +12,7 @@ Tout le détail est ici. Pour l'essentiel, le [README](../README.md) suffit.
 - [Écrire un cas de test](#écrire-un-cas-de-test)
 - [Données uniques et sessions](#données-uniques-et-sessions)
 - [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test)
-- [La vision](#la-vision)
+- [Oracle et la vision](#oracle-et-la-vision)
 - [Navigateurs et appareils](#navigateurs-et-appareils)
 - [La campagne SauceDemo](#la-campagne-saucedemo)
 - [La campagne terrain](#la-campagne-terrain)
@@ -102,7 +102,7 @@ Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
 - **Bandeau de cookies accepté sans IA** : seul le bouton qui accepte un bandeau de cookies est cliqué par le programme. Un bouton « Accepter » hors d'un tel bandeau ne l'est jamais, et un cas de test qui porte sur le bandeau (le refuser, vérifier qu'il s'affiche) le laisse au modèle.
 - **Publicités bloquées** : les requêtes des régies publicitaires (Google, Amazon, Criteo, Taboola...) sont bloquées, pour l'agent comme pour les tests générés. Une publicité plein écran couvrirait la page sans rien dire du site testé. Le rapport compte les requêtes bloquées.
 - **Fenêtres JavaScript tracées** : une fenêtre d'alerte ou de confirmation reçoit OK, sauf consigne contraire du modèle (action `dialog`), et son message est noté dans le rapport. Les tests générés lui font la même réponse, après avoir vérifié son message.
-- **Vision signalée** : une vérification faite à l'œil par l'IA sur une capture (`check_visual`) est marquée comme un avis dans le rapport, n'est pas rejouée par les tests générés (elle y figure comme « à automatiser ») et un parcours qui en dépend n'est pas mémorisé.
+- **Oracle encadré** : l'agent de vision n'a pas de mains et ne reçoit que la capture, données personnelles cachées, avec la phrase à vérifier. Son avis (`check_visual`) est marqué comme un avis dans le rapport, n'est pas rejoué par les tests générés (il y figure comme « à automatiser ») et un parcours qui en dépend n'est pas mémorisé. Voir [Oracle et la vision](#oracle-et-la-vision).
 - **Conversation contrôlée** : quand on parle librement à Alfred, le modèle ne peut que proposer une action d'une liste fermée (lancer, afficher, arrêter, ouvrir un fichier, rédiger un cas, analyser un site). Le programme vérifie que le cas existe et que l'adresse est valide, et la réponse lue à voix haute ne contient jamais un mot de passe.
 - **Sources contrôlées** : pour une question sur Playwright, Selenium, Robot Framework, Postman, Appium ou pytest-bdd, ou pour une erreur technique, le programme lit lui-même des pages officielles, choisies dans une liste fermée, et n'envoie au modèle que des extraits numérotés. Les liens affichés sont ceux des extraits que le modèle a cités : il ne peut ni inventer une source, ni citer une page qu'il n'a pas reçue, et une adresse écrite dans sa réponse est retirée.
 - **Propositions relues** : les user stories et les cas proposés par l'IA sont contrôlés (format, mots-clés Gherkin, étapes, résultats attendus), rien n'est enregistré sans l'accord du testeur, et le mot de passe du compte de test n'est jamais envoyé au modèle.
@@ -272,7 +272,7 @@ python -m agent cas_de_test/CT-01_connexion_valide.md --headed --pause 4
 - `--model` choisit un modèle précis, par exemple `--model gemini-3.8-flash` ou `--model claude-fable-5-2`. Par défaut, l'agent utilise l'alias `gemini-flash-latest`, qui suit le dernier modèle Flash de Google.
 - `--url` lance le cas sur une autre adresse (recette, préproduction, adresse IP) sans modifier son fichier, par exemple `--url http://192.168.1.20:8080/`.
 - `--sans-memoire` ignore le parcours mémorisé : tout le test passe par le modèle.
-- `--vision` envoie aussi la capture d'écran de la page au modèle (voir [La vision](#la-vision)).
+- `--vision` envoie aussi la capture d'écran de la page au modèle, à chaque tour, et `--sans-oracle` interdit à l'agent de vision de regarder l'écran (voir [Oracle et la vision](#oracle-et-la-vision)).
 - `--navigateur firefox` ou `--navigateur webkit` change de navigateur, et `--appareil "iPhone 15"` émule un téléphone ou une tablette (voir [Navigateurs et appareils](#navigateurs-et-appareils)).
 
 Un fichier Gherkin se lance de la même façon : chaque scénario du `.feature` est exécuté comme un cas de test, l'un après l'autre (`--numero 2` pour n'en lancer qu'un).
@@ -317,7 +317,7 @@ Copiée ailleurs (dans Applications, par exemple), l'application retrouve le pro
 - **L'analyse des échecs** : quand un test échoue, Alfred annonce le diagnostic de l'IA (bug de l'application, problème du test ou de l'environnement) et le bouton « Fiche d'anomalie » ouvre la fiche prête à copier.
 - **Écrire un cas de test** directement dans la page, le lancer, puis l'enregistrer dans `cas_de_test/`.
 - **Proposer des user stories et des tests** : Alfred analyse un site et propose des user stories (critères en Gherkin), ou rédige les cas de test d'une user story, tapée ou dictée. Voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test).
-- **La vision** : la case « Vision » envoie aussi la capture de la page au modèle.
+- **Oracle et la vision** : la case « Oracle », cochée au départ, laisse l'agent de vision regarder l'écran quand un résultat se vérifie à l'œil. Décochée, aucune capture ne part à l'IA, et Alfred s'en souvient. La case « Vision » envoie la capture de la page au pilote, à chaque tour.
 - **Le navigateur et l'appareil** : deux listes choisissent le navigateur (Chromium, Firefox, WebKit) et le téléphone ou la tablette à émuler. Alfred s'en souvient d'une visite à l'autre, et une phrase libre peut les choisir : « lance le cas 3 sur Firefox », « lance-le sur un iPhone ».
 - **Relancer les tests en échec** : « relance les tests en échec » relance, l'un après l'autre, chaque cas dont la dernière exécution n'a pas réussi, puis Alfred annonce le bilan de la série. « Arrête » interrompt la série.
 - **La reconnaissance du maître** : au démarrage, Alfred se présente et salue son maître à voix haute, avec la voix du Mac. Sous Windows, il le fait à ton premier clic dans la page, avec la voix du navigateur. Au premier lancement sur un ordinateur, il demande ton prénom et l'enregistre dans le `.env` de cet ordinateur (`ALFRED_MAITRE`) : chaque installation connaît son maître. `--silencieux` coupe la salutation, `ALFRED_VOIX` choisit la voix.
@@ -429,7 +429,9 @@ Fonctionnalité: US-01 Connexion à la boutique
 
 L'agent remplace `{unique}` par la date et l'heure de l'exécution (`1024094512` : mois, jour, heure, minutes et secondes), la même valeur partout dans le cas. Le rapport l'indique, et la mémoire garde `{unique}`. Les tests générés créent leur propre valeur à chaque lancement : `datetime.now()` dans le test pytest, le mot-clé « Créer la valeur unique » dans les tests Robot Framework, `{{unique}}` dans la collection Postman.
 
-**Commencer déjà connecté.** Un cas qui réussit avec la ligne « Enregistrer la session : demo », sous son URL, garde les cookies et le stockage local du navigateur dans `sessions/demo.json` (exclu de Git). Un cas avec la ligne « Session : demo » démarre avec cette session, sans refaire la connexion. Si elle n'existe pas encore, il s'arrête (BLOQUÉ) et dit quel cas lancer d'abord.
+**Commencer déjà connecté.** Un cas qui réussit avec la ligne « Enregistrer la session : demo », sous son URL, garde les cookies et le stockage local du navigateur dans `sessions/demo.json` (exclu de Git). Un cas avec la ligne « Session : demo » démarre avec cette session, sans refaire la connexion.
+
+**Si la session n'existe pas encore, Alfred applique la solution lui-même.** Il cherche dans tes cas de test celui qui l'enregistre, le lance d'abord, puis joue le cas demandé. Il l'annonce, le journal l'écrit (« Solution appliquée »), et le rapport du cas demandé en garde la trace. Ses limites : un cas de ton dossier seulement, un seul (pas de chaîne de prérequis), et si ce cas échoue, le cas demandé n'est pas lancé. Quand aucun cas n'enregistre la session, ou en ligne de commande (`python -m agent`), le test s'arrête (BLOQUÉ) et dit quel cas lancer d'abord.
 
 ```markdown
 Session : demo
@@ -461,15 +463,38 @@ python -m agent.propositions https://www.saucedemo.com/ --user-story "En tant qu
 
 Avec `--identifiant`, le mot de passe est demandé sans s'afficher à l'écran (il n'apparaît pas non plus dans l'historique du terminal).
 
-## La vision
+## Oracle et la vision
 
-Avec `--vision` (ou `AGENT_VISION=1` dans `.env`, ou la case « Vision » d'Alfred), le modèle reçoit à chaque tour une capture d'écran de la page, en plus de la liste des éléments. Il comprend mieux la mise en page, et une action de plus lui est ouverte : `check_visual`, pour un résultat attendu qui ne se vérifie qu'à l'œil (une photo, une couleur, une mise en page).
+Certains résultats ne se lisent pas dans le texte de la page : une image qui s'affiche, une couleur, une mise en page. Deux agents IA se partagent alors le travail.
 
-Une telle vérification reste l'avis du modèle sur une capture, pas une mesure : le rapport l'indique, les tests générés la gardent en commentaire « à automatiser », et un parcours qui en dépend n'est pas mémorisé. Le cas **CT-16** en montre l'intérêt : avec l'utilisateur `problem_user`, SauceDemo affiche la même photo pour tous les produits, un défaut invisible dans le texte de la page.
+- **Le pilote** choisit les actions. Il ne voit pas l'écran : il lit le texte de la page et la liste de ses éléments.
+- **Oracle** est l'agent de vision. Il ne fait que regarder : quand un résultat se vérifie à l'œil, le pilote le dit (`check_visual`), le programme prend la capture et pose la question à Oracle, qui répond « conforme » ou « non conforme », avec ce qu'il voit.
 
-Sur la capture, les données personnelles que le texte envoyé au modèle masque (e-mails, téléphones, cartes, IBAN, noms et adresses, mots de passe du cas) sont cachées sous un rectangle noir, sauf celles que le cas de test donne lui-même.
+Rien à cocher : l'agent règle le problème lui-même. Avant Oracle, un cas comme **CT-30** (trois images, dont deux cassées) finissait « Bloqué, je ne vois pas l'écran » tant que la vision n'était pas activée au lancement.
 
-La vision coûte un peu plus cher : chaque requête envoie une image (en JPEG, de faible poids).
+Les garde-fous d'Oracle sont tenus par le code, pas par une consigne :
+
+- **Il n'a pas de mains.** De sa réponse, le programme ne garde que deux champs, « conforme » et « constat ». Il ne clique pas, ne saisit rien, n'ouvre aucune adresse.
+- **Il ne reçoit que la capture et la phrase à vérifier** : ni le cas de test, ni l'historique, ni un mot de passe.
+- **Sur la capture**, les données personnelles que le texte envoyé au modèle masque (e-mails, téléphones, cartes, IBAN, noms et adresses, mots de passe du cas) sont sous un rectangle noir, sauf celles que le cas de test donne lui-même.
+- **Cinq regards au plus par test.**
+- **Un réglage l'interdit** : la case « Oracle » d'Alfred décochée, ou `--sans-oracle`. Aucune capture ne part alors à l'IA, et un résultat qui ne se vérifie qu'à l'œil laisse le test « Bloqué », en le disant. C'est le réglage d'une application confidentielle.
+
+Oracle reçoit la page entière quand elle tient dans une capture lisible (3 200 pixels de haut au plus), sinon ce qui est à l'écran. S'il ne peut pas trancher, le pilote fait défiler la page et redemande.
+
+Son avis reste un avis d'IA, pas une mesure : le rapport l'indique, les tests générés gardent la vérification en commentaire « à automatiser », un parcours qui en dépend n'est pas mémorisé, et un test réussi sur son seul avis est marqué « à confirmer ». Le rapport dit à quelle étape une capture est partie à l'IA et à quel modèle, et garde cette capture (`captures/etape-03-oracle.jpg`) : tu vois ce qu'Oracle a vu.
+
+Oracle peut être un modèle plus fort que le pilote. Dans `.env` :
+
+```bash
+CLAUDE_ORACLE_MODEL=claude-sonnet-5-6
+```
+
+Haiku pilote, Sonnet regarde : un seul appel par regard, donc un petit surcoût pour un œil plus sûr. `GEMINI_ORACLE_MODEL` fait de même avec Gemini. Sans ce réglage, Oracle est le modèle du pilote.
+
+**La vision**, elle, est un autre réglage : avec `--vision` (ou `AGENT_VISION=1` dans `.env`, ou la case « Vision » d'Alfred), le pilote reçoit à chaque tour une capture d'écran de la page, en plus de la liste des éléments. Il comprend mieux la mise en page. C'est toujours Oracle qui juge une vérification visuelle. La vision coûte un peu plus cher : chaque requête envoie une image (en JPEG, de faible poids).
+
+Le cas **CT-16** montre l'intérêt d'un regard : avec l'utilisateur `problem_user`, SauceDemo affiche la même photo pour tous les produits, un défaut invisible dans le texte de la page.
 
 ## Navigateurs et appareils
 
@@ -504,7 +529,7 @@ Le dossier `cas_de_test/` contient une campagne de 16 cas sur [SauceDemo](https:
 | Commande | CT-12 Récapitulatif de commande avec les taxes | PASS |
 | Commande | CT-13 Commande refusée sans code postal | PASS |
 | Commande | CT-14 Commande avec l'utilisateur problem_user | FAIL : bug connu de SauceDemo, le nom de famille saisi n'est pas gardé |
-| Catalogue | CT-16 Photos des produits avec problem_user (avec la vision) | FAIL : bug connu de SauceDemo, la même photo pour tous les produits |
+| Catalogue | CT-16 Photos des produits avec problem_user (Oracle regarde les photos) | FAIL : bug connu de SauceDemo, la même photo pour tous les produits |
 
 CT-14 et CT-16 montrent que l'agent détecte de vrais défauts : l'utilisateur de test `problem_user` de SauceDemo contient des bugs volontaires, et l'agent rédige la fiche d'anomalie. Chaque cas consomme une dizaine d'appels au modèle la première fois. Grâce à la mémoire, les exécutions suivantes d'un cas réussi n'en consomment plus aucun : avec l'offre gratuite de Gemini, lance les nouveaux cas quelques-uns à la fois.
 
@@ -517,7 +542,7 @@ SauceDemo ne suffit pas pour juger l'agent : il faut le mesurer sur des sites qu
 | [Automation Exercise](https://automationexercise.com) | CT-17 recherche d'un produit, CT-18 quantité reprise dans le panier | CT-19 connexion refusée | CT-20 formulaire de contact, confirmé par une fenêtre JavaScript |
 | [ParaBank](https://parabank.parasoft.com/parabank/index.htm) | CT-21 connexion, CT-22 ouverture d'un compte épargne | CT-23 connexion refusée | CT-24 virement d'un montant négatif |
 | [OrangeHRM](https://opensource-demo.orangehrmlive.com) | CT-25 connexion, CT-26 ajout d'un employé | CT-27 connexion refusée | CT-28 filtre par une liste déroulante maison |
-| [The Internet](https://the-internet.herokuapp.com) | CT-29 connexion, CT-30 images de la galerie (avec la vision) | CT-31 connexion refusée | CT-32 éditeur de texte dans une iframe |
+| [The Internet](https://the-internet.herokuapp.com) | CT-29 connexion, CT-30 images de la galerie (Oracle regarde les images) | CT-31 connexion refusée | CT-32 éditeur de texte dans une iframe |
 | [UI Testing Playground](http://uitestingplayground.com) | CT-33 connexion, CT-34 données arrivées après 15 secondes | CT-35 connexion refusée | CT-36 composant Shadow DOM |
 
 Les pièges visaient les limites de l'agent en version 0.4 : fenêtres JavaScript, listes déroulantes maison, iframes et Shadow DOM. La version 0.5 les lève, et ajoute l'attente d'un chargement lent : les verdicts attendus de ces pièges sont passés de BLOQUÉ à PASS. Deux cas portent sur de vrais défauts des sites : les images cassées de The Internet et le virement négatif accepté par ParaBank. Les 20 cas apparaissent aussi dans Alfred.
@@ -987,6 +1012,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/memoire.py` | mémoire des parcours réussis et rejeu sans IA |
 | `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
+| `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous |
 | `agent/documentation.py` | recherche dans la documentation officielle de Playwright, Selenium, Robot Framework, Postman, Appium et pytest-bdd : pages choisies, lecture, extraits, sources citées |
 | `agent/execution.py` | exécution complète d'un cas de test, commune à la ligne de commande et à Alfred |
 | `agent/report.py` | rapport Markdown |
@@ -1053,7 +1079,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `... n'est pas installé pour Playwright` | Firefox ou WebKit manque : lance la commande indiquée, par exemple `python -m playwright install firefox` |
 | `Firefox ne sait pas émuler un téléphone` | choisis Chromium ou WebKit avec `--appareil`, ou Firefox sans appareil |
 | Après une mise à jour, Alfred se comporte comme avant | relance Alfred : un onglet resté ouvert se recharge seul dès qu'il voit qu'Alfred a redémarré. Si une fenêtre d'Alfred est ouverte à ce moment-là, il demande de recharger la page (touche F5) |
-| `Session « demo » introuvable` | lance d'abord le cas qui contient la ligne « Enregistrer la session : demo », par exemple CT-95 avant CT-96 |
+| `Session « demo » introuvable` | dans Alfred, le cas qui l'enregistre est lancé d'abord, tout seul. Si ce message apparaît quand même (ligne de commande, ou aucun cas ne l'enregistre) : lance d'abord le cas qui contient la ligne « Enregistrer la session : demo », par exemple CT-95 avant CT-96 |
 | La campagne s'arrête avec le code 4 | le quota du jour est épuisé : relance la même commande plus tard, elle reprend au cas interrompu (ou ajoute `--attendre`) |
 | `openpyxl manque` | `pip install -r requirements.txt`, puis relance `python -m agent.squash` |
 | `npx: command not found` | Newman a besoin de Node.js : installe-le depuis nodejs.org |
@@ -1074,7 +1100,7 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Plus de 6 cadres par page, ou un cadre imbriqué à plus de 3 niveaux. Les cadres de publicité et ceux de moins de 40 × 20 pixels sont ignorés exprès.
 - Un onglet qui s'ouvre plus de 0,3 seconde après le clic n'est pas suivi tout seul : il figure dans la liste des onglets, et le modèle peut y passer (switch_tab).
 - Au-delà de 80 éléments par page, et de 1 500 caractères de texte envoyés au modèle (600 par cadre). Les éléments à l'écran passent d'abord, et le modèle sait combien d'autres sont plus loin : il fait défiler la page pour les voir.
-- Les images, les couleurs et le canvas, sauf avec la vision, et c'est alors un avis.
+- Les images, les couleurs et le canvas ne se mesurent pas : Oracle les regarde, et c'est un avis d'IA.
 - Un bandeau de cookies dans un cadre n'est accepté par le programme que si le cadre se présente comme un outil de consentement (id, nom, titre ou adresse) : sinon, l'agent le voit comme un cadre, et le modèle peut l'accepter lui-même.
 
 **Ce que l'agent ne sait pas faire**

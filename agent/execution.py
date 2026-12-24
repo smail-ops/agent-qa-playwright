@@ -89,6 +89,8 @@ def run_case(
     appareil: str | None = None,
     sessions_dir: str | Path = SESSIONS,
     block_ads: bool = True,
+    oracle: bool = True,
+    solutions: tuple | list = (),
 ) -> RunResult:
     """Lance le navigateur, exécute le cas de test, puis écrit le rapport et les tests générés.
 
@@ -96,6 +98,8 @@ def run_case(
     navigateur : chromium, firefox ou webkit ; appareil : un téléphone ou une tablette émulés (voir navigateur.py).
     La session reprise (ligne « Session : ») est chargée avant d'ouvrir la page ; celle à enregistrer
     (« Enregistrer la session : ») est écrite dans sessions_dir si le test réussit.
+    oracle : l'agent de vision regarde l'écran quand un résultat se vérifie à l'œil (False : aucune capture ne part à l'IA).
+    solutions : ce qui a été réglé avant ce test pour qu'il puisse se jouer ; le rapport en garde la trace.
     """
     navigateur, appareil = choisir(navigateur, appareil)
     blocked = missing_session(case, sessions_dir)
@@ -117,13 +121,14 @@ def run_case(
 
             page = context.new_page()
             agent = Agent(provider, max_steps=max_steps, pause_s=pause_s, on_event=relay, stop_event=stop_event,
-                          memory=memory, vision=vision)
+                          memory=memory, vision=vision, oracle=oracle)
             agent.blocked = blocked
             result = agent.run(page, case, Path(out_dir))
             result.browser = libelle(navigateur, browser.version, appareil)
             result.navigateur, result.appareil = navigateur, appareil
             result.api_calls = list(recorder.calls)
             result.ads_blocked = blocker.count if blocker is not None else 0
+            result.solutions = list(solutions)
             if case.save_session and result.status == "PASS":  # pour les cas qui commencent connectés
                 path = session_file(case.save_session, sessions_dir)
                 try:

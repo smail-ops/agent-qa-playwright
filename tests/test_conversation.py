@@ -190,3 +190,5 @@ def test_alfred_sait_qui_il_est(tmp_path):
     assert "c'est le modèle gemini (gemini-flash-latest) qui te fait parler" in system
     assert "Pour parler de toi, de l'agent, de son fonctionnement ou de ses limites" in system
     assert "{identite}" not in system and '{"type": "aucune"}' in system  # les exemples JSON des consignes restent intacts
+    # Il connaît son second agent : Oracle, qui regarde l'écran, et ce qui l'encadre
+    assert "Oracle, l'agent de vision" in system and "Il n'a pas de mains" in system and "la case Oracle" in system
