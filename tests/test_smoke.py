@@ -305,6 +305,7 @@ def test_interface_modele_et_smoke(alfred, fausse_api, site, pw_page):
     assert lien.get_attribute("href").endswith("/rapport.html")
     expect(pw_page.locator("#smoke-lancer")).to_be_visible()
     assert fausse_api.requetes[0]["model"] == "claude-sonnet-5-6"
+    assert pw_page.evaluate("window.Alfred.Adresses.lire()") == [f"{site}/index.html"]  # proposée la prochaine fois
 
 
 def test_smoke_avec_fable(fausse_api, site, tmp_path, monkeypatch):

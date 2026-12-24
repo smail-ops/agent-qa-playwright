@@ -1,6 +1,7 @@
 // La fenêtre du test de tension.
 
 import { $, api, element, memoire } from "./outils.js";
+import { Adresses } from "./adresses.js";
 import { annoncer, Parole } from "./voix.js";
 
 // --- Test de tension : montée par paliers jusqu'à 100 utilisateurs simultanés ----------------
@@ -49,6 +50,7 @@ export const Tension = {
     });
     try {
       const job = await api("/api/tension", { method: "POST", corps });
+      if (!demo) Adresses.retenir(url);
       $("tension-mot-de-passe").value = "";
       this.suivre(job);
       Parole.dire("Je lance le test de tension.");

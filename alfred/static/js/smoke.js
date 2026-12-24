@@ -1,6 +1,7 @@
 // La fenêtre du smoke test.
 
 import { $, api, element, etat, memoire } from "./outils.js";
+import { Adresses } from "./adresses.js";
 import { annoncer, Parole } from "./voix.js";
 
 // --- Smoke test d'un site : vérification rapide, rapport pour un PO ----------------------
@@ -37,6 +38,7 @@ export const Smoke = {
     };
     try {
       const job = await api("/api/smoke", { method: "POST", corps });
+      Adresses.retenir(url);
       $("smoke-mot-de-passe").value = "";
       this.suivre(job);
       Parole.dire("Je lance le smoke test.");

@@ -1,6 +1,7 @@
 // La fenêtre des propositions : user stories et cas de test proposés par l'IA.
 
 import { $, api, element, etat, memoire } from "./outils.js";
+import { Adresses } from "./adresses.js";
 import { annoncer, Ecoute } from "./voix.js";
 import { changerEtat } from "./cadran.js";
 import { chargerCas } from "./cas.js";
@@ -76,6 +77,7 @@ export const Propositions = {
                     identifiant: $("prop-identifiant").value.trim(), mot_de_passe: $("prop-mot-de-passe").value };
     try {
       const r = await api("/api/propositions/stories", { method: "POST", corps });
+      Adresses.retenir(url);
       Object.assign(this, { url, analyse: r.analyse, stories: r.stories, cas: [] });
       this.message("");
       this.afficherStories();

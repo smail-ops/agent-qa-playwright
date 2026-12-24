@@ -288,6 +288,8 @@ Alfred est une interface web locale. On choisit un cas de test (ou on l'écrit),
 
 L'écran suit le cas choisi : un clic sur un autre cas remet le cadran sur « Prêt », sans garder le résultat de la mission d'avant. Le bouton « Accueil », en haut, ramène l'écran du départ à tout moment (sauf pendant une mission : arrête-la d'abord).
 
+Les champs d'adresse (smoke test, audit, test de tension, propositions, « Site à tester ») proposent les adresses déjà lancées, puis les sites de tes cas de test. Cette liste reste dans ton navigateur, sans ce qui suit le « ? » d'une adresse : aucun jeton n'y est gardé. Dans Réglages, « Oublier ces adresses » la vide.
+
 ```bash
 python -m alfred
 ```

@@ -159,6 +159,9 @@
   </section>
 </main>
 
+<!-- Les adresses déjà lancées et les sites des cas de test, proposés sous chaque champ d'adresse (adresses.js) -->
+<datalist id="adresses-connues"></datalist>
+
 <dialog id="fenetre-fichier" aria-labelledby="fichier-titre">
   <div class="fenetre-tete">
     <h2 id="fichier-titre"></h2>
@@ -187,6 +190,9 @@
     </label>
     <p class="reglage-note" id="reglage-voix-note" hidden></p>
     <button class="bouton-fichier" id="reglage-essai" type="button">Écouter la voix</button>
+    <p class="reglage-note">Les adresses que vous lancez sont proposées sous les champs d'adresse. Elles restent dans ce navigateur, sans leurs paramètres.</p>
+    <p><button class="bouton-fichier" id="reglage-oublier-adresses" type="button">Oublier ces adresses</button></p>
+    <p class="message" id="reglage-adresses-message" role="status"></p>
   </div>
 </dialog>
 
@@ -201,7 +207,7 @@
       <button class="onglet" role="tab" id="onglet-story" aria-selected="false" aria-controls="volet-story" type="button">À partir d'une user story</button>
     </div>
     <label class="reglage">Adresse du site
-      <input id="prop-url" type="url" spellcheck="false" autocomplete="off">
+      <input id="prop-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off">
     </label>
     <div class="prop-volet" id="volet-site" role="tabpanel" aria-labelledby="onglet-site">
       <div class="prop-grille">
@@ -249,7 +255,7 @@
   <div class="fenetre-corps">
     <p class="reglage-note">Alfred vérifie la page de départ et ses liens internes : chargement, code HTTP, temps de réponse, erreurs JavaScript, éléments en échec. Il ne modifie rien sur le site. Le rapport est écrit pour un PO : verdict, synthèse, anomalies avec capture, puis une annexe technique.</p>
     <label class="reglage">Adresse du site
-      <input id="smoke-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://...">
+      <input id="smoke-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off" placeholder="https://...">
     </label>
     <div class="prop-grille">
       <label class="reglage">Pages au maximum
@@ -293,7 +299,7 @@
   <div class="fenetre-corps">
     <p class="reglage-note">Alfred visite les pages du site et note ce qui va et ce qui ne va pas. Dès le deuxième audit, il dit aussi ce qui a changé depuis le précédent. Sans IA, donc zéro token.</p>
     <label class="reglage">Adresse du site
-      <input id="audit-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://...">
+      <input id="audit-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off" placeholder="https://...">
     </label>
     <fieldset class="audit-choix">
       <legend>À contrôler</legend>
@@ -354,7 +360,7 @@
   <div class="fenetre-corps">
     <p class="reglage-note">Combien d'utilisateurs simultanés le site supporte-t-il ? Alfred simule des visiteurs, de plus en plus nombreux, et mesure le temps de réponse et les erreurs. Il s'arrête seul si le site lâche. Sans IA, donc zéro token.</p>
     <label class="reglage">Adresse du site
-      <input id="tension-url" type="url" spellcheck="false" autocomplete="off" placeholder="http://localhost:8000">
+      <input id="tension-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off" placeholder="http://localhost:8000">
     </label>
     <div class="prop-grille">
       <label class="reglage">Utilisateurs au maximum

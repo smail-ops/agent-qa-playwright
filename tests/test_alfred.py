@@ -388,6 +388,63 @@ def test_interface_bouton_accueil(alfred, pw_page):
     expect(pw_page.locator("#bouton-lancer")).to_be_enabled()
 
 
+def _adresses_proposees(pw_page) -> list:
+    return pw_page.evaluate("[...document.querySelectorAll('#adresses-connues option')].map((o) => o.value)")
+
+
+def test_interface_adresses_proposees_sous_chaque_champ(alfred, pw_page, demo_url):
+    """Les adresses déjà lancées sont proposées sous les champs d'adresse, les plus récentes d'abord."""
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    # Dès le départ : les sites des cas de test
+    assert _adresses_proposees(pw_page) == [f"{demo_url}/index.html"]
+    for champ in ("smoke-url", "audit-url", "tension-url", "prop-url", "url-mission"):
+        assert pw_page.locator(f"#{champ}").get_attribute("list") == "adresses-connues", champ
+
+    # Une mission lancée sur une autre adresse : elle est retenue, sans ses paramètres (un jeton peut s'y trouver)
+    pw_page.fill("#url-mission", f"{demo_url}/index.html?jeton=abc123#haut")
+    pw_page.fill("#option-pause", "0")
+    pw_page.click("#bouton-lancer")
+    expect(pw_page.locator(".verdict-mot")).to_have_text("Réussi", timeout=30_000)
+    assert pw_page.evaluate("window.Alfred.Adresses.lire()") == [f"{demo_url}/index.html"]
+    assert _adresses_proposees(pw_page) == [f"{demo_url}/index.html"]  # une seule fois, même si c'est aussi le site d'un cas
+    assert "jeton" not in pw_page.evaluate("JSON.stringify(localStorage)")
+
+    # Le test de tension retient aussi son adresse ; la plus récente passe devant
+    pw_page.click("#bouton-tension")
+    pw_page.fill("#tension-url", f"{demo_url}/catalogue.html")
+    pw_page.click("#tension-lancer")
+    expect(pw_page.locator("#tension-arreter")).to_be_visible(timeout=10_000)
+    assert _adresses_proposees(pw_page) == [f"{demo_url}/catalogue.html", f"{demo_url}/index.html"]
+    pw_page.click("#tension-arreter")
+
+    # La liste survit au rechargement de la page : elle est gardée par le navigateur de cet ordinateur
+    pw_page.reload()
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    assert _adresses_proposees(pw_page) == [f"{demo_url}/catalogue.html", f"{demo_url}/index.html"]
+
+
+def test_interface_adresses_nettoyees_bornees_et_oubliees(alfred, pw_page, demo_url):
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    retenir = "(adresses) => { for (const a of adresses) window.Alfred.Adresses.retenir(a); return window.Alfred.Adresses.lire(); }"
+    # Ni identifiants, ni paramètres, ni ancre ; rien qui ne soit une adresse http(s)
+    assert pw_page.evaluate(retenir, ["https://moi:secret@site.test/compte?jeton=1#bas", "javascript:alert(1)", "pas une adresse",
+                                      "ftp://site.test/", "  https://autre.test  "]) == ["https://autre.test/", "https://site.test/compte"]
+    # Une adresse relancée remonte en tête, sans doublon
+    assert pw_page.evaluate(retenir, ["https://site.test/compte?x=2"]) == ["https://site.test/compte", "https://autre.test/"]
+    # Pas plus de 30 adresses : les plus anciennes sortent
+    retenues = pw_page.evaluate(retenir, [f"https://site{n}.test/" for n in range(40)])
+    assert len(retenues) == 30 and retenues[0] == "https://site39.test/" and "https://autre.test/" not in retenues
+
+    # Réglages : tout oublier. Il ne reste que les sites des cas de test
+    pw_page.click("#bouton-reglages")
+    pw_page.click("#reglage-oublier-adresses")
+    expect(pw_page.locator("#reglage-adresses-message")).to_have_text("Adresses oubliées.")
+    assert pw_page.evaluate("window.Alfred.Adresses.lire()") == []
+    assert _adresses_proposees(pw_page) == [f"{demo_url}/index.html"]
+
+
 def test_interface_mission_de_demo(alfred, pw_page):
     errors = []
     pw_page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -753,6 +810,7 @@ def test_interface_propositions(alfred_propositions, pw_page, demo_url):
     expect(pw_page.locator(".proposition")).to_have_count(4, timeout=30_000)
     expect(pw_page.locator(".prop-bilan")).to_contain_text("3 pages analysées")
     assert pw_page.input_value("#prop-mot-de-passe") == ""  # effacé après l'analyse
+    assert pw_page.evaluate("window.Alfred.Adresses.lire()") == [f"{demo_url}/index.html"]  # proposée la prochaine fois
 
     # Les cas de test d'une user story, puis retour aux user stories
     pw_page.locator(".proposition").nth(2).locator("text=Proposer des cas de test").click()

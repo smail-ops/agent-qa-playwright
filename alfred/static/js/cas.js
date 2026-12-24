@@ -3,6 +3,7 @@
 import { $, api, element, etat, memoire } from "./outils.js";
 import { ajusterMoteur, majBoutons } from "./moteur.js";
 import { accueil } from "./journal.js";
+import { Adresses } from "./adresses.js";
 
 // --- Cas de test --------------------------------------------------------------------
 function rendreListe() {
@@ -69,6 +70,7 @@ function champSite(cas) {
   etiquette.htmlFor = "url-mission";
   const saisie = element("input");
   Object.assign(saisie, { type: "url", id: "url-mission", value: cas.url, spellcheck: false, autocomplete: "off" });
+  saisie.setAttribute("list", "adresses-connues");
   saisie.setAttribute("aria-describedby", "url-note");
   saisie.addEventListener("input", majSite);
   const note = element("p", "champ-url-note");
@@ -159,6 +161,7 @@ export async function chargerCas(idAChoisir) {
   const { cases } = await api("/api/cases");
   etat.cas = cases;
   rendreListe();
+  Adresses.afficher();
   const cible = cases.find((c) => c.id === idAChoisir) || (etat.selection && !etat.selection.custom && cases.find((c) => c.id === etat.selection.id))
     || cases.find((c) => c.demo) || cases[0];
   if (cible) choisirCas(cible);

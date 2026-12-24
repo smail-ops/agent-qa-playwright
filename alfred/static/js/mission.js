@@ -1,6 +1,7 @@
 // Lancer, arrêter et relancer des missions, seules ou en série.
 
 import { $, api, etat } from "./outils.js";
+import { Adresses } from "./adresses.js";
 import { annoncer } from "./voix.js";
 import { changerEtat } from "./cadran.js";
 import { moteurPret, peutLancer, raisonBlocage } from "./moteur.js";
@@ -29,6 +30,7 @@ export async function lancer() {
   }
   try {
     const reponse = await api("/api/missions", { method: "POST", corps });
+    if (corps.url) Adresses.retenir(corps.url);
     suivre(reponse.id);
   } catch (erreur) {
     changerEtat("erreur");

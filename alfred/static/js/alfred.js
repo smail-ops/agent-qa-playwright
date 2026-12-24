@@ -15,6 +15,7 @@ import { Tension } from "./tension.js";
 import { Synthese } from "./synthese.js";
 import { Propositions } from "./propositions.js";
 import { majBoutonVoix, majRole, Reglages } from "./reglages.js";
+import { Adresses } from "./adresses.js";
 
 // --- Démarrage ----------------------------------------------------------------------
 function brancher() {
@@ -87,6 +88,10 @@ function brancher() {
     Reglages.noteVoix();
   });
   $("reglage-essai").addEventListener("click", () => Parole.dire(salutation(), { important: true, interrompre: true }));
+  $("reglage-oublier-adresses").addEventListener("click", () => {
+    Adresses.oublier();
+    $("reglage-adresses-message").textContent = "Adresses oubliées.";
+  });
   $("fichier-fermer").addEventListener("click", () => $("fenetre-fichier").close());
   $("fichier-copier").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText($("fichier-contenu").textContent); $("fichier-copier").textContent = "Copié"; }
@@ -190,5 +195,5 @@ async function demarrer() {
 }
 
 // Utilisé par les tests de l'interface
-window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Synthese, Modele, converser, executerAction };
+window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Synthese, Modele, Adresses, converser, executerAction };
 demarrer();

@@ -378,6 +378,7 @@ def test_interface_audit(alfred, pw_page):
         pw_page.click("#audit-lancer")
         expect(pw_page.locator("#audit-verdict")).to_contain_text("OK avec réserves", timeout=60_000)
         expect(pw_page.locator("#audit-bulletin tr")).to_have_count(1)
+        assert pw_page.evaluate("window.Alfred.Adresses.lire()") == [site.url.rstrip("/") + "/"]  # proposée la prochaine fois
         lien = pw_page.locator("#audit-liens a").get_attribute("href")
         status, page = request(alfred, "GET", lien)
         assert status == 200 and "Accessibilité" in page.decode()

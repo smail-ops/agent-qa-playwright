@@ -1,6 +1,7 @@
 // La fenêtre de l'audit.
 
 import { $, api, element, etat, memoire } from "./outils.js";
+import { Adresses } from "./adresses.js";
 import { annoncer, Parole } from "./voix.js";
 
 // --- Audit d'un site : performance, API, accessibilité, pannes, aspect, et comparaison ------
@@ -46,6 +47,7 @@ export const Audit = {
                     pages: $("audit-pages").value, identifiant: $("audit-identifiant").value.trim(), mot_de_passe: $("audit-mot-de-passe").value };
     try {
       const job = await api("/api/audit", { method: "POST", corps });
+      Adresses.retenir(url);
       $("audit-mot-de-passe").value = "";
       this.suivre(job);
       Parole.dire("Je lance l'audit du site.");
