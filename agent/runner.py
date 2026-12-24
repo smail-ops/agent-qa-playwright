@@ -35,6 +35,7 @@ from playwright.sync_api import Page
 
 from . import cookies
 from .actions import Action, parse_action
+from .bornes import Bornes
 from .coffre import Coffre
 from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, vision_screenshot,
                       watch_clicks)
@@ -117,6 +118,17 @@ def final_status(declared: str, summary: str, steps: list[Step]) -> tuple[str, s
     return declared, summary
 
 
+def _lieu(page: Page, action: Action, observation: Observation | None) -> str:
+    """L'adresse du document que l'action vise : le cadre (iframe) de son élément, sinon la page.
+
+    Un cadre sans adresse à lui (srcdoc, about:blank) est écrit par le document qui le contient : c'est le sien.
+    """
+    frame = observation.frames.get(action.args.get("ref")) if observation is not None else None
+    while frame is not None and frame.url in ("about:srcdoc", "about:blank") and frame.parent_frame is not None:
+        frame = frame.parent_frame
+    return frame.url if frame is not None else page.url
+
+
 def interruption_of(exc: ProviderError) -> str:
     """Pourquoi le modèle n'a pas répondu : quota_jour (il revient demain), quota (dans quelques minutes), refus ou modele.
 
@@ -167,6 +179,7 @@ class Agent:
         self.page: Page | None = None  # onglet où agit l'agent : il change quand un clic ouvre un nouvel onglet
         self._closed_shadows = 0
         self.coffre = Coffre()  # mots de passe du cas de test en cours
+        self.bornes = Bornes()  # sites du cas de test en cours : l'agent n'en sort pas (bornes.py)
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
         self.interruption: str | None = None
@@ -227,7 +240,10 @@ class Agent:
         action = self.coffre.hide_action(action)
         action = self._exiger_un_titre(action)
         self._emit("phase", phase="act", number=number, action=action, observation=observation)
-        result = execute(page, self.coffre.reveal_action(action), observation)
+        # Une adresse, une saisie ou un fichier joint hors des sites du cas : le programme refuse, quoi que le
+        # modèle (ou la page qu'il lit) ait demandé
+        refus = self.bornes.refus(action, _lieu(page, action, observation))
+        result = ActionResult(False, refus) if refus else execute(page, self.coffre.reveal_action(action), observation)
         if result.page is not None:  # nouvel onglet, ou retour à un autre onglet : l'agent continue là
             self.page = page = result.page
         if action.name == "upload" and result.ok:  # le fichier accompagne les tests générés, qui le joignent aussi
@@ -301,6 +317,7 @@ class Agent:
         self.unique = valeur_unique() if contient(case.text) or contient(case.url) else None
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
         self.case, self.coffre = model_case, Coffre.from_case(model_case.text)
+        self.bornes = Bornes.du_cas(model_case)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
         watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
         out_dir = Path(out_dir)
@@ -311,6 +328,7 @@ class Agent:
         opening = Action("goto", {"url": model_case.url}, "Ouverture de l'URL indiquée dans le cas de test")
         steps: list[Step] = []
         self._add(steps, self._do(page, opening, None, out_dir, number=1))
+        self.bornes.depart(self.page.url)  # là où l'adresse du cas mène d'elle-même (renvoi vers la page de connexion)
         # Le bandeau de cookies s'affiche souvent juste après la page : on l'attend s'il y a un outil de consentement
         self._cookies_on = self.accept_cookies and cookies.wanted(case.text)
         self._cookies(self.page, steps, out_dir, cookies.WAIT_S)

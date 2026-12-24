@@ -91,7 +91,8 @@ Et pour celui qui décide, une page suffit. Le point pour le chef de projet reli
 - Une vérification échoue ? Le test est en échec, même si l'IA dit le contraire.
 - Aucune vérification ? Pas de « réussi ».
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
-- Plus de 500 tests automatiques vérifient Alfred lui-même.
+- L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
+- Plus de 700 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 

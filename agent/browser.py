@@ -1283,7 +1283,11 @@ def _run(page: Page, action: Action, observation: Observation | None, timeout_ms
                 page.wait_for_timeout(300)  # une liste qui se charge en arrivant à l'écran
                 return ActionResult(True, f"Page défilée jusqu'à {element.describe()}", element)
             if action.name == "upload":
-                path = DATA_DIR / args["file"]
+                # Second verrou : la lecture de la réponse du modèle refuse déjà tout chemin (actions.py)
+                path = (DATA_DIR / args["file"]).resolve()
+                if DATA_DIR.resolve() not in path.parents:
+                    return ActionResult(False, f"Fichier « {args['file']} » refusé : seuls les fichiers du dossier "
+                                               "donnees_de_test se joignent", element)
                 if not path.is_file():
                     return ActionResult(False, f"Fichier « {args['file']} » introuvable dans le dossier donnees_de_test", element)
                 locator.set_input_files(str(path), timeout=timeout_ms)
