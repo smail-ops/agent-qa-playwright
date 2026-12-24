@@ -82,7 +82,11 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA :
 
-![Le point pour le chef de projet](docs/point_de_recette.png)
+![Le point pour le chef de projet, sur une boutique d'exemple](docs/point_de_recette.png)
+
+Sur plusieurs jours, la même page montre la tendance, les cas dont le verdict change et les cas les plus longs. Les deux images viennent d'une boutique inventée pour l'exemple :
+
+![La tendance sur plusieurs jours de tests](docs/point_de_recette_tendance.png)
 
 ## Pourquoi lui faire confiance
 

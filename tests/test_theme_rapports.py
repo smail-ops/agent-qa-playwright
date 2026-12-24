@@ -233,3 +233,70 @@ def test_aucun_script_dans_un_rapport(rapport_tension, rapport_mission):
         page = rapport.read_text(encoding="utf-8")
         assert page.count(META_SECURITE) == 1 and page.index(META_SECURITE) < page.index("<style>")
         assert "<script" not in page
+
+
+# --- Le point de recette : graphiques sur plusieurs missions ------------------------------------
+
+TEXTES_POINT = [("h2", "color", None), ("h3", "color", None), (".legende", "color", None), ("svg text", "fill", None),
+                ("summary", "color", None), ("td", "color", None), ("th", "color", "th")]
+# Les trois états pleins d'un graphique : (segments des colonnes, carrés des passages, légende, barre des chiffres)
+PLEINS = {"ok": ("svg .p-ok", ".passage.OK", ".l-ok", ".barre .OK"), "ko": ("svg .p-ko", ".passage.KO", ".l-ko", ".barre .KO"),
+          "reserves": ("svg .p-reserves", ".l-reserves")}
+_PLEIN = """(selecteur) => [...new Set([...document.querySelectorAll(selecteur)].map(
+  (el) => getComputedStyle(el)[el instanceof SVGElement ? 'fill' : 'backgroundColor']))]"""
+
+
+@pytest.fixture
+def point_de_recette(tmp_path):
+    """Un point de recette sur trois jours : colonnes des jours, carrés des passages, barres des cas les plus longs."""
+    from test_synthese import campagne_sur_trois_jours
+
+    page = tmp_path / "synthese.html"
+    page.write_text(synthese.rendu_html(synthese.blocs(campagne_sur_trois_jours())), encoding="utf-8")
+    return page
+
+
+def pleins(page) -> dict:
+    """La couleur de chaque état plein, la même partout où il se dessine."""
+    couleurs = {}
+    for etat, selecteurs in PLEINS.items():
+        trouvees = {selecteur: [rvb(c) for c in page.evaluate(_PLEIN, selecteur)] for selecteur in selecteurs}
+        assert all(len(c) == 1 for c in trouvees.values()) and len({c[0] for c in trouvees.values()}) == 1, trouvees
+        couleurs[etat] = next(iter(trouvees.values()))[0]
+    return couleurs
+
+
+def test_graphiques_du_point_de_recette_au_theme_d_alfred(pw_page, point_de_recette):
+    erreurs = []
+    pw_page.on("console", lambda message: erreurs.append(message.text) if message.type == "error" else None)
+    pw_page.goto(point_de_recette.as_uri())
+    assert rvb(pw_page.evaluate(FOND)) == ABYSSE and lisibles(pw_page, TEXTES_POINT) == []
+    ecran = pleins(pw_page)
+    assert ecran == {"ok": (63, 224, 160), "ko": (255, 102, 128), "reserves": (245, 183, 84)}
+    barres = pw_page.evaluate("[...new Set([...document.querySelectorAll('svg path.aire-1')].map((b) => getComputedStyle(b).fill))]")
+    assert [rvb(b) for b in barres] == [(51, 140, 237)]  # les cas les plus longs : une seule couleur, celle de la série
+    signe = rvb(pw_page.evaluate("getComputedStyle(document.querySelector('.passage')).color"))
+
+    pw_page.emulate_media(media="print")
+    assert rvb(pw_page.evaluate(FOND)) == BLANC and lisibles(pw_page, TEXTES_POINT) == []
+    papier = pleins(pw_page)
+    assert papier == {"ok": (45, 168, 102), "ko": (163, 35, 31), "reserves": (197, 130, 10)}
+    signe_papier = rvb(pw_page.evaluate("getComputedStyle(document.querySelector('.passage')).color"))
+    for couleurs, fond, encre in ((ecran, ABYSSE, signe), (papier, BLANC, signe_papier)):
+        for etat, couleur in couleurs.items():
+            assert contraste(couleur, fond) >= 3, (etat, couleur)  # un segment se détache du fond
+            assert contraste(couleur, encre) >= 3, (etat, couleur)  # le signe d'un carré se lit sur sa couleur
+        # Côte à côte dans une colonne, deux états se distinguent par leur clarté, pas seulement par leur teinte :
+        # un lecteur daltonien ne confond pas le vert et le rouge. (Trio vérifié aussi avec un simulateur de daltonisme.)
+        assert contraste(couleurs["ok"], couleurs["ko"]) >= 1.5 and contraste(couleurs["ko"], couleurs["reserves"]) >= 1.5
+    assert erreurs == []
+
+
+def test_graphiques_du_point_de_recette_dans_une_fenetre_etroite(pw_page, point_de_recette):
+    pw_page.set_viewport_size({"width": 390, "height": 800})
+    pw_page.goto(point_de_recette.as_uri())
+    pw_page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+    assert pw_page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0
+    largeurs = pw_page.evaluate("""() => [...document.querySelectorAll('svg')].map((svg) =>
+      [svg.getBoundingClientRect().width, getComputedStyle(svg.parentElement).overflowX])""")
+    assert largeurs == [[640, "auto"], [640, "auto"]]  # un graphique défile dans son cadre au lieu de rapetisser

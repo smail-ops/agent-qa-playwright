@@ -292,6 +292,25 @@ def test_rapport_html_situe_le_cas_dans_le_temps(pw_page, demo_url, tmp_path):
     assert "CT-02" not in page and "99" not in texte.split("Ce cas dans le temps")[1].split("3. Où le temps")[0]
 
 
+def test_rapport_html_historique_avec_un_resultat_abime(pw_page, demo_url, tmp_path):
+    """Un resultat.json retouché à la main, ou abîmé, ne casse pas le rapport d'une nouvelle mission et n'y écrit rien."""
+    rapports = tmp_path / "rapports"
+    titre = "CT-01 Connexion avec un utilisateur valide"
+    for dossier, statut, debut in (("20261219-090000_ct_01", "PASS", 12345), ("20261220-090000_ct_01", '"><b>inconnu', "2026-12-20T09:00:00"),
+                                   ("20261221-090000_ct_01", ["PASS"], "2026-12-21T09:00:00"),
+                                   ("20261222-090000_ct_01", "PASS", "2026-12-22T09:00:00")):
+        (rapports / dossier).mkdir(parents=True)
+        (rapports / dossier / "resultat.json").write_text(json.dumps({"titre": titre, "statut": statut, "debut": debut}),
+                                                          encoding="utf-8")
+    run = Agent(ScriptedProvider(LOGIN_OK)).run(pw_page, cas(demo_url), rapports / "20261224-190000_ct_01")
+    page = build_report_html(run)
+    carres = re.findall(r'<span class="passage (\w+)" title="([^"]+)">(.)</span>', page)
+    assert [(classe, signe) for classe, _, signe in carres] == [("OK", "✓"), ("neutre", "?"), ("neutre", "?"), ("OK", "✓"), ("OK", "✓")]
+    assert carres[0][1] == "date inconnue : Réussi"  # une date illisible ne casse pas le tri des passages
+    assert carres[1][1] == "20/12 à 09:00 : &quot;&gt;&lt;b&gt;inconnu" and "<b>inconnu" not in page
+    assert "Ce cas dans le temps : 5 passages, 3 réussis." in html.unescape(re.sub(r"<[^>]+>", " ", page))
+
+
 def test_rapport_html_premier_passage_sans_historique(pw_page, demo_url, tmp_path):
     run = Agent(ScriptedProvider(LOGIN_OK)).run(pw_page, cas(demo_url), tmp_path / "rapports" / "20261224-190000_ct_01")
     page = build_report_html(run)

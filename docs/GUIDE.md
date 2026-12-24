@@ -855,10 +855,13 @@ Le rapport d'un cas parle au testeur. Le chef de projet, lui, veut une réponse 
 - **ce qu'il faut traiter avant de livrer**, puis les anomalies mineures ;
 - **ce qui reste à vérifier** : les cas non testés, et les échecs que l'IA attribue au test ou à l'environnement ;
 - **ce qui a changé** depuis le passage précédent : régressions, corrections, cas toujours pas réussis ;
+- **la tendance**, dès deux jours de tests : les cas joués par jour, et ceux dont le verdict change ;
 - **l'état de chaque exigence**, si les cas la nomment (sinon, de chaque site) ;
-- **l'effort** : exécutions, temps de machine, appels à l'IA.
+- **l'effort** : exécutions, temps de machine, appels à l'IA, et les cas les plus longs.
 
-![Le point pour le chef de projet, calculé sur les sites jamais vus](point_de_recette.png)
+![Le point pour le chef de projet, sur une boutique d'exemple](point_de_recette.png)
+
+Les deux images de cette partie montrent une boutique inventée pour l'exemple : aucun vrai site n'a donné ces résultats.
 
 Tout est calculé par des règles fixes, sans IA : la page ne coûte rien et donne le même résultat à chaque fois.
 
@@ -884,6 +887,16 @@ Exigence : US-07 Paiement
 - Dans un fichier Gherkin, la `Fonctionnalité:` est l'exigence de ses scénarios, et `@priorite-haute` leur priorité.
 
 Sans date, la page prend le dernier jour où des tests ont tourné, et pour chaque cas son dernier passage. Avec un dossier de cas, ceux qui n'ont pas encore été joués apparaissent aussi. On peut aussi le demander à Alfred : « on peut livrer ? », « fais le point ».
+
+Dès que des tests ont tourné sur au moins deux jours, la page regarde aussi plusieurs missions d'un coup, dans une partie « Dans le temps » :
+
+- **Les derniers jours de tests** : une colonne par jour, dix au plus, avec les cas joués ce jour-là, réussis, en échec ou bloqués. Un cas rejoué dans la journée compte une fois, avec son dernier verdict du jour.
+- **Cas au verdict changeant** : les cas dont le verdict a changé au moins deux fois sur leurs 8 derniers passages, un carré par passage. Soit l'application a bougé, soit le cas est instable : à regarder avant de se fier à son dernier verdict. Un seul changement est une régression ou une correction, déjà dite dans « Depuis le passage précédent ». Un arrêt demandé ou un quota épuisé n'est pas un verdict : il ne compte pas.
+- Dans « Effort », **les cas les plus longs** : les cinq cas dont la durée habituelle est la plus longue. La durée habituelle d'un cas est la médiane de ses 8 derniers passages : un passage ralenti par le réseau ne la fausse pas.
+
+![La tendance sur plusieurs jours de tests, sur la même boutique d'exemple](point_de_recette_tendance.png)
+
+Chaque graphique a ses chiffres en tableau, repliés dessous, et la version texte (`synthese.md`) ne contient que ces tableaux. Une couleur ne porte jamais l'information seule : un signe (✓, ✗, !) et un mot l'accompagnent. Dans une colonne, le vert et le rouge se distinguent aussi par leur clarté, à l'écran comme à l'impression, pour un lecteur daltonien.
 
 En ligne de commande :
 
@@ -956,7 +969,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/resultat.py` | bilan lisible par un programme (`resultat.json`), relu par Alfred |
 | `agent/bilan.py` | bilan d'une campagne : verdicts obtenus comparés aux verdicts attendus, appels au modèle, durée |
 | `agent/campagne.py` | campagne entière en une commande, reprise après le quota du jour |
-| `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, règles fixes sans IA, page HTML et version texte |
+| `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, règles fixes sans IA, tendance sur plusieurs jours de tests, page HTML et version texte |
 | `agent/codegen.py` | génération du script pytest-playwright |
 | `agent/codegen_robot.py` | génération du test Robot Framework (SeleniumLibrary) |
 | `agent/codegen_gherkin.py` | génération du scénario Gherkin et de sa version Robot Framework |

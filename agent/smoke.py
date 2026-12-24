@@ -685,16 +685,29 @@ def recommandations_par_defaut(bilan: dict) -> list:
 META_SECURITE = ("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
                  "img-src 'self' data: file:; style-src 'unsafe-inline'\">")
 
+# Le verdict d'un passage, dit partout de la même façon : (mot, classe de couleur, signe). Jamais par la couleur seule.
+PASSAGE = {"PASS": ("Réussi", "OK", "✓"), "FAIL": ("Échec", "KO", "✗"), "BLOQUE": ("Bloqué", "reserves", "!")}
+
+
+def carre(statut: str, quand: str, suite: str = "") -> str:
+    """Un passage d'un cas en un carré : son signe, sa couleur, et au survol « 21/12 à 10:15 : Échec » puis la suite."""
+    mot, classe, signe = PASSAGE.get(str(statut), (str(statut), "neutre", "?"))  # un resultat.json abîmé ne casse rien
+    return f'<span class="passage {classe}" title="{html.escape(f"{quand} : {mot}{suite}")}">{signe}</span>'
+
+
 # Le thème d'Alfred (alfred/static/css/page.css) : fond bleu nuit à l'écran, fond blanc à l'impression, où un texte
 # clair ne se lirait pas. Toutes les couleurs sont ici, une fois par thème : les pages n'en écrivent aucune.
 # --serie-1 et --serie-2 sont les couleurs des courbes, choisies pour rester distinctes pour un lecteur daltonien.
+# --plein-ok, --plein-ko et --plein-reserves remplissent les graphiques (colonnes, carrés des passages) : côte à côte,
+# le vert et le rouge s'y distinguent aussi par leur clarté. Les couleurs du texte (--ok, --ko) ne le font pas sur blanc.
 STYLE_RAPPORT = """
 :root{color-scheme:dark;--fond:#07111C;--fond-2:#0B1A29;--fond-3:#10263B;--halo:#0D2134;--trait:#1E3A50;
 --texte:#DCEBF5;--discret:#8299AC;--lien:#62D0FF;--ok:#3FE0A0;--reserves:#F5B754;--ko:#FF6680;--info:#62D0FF;
---sur-etat:#07111C;--serie-1:#338ced;--serie-2:#e76624}
+--sur-etat:#07111C;--serie-1:#338ced;--serie-2:#e76624;--plein-ok:#3FE0A0;--plein-ko:#FF6680;--plein-reserves:#F5B754}
 @media print{:root{color-scheme:light;--fond:#ffffff;--fond-2:#ffffff;--fond-3:#f5f7fa;--halo:#ffffff;--trait:#d5dbe1;
 --texte:#1f2933;--discret:#616e7c;--lien:#1f6391;--ok:#1e8449;--reserves:#9a6206;--ko:#c0392b;--info:#2471a3;
---sur-etat:#ffffff;--serie-1:#2a78d6;--serie-2:#eb6834}html{background:var(--fond)!important}}
+--sur-etat:#ffffff;--serie-1:#2a78d6;--serie-2:#eb6834;--plein-ok:#2da866;--plein-ko:#a3231f;--plein-reserves:#c5820a}
+html{background:var(--fond)!important}}
 html{background:radial-gradient(ellipse 80% 460px at 50% 0,var(--halo),var(--fond)) no-repeat var(--fond)}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:1000px;margin:0 auto;
 padding:2rem 1rem;color:var(--texte);line-height:1.5}
@@ -719,6 +732,17 @@ svg text{fill:var(--texte)}svg text.discret{fill:var(--discret)}
 svg .grille{stroke:var(--trait)}svg .seuil{stroke:var(--discret)}
 svg .trait-1{stroke:var(--serie-1)}svg .trait-2{stroke:var(--serie-2)}
 svg .point-1{fill:var(--serie-1)}svg .point-2{fill:var(--serie-2)}svg .anneau{stroke:var(--fond)}
+svg .aire-1{fill:var(--serie-1)}svg .aire-2{fill:var(--serie-2)}
+svg .p-ok{fill:var(--plein-ok)}svg .p-ko{fill:var(--plein-ko)}svg .p-reserves{fill:var(--plein-reserves)}
+svg .survol{fill:transparent}svg .ligne:hover .survol{fill:var(--fond-3)}
+.legende{display:flex;gap:1.2rem;flex-wrap:wrap;color:var(--discret);font-size:.9rem;margin:.4rem 0}
+.legende i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;margin-right:.4rem;vertical-align:-1px}
+.l-1{background:var(--serie-1)}.l-2{background:var(--serie-2)}
+.l-ok{background:var(--plein-ok)}.l-ko{background:var(--plein-ko)}.l-reserves{background:var(--plein-reserves)}
+.passages{display:flex;gap:2px;flex-wrap:wrap;margin:.5rem 0 0}td .passages{margin:0}
+.passage{display:inline-block;width:1.25rem;height:1.25rem;line-height:1.25rem;border-radius:4px;text-align:center;
+font-size:.8rem;font-weight:700;color:var(--sur-etat);cursor:default}
+.passage.OK{background:var(--plein-ok)}.passage.KO{background:var(--plein-ko)}.passage.reserves{background:var(--plein-reserves)}
 """
 
 

@@ -334,6 +334,212 @@ def test_liens_vers_les_rapports_depuis_un_autre_dossier():
     assert "[fiche d'anomalie](../rapports/20261222-090000_ct-02/anomalie.md)" in page
 
 
+# --- Dans le temps : plusieurs missions ------------------------------------------------------------
+
+
+def test_jours_de_tests_un_cas_compte_une_fois_par_jour():
+    """Est-ce que ça s'améliore ? Pour chaque jour de tests, les cas joués ce jour-là, selon leur dernier verdict du jour."""
+    bilan = synthetiser([
+        execution("CT-01 Connexion", "FAIL", jour=20), execution("CT-02 Panier", "PASS", jour=20, heure=10),
+        execution("CT-01 Connexion", "FAIL", jour=21, heure=9), execution("CT-01 Connexion", "PASS", jour=21, heure=10),
+        execution("CT-03 Paiement", "BLOQUE", jour=21, heure=11), execution("CT-02 Panier", "PASS", jour=21, heure=12),
+        execution("CT-02 Panier", "BLOQUE", jour=21, heure=13, interruption="arret", conclusion="Arrêt demandé."),
+        execution("CT-01 Connexion", "PASS", jour=22), execution("CT-02 Panier", "FAIL", jour=22, heure=10),
+    ])
+    # Le 21 : CT-01 rejoué et réussi ne compte qu'une fois ; l'arrêt demandé de CT-02 ne remplace pas son verdict
+    assert bilan.jours == [synthese.Jour(date(2026, 12, 20), 1, 1, 0), synthese.Jour(date(2026, 12, 21), 2, 0, 1),
+                           synthese.Jour(date(2026, 12, 22), 1, 1, 0)]
+
+
+def test_jours_de_tests_dix_au_plus_jusqu_a_la_fin_de_la_periode():
+    passages = [execution("CT-01 Connexion", jour=jour) for jour in range(1, 16)]
+    assert [jour.jour.day for jour in synthetiser(passages).jours] == list(range(6, 16))
+    ancien = synthetiser(passages, depuis=date(2026, 12, 12), jusqua=date(2026, 12, 12))
+    assert [jour.jour.day for jour in ancien.jours] == list(range(3, 13))  # jamais les jours d'après la période demandée
+    rien = synthetiser(passages, depuis=date(2026, 12, 24))
+    assert rien.niveau == synthese.AUCUN and rien.jours == []  # rien de joué sur la période : pas de tendance à montrer
+
+
+def test_jours_de_tests_dans_le_perimetre():
+    bilan = synthetiser([execution("CT-01 Connexion", jour=21), execution("CT-09 Autre projet", "FAIL", jour=21, heure=10),
+                         execution("CT-01 Connexion", jour=22)], prevus=[cas("CT-01 Connexion")])
+    assert bilan.jours == [synthese.Jour(date(2026, 12, 21), 1, 0, 0), synthese.Jour(date(2026, 12, 22), 1, 0, 0)]
+
+
+def test_passages_d_un_cas_jusqu_a_son_dernier_verdict_de_la_periode():
+    bilan = synthetiser([execution("CT-01 Connexion", "FAIL", jour=18), execution("CT-01 Connexion", "PASS", jour=20),
+                         execution("CT-01 Connexion", "FAIL", jour=22), execution("CT-01 Connexion", "PASS", jour=23),
+                         execution("CT-02 Panier", jour=18)],
+                        depuis=date(2026, 12, 22), jusqua=date(2026, 12, 22), prevus=[cas("CT-01 Connexion"), cas("CT-02 Panier")])
+    connexion, panier = bilan.lignes
+    assert [(e.debut.day, e.statut) for e in connexion.passages] == [(18, "FAIL"), (20, "PASS"), (22, "FAIL")]
+    assert panier.etat == synthese.PAS_JOUE and panier.passages == []  # pas joué sur la période : rien à montrer
+
+
+def serie(titre, verdicts, **champs):
+    """Un passage par jour, le dernier le 22 décembre."""
+    premier = 22 - (len(verdicts) - 1)
+    return [execution(titre, statut, jour=premier + rang, **champs) for rang, statut in enumerate(verdicts)]
+
+
+def test_cas_au_verdict_changeant():
+    """Un verdict qui change deux fois ou plus sur les 8 derniers passages : à regarder avant de s'y fier."""
+    passages = (serie("CT-01 Stable", ["PASS"] * 4) + serie("CT-02 Corrigé", ["FAIL", "FAIL", "PASS", "PASS"])
+                + serie("CT-03 Changeant", ["PASS", "FAIL", "PASS", "PASS"])
+                + serie("CT-04 Très changeant", ["PASS", "FAIL", "BLOQUE", "PASS"])
+                + serie("CT-05 Ancien", ["PASS", "FAIL", "PASS"] + ["PASS"] * 8)  # ses changements datent d'avant ses 8 derniers passages
+                + serie("CT-06 Interrompu", ["PASS", "PASS"]))
+    passages.append(execution("CT-06 Interrompu", "BLOQUE", jour=21, heure=15, interruption="arret", conclusion="Arrêt demandé."))
+    bilan = synthetiser(passages)
+    assert {ligne.titre.split()[0]: synthese.changements(ligne) for ligne in bilan.lignes} == {
+        "CT-01": 0, "CT-02": 1, "CT-03": 2, "CT-04": 3, "CT-05": 0, "CT-06": 0}  # un arrêt demandé n'est pas un verdict
+    assert [ligne.titre.split()[0] for ligne in synthese.instables(bilan.lignes)] == ["CT-04", "CT-03"]  # le plus changeant d'abord
+
+
+def test_les_cas_les_plus_longs_par_leur_duree_habituelle():
+    """Où part le temps de machine ? La durée habituelle d'un cas est la médiane de ses derniers passages."""
+    passages = [execution("CT-01 Rapide", duree_s=10.0, appels=4)]
+    passages += [execution("CT-02 Long", jour=20 + rang, duree_s=secondes, appels=appels)  # un passage à 300 s ne fait pas l'habitude
+                 for rang, (secondes, appels) in enumerate([(60.0, 12), (300.0, 40), (62.0, 14)])]
+    passages += [execution(f"CT-{numero:02d} Moyen", heure=10, duree_s=20.0 + numero, appels=6) for numero in range(3, 9)]
+    passages.append(execution("CT-09 Arrêté", "BLOQUE", duree_s=900.0, interruption="arret", conclusion="Arrêt demandé."))
+    longs = synthese.plus_longs(synthetiser(passages).lignes)
+    assert [(ligne.titre.split()[0], secondes, appels) for ligne, secondes, appels in longs] == [
+        ("CT-02", 62.0, 14), ("CT-08", 28.0, 6), ("CT-07", 27.0, 6), ("CT-06", 26.0, 6), ("CT-05", 25.0, 6)]  # cinq au plus
+
+
+def campagne_sur_trois_jours():
+    """Trois jours de tests : CT-01 change deux fois de verdict, CT-02 reste réussi, CT-03 arrive le dernier jour."""
+    return synthetiser([
+        execution("CT-01 Connexion", "FAIL", jour=20, duree_s=40.0, appels=9),
+        execution("CT-02 Panier", "PASS", jour=20, heure=10, duree_s=20.0, appels=5),
+        execution("CT-01 Connexion", "PASS", jour=21, duree_s=30.0, appels=8),
+        execution("CT-02 Panier", "PASS", jour=21, heure=10, duree_s=22.0, appels=5),
+        execution("CT-01 Connexion", "FAIL", jour=22, duree_s=34.0, appels=8, diagnostic=avis()),
+        execution("CT-02 Panier", "PASS", jour=22, heure=10, duree_s=24.0, appels=6),
+        execution("CT-03 Paiement <b>", "BLOQUE", jour=22, heure=11, duree_s=90.0, appels=20, conclusion="Étape 2 impossible."),
+    ])
+
+
+def test_page_dans_le_temps_en_markdown():
+    page = synthese.rendu_markdown(synthese.blocs(campagne_sur_trois_jours()))
+    # Chaque graphique : son titre, une ligne qui dit comment le lire, puis ses chiffres
+    assert ("## Dans le temps\n\n### Les derniers jours de tests\n\n"
+            "Chaque cas compte une fois par jour, avec son dernier verdict du jour.\n\n"
+            "| Jour | Cas joués | Réussis | Échecs | Bloqués |\n"
+            "|---|---|---|---|---|\n| 20/12 | 2 | 1 | 1 | 0 |\n| 21/12 | 2 | 2 | 0 | 0 |\n| 22/12 | 3 | 1 | 1 | 1 |\n") in page
+    assert ("### Cas au verdict changeant\n\n"
+            "Un cas est listé ici quand son verdict a changé au moins deux fois sur ses 8 derniers passages : soit "
+            "l'application a bougé, soit le cas est instable. À regarder avant de se fier à son dernier verdict.\n\n"
+            "| Cas | Derniers passages, du plus ancien au plus récent | Changements de verdict |\n"
+            "|---|---|---|\n| CT-01 Connexion | ✗ ✓ ✗ | 2 |\n") in page
+    assert ("### Les cas les plus longs\n\nDurée habituelle d'un cas : la médiane de ses 8 derniers passages.\n\n"
+            "| Cas | Durée habituelle | Appels à l'IA |\n|---|---|---|\n"
+            "| CT-03 Paiement <b> | 1 min 30 s | 20 |\n| CT-01 Connexion | 34 s | 8 |\n| CT-02 Panier | 22 s | 5 |\n") in page
+    # L'ordre de la page : la tendance après « Depuis le passage précédent », les cas les plus longs dans « Effort »
+    assert (page.index("## Depuis le passage précédent") < page.index("## Dans le temps") < page.index("## Effort")
+            < page.index("### Les cas les plus longs") < page.index("## Comment lire cette page"))
+    assert "—" not in page
+
+
+def test_page_dans_le_temps_aucun_cas_changeant():
+    page = synthese.rendu_markdown(synthese.blocs(synthetiser(serie("CT-01 Connexion", ["FAIL", "PASS", "PASS"], duree_s=12.0))))
+    assert "### Cas au verdict changeant" not in page
+    assert ("Aucun cas au verdict changeant : sur les 8 derniers passages de chaque cas, le verdict a changé une fois "
+            "au plus.") in page
+    assert "### Les cas les plus longs" not in page  # un seul cas : rien à comparer
+
+
+def test_page_un_seul_jour_de_tests_pas_de_tendance():
+    """Une tendance demande au moins deux jours de tests. Les cas les plus longs, eux, se lisent dès le premier jour."""
+    page = synthese.rendu_markdown(synthese.blocs(synthetiser([
+        execution("CT-01 Connexion", duree_s=12.0, appels=4), execution("CT-02 Panier", heure=10, duree_s=30.0, appels=9)])))
+    assert "## Dans le temps" not in page and "Les derniers jours de tests" not in page
+    assert "| CT-02 Panier | 30 s | 9 |\n| CT-01 Connexion | 12 s | 4 |" in page
+
+
+def test_page_dans_le_temps_en_html():
+    page = synthese.rendu_html(synthese.blocs(campagne_sur_trois_jours()))
+    assert "<h2>Dans le temps</h2>" in page and "<h3>Les derniers jours de tests</h3>" in page
+    # La légende dit l'état par un signe et un mot, pas par la couleur seule
+    assert ('<p class="legende"><span><i class="l-ok"></i>✓ Réussi</span><span><i class="l-ko"></i>✗ Échec</span>'
+            '<span><i class="l-reserves"></i>! Bloqué</span></p>') in page
+    assert page.count("<svg ") == 2 and page.count('<div class="defile"><svg ') == 2  # les jours, puis les cas les plus longs
+    # Chaque graphique a ses chiffres en tableau, repliés
+    assert page.count("<details><summary>Voir les chiffres</summary>") == 2
+    assert "<tr><td>22/12</td><td>3</td><td>1</td><td>1</td><td>1</td></tr>" in page
+    assert "<tr><td>CT-03 Paiement &lt;b&gt;</td><td>1 min 30 s</td><td>20</td></tr>" in page
+    # Les passages d'un cas au verdict changeant : un carré par passage, avec sa date au survol
+    assert ('<td><span class="passages"><span class="passage KO" title="20/12 à 09:00 : Échec">✗</span>'
+            '<span class="passage OK" title="21/12 à 09:00 : Réussi">✓</span>'
+            '<span class="passage KO" title="22/12 à 09:00 : Échec">✗</span></span></td><td>2</td>') in page
+    # Le titre d'un cas reste du texte, dans un graphique comme ailleurs
+    changeant = synthese.rendu_html(synthese.blocs(synthetiser(serie("CT-07 <i>Panier</i>", ["PASS", "FAIL", "PASS"]))))
+    assert "<i>" not in changeant and "<td>CT-07 &lt;i&gt;Panier&lt;/i&gt;</td><td><span class=\"passages\">" in changeant
+    assert "Paiement <b>" not in page and "CT-03 Paiement &lt;b&gt; : 1 min 30 s, 20 appels à l&#x27;IA" in page
+    assert "<script" not in page and page.count(synthese.META_SECURITE) == 1
+
+
+def test_page_dans_le_temps_passage_sans_date():
+    """Un vieux dossier de rapport sans date lisible ne casse pas la page : son carré dit « date inconnue »."""
+    passages = serie("CT-01 Connexion", ["FAIL", "PASS", "FAIL"])
+    passages.append(Execution(dossier="ancien_dossier", code="CT-01", statut="PASS", titre="CT-01 Connexion", debut=None))
+    bilan = synthetiser(passages)
+    assert [e.statut for e in bilan.lignes[0].passages] == ["PASS", "FAIL", "PASS", "FAIL"]  # sans date : rangé en premier
+    page = synthese.rendu_html(synthese.blocs(bilan))
+    assert ('<span class="passage OK" title="date inconnue : Réussi">✓</span>'
+            '<span class="passage KO" title="20/12 à 09:00 : Échec">✗</span>') in page
+    assert "| CT-01 Connexion | ✓ ✗ ✓ ✗ | 3 |" in synthese.rendu_markdown(synthese.blocs(bilan))
+
+
+def test_colonnes_des_jours_a_l_echelle():
+    """Une colonne par jour : réussis en bas, puis échecs, puis bloqués, à l'échelle, le total posé sur la colonne."""
+    svg = synthese.colonnes([(date(2026, 12, 20), 1, 1, 0), (date(2026, 12, 21), 2, 0, 2), (date(2026, 12, 22), 4, 0, 0)])
+    carres = [(classe, float(x), float(y), float(y) + float(h))
+              for classe, x, y, h in re.findall(r'<rect class="p-(\w+)" x="([\d.]+)" y="([\d.]+)" width="24" height="([\d.]+)"/>', svg)]
+    arrondis = [(classe, float(x), float(haut), float(bas))
+                for classe, x, bas, haut in re.findall(r'<path class="p-(\w+)" d="M([\d.]+),([\d.]+) V[\d.]+ Q[\d.]+,([\d.]+) ', svg)]
+    # 4 cas au plus : 150 unités de haut pour 4, soit 37,5 par cas. Trois jours sur 900 unités : un tous les 300.
+    # Le segment du haut est arrondi ; un écart de 2 unités sépare deux segments d'une même colonne.
+    assert carres == [("ok", 182.0, 136.5, 174.0), ("ok", 482.0, 99.0, 174.0)]
+    assert arrondis == [("ko", 182.0, 99.0, 134.5), ("reserves", 482.0, 24.0, 97.0), ("ok", 782.0, 24.0, 174.0)]
+    # Le total sur la colonne, le jour dessous, et des repères ronds à gauche
+    assert re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="middle">(\d+)</text>', svg) == [
+        ("194.0", "93.0", "2"), ("494.0", "18.0", "4"), ("794.0", "18.0", "4")]
+    assert re.findall(r'<text class="discret" x="[\d.]+" y="192" text-anchor="middle">([^<]+)</text>', svg) == ["20/12", "21/12", "22/12"]
+    assert re.findall(r'<text class="discret" x="36" y="[\d.]+" text-anchor="end">(\d+)</text>', svg) == ["0", "1", "2", "3", "4"]
+    # Au survol, la colonne dit tout
+    assert "<title>20/12 : 2 cas joués, 1 réussi, 1 échec, 0 bloqué</title>" in svg
+    assert "<title>21/12 : 4 cas joués, 2 réussis, 0 échec, 2 bloqués</title>" in svg
+
+
+def test_colonnes_des_jours_reperes_ronds_pour_de_grands_nombres():
+    svg = synthese.colonnes([(date(2026, 12, 21), 13, 0, 0), (date(2026, 12, 22), 20, 3, 1)])
+    assert re.findall(r'<text class="discret" x="36" y="[\d.]+" text-anchor="end">(\d+)</text>', svg) == ["0", "5", "10", "15", "20", "25"]
+    # Un seul échec sur 201 cas : son segment reste visible, 1 unité au moins
+    svg = synthese.colonnes([(date(2026, 12, 22), 200, 1, 0)])
+    assert re.findall(r'<text class="discret" x="36" y="[\d.]+" text-anchor="end">(\d+)</text>', svg) == ["0", "50", "100", "150", "200", "250"]
+    # Il se pose au-dessus des réussis (de 54 à 174), après l'écart de 2 unités, et son arrondi tient dans sa hauteur
+    assert '<rect class="p-ok" x="482.0" y="54.0" width="24" height="120.0"/>' in svg
+    assert '<path class="p-ko" d="M482.0,52.0 V52.0 Q482.0,51.0 483.0,51.0 H505.0 Q506.0,51.0 506.0,52.0 V52.0 Z"/>' in svg
+    # Pareil pour un seul réussi sous 200 échecs : 1 unité au moins, posée sur la ligne de base
+    svg = synthese.colonnes([(date(2026, 12, 22), 1, 200, 0)])
+    assert '<rect class="p-ok" x="482.0" y="173.0" width="24" height="1.0"/>' in svg
+
+
+def test_barres_des_durees_a_l_echelle():
+    """Une barre par cas, la plus longue en haut, sa durée au bout. Les appels à l'IA sont au survol et dans le tableau."""
+    long = "CT-45 Total d'une commande de trois cafés avec un code de réduction"
+    svg = synthese.barres([(long, 62.0, 14), ("CT-08 Moyen", 31.0, 6)])
+    barres = [(float(x0), float(y), float(x1)) for x0, y, x1 in re.findall(r'<path class="aire-1" d="M([\d.]+),([\d.]+) H[\d.]+ Q([\d.]+),', svg)]
+    assert barres == [(330.0, 11.0, 850.0), (330.0, 35.0, 590.0)]  # 520 unités pour la plus longue, la moitié pour 31 s
+    assert re.findall(r'<text class="discret" x="([\d.]+)" y="\d+">([^<]+)</text>', svg) == [("858.0", "1 min 02 s"), ("598.0", "31 s")]
+    noms = re.findall(r'text-anchor="end">([^<]+)</text>', svg)
+    assert noms == ["CT-45 Total d&#x27;une commande de trois cafés a…", "CT-08 Moyen"]  # 44 caractères au plus
+    assert f"<title>{long.replace(chr(39), '&#x27;')} : 1 min 02 s, 14 appels à l&#x27;IA</title>" in svg
+    assert "<title>CT-08 Moyen : 31 s, 6 appels à l&#x27;IA</title>" in svg
+
+
 # --- La commande -----------------------------------------------------------------------------------
 
 

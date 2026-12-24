@@ -7,6 +7,11 @@ chaque cas et propose un feu, vert, orange ou rouge.
 Tout est calculé par des règles fixes, sans IA : la page ne coûte rien et donne
 le même résultat à chaque fois.
 
+Dès deux jours de tests, la page regarde aussi plusieurs missions d'un coup : les
+cas joués par jour (colonnes), les cas dont le verdict change (un carré par passage)
+et, dans « Effort », les cas les plus longs (barres). Chaque dessin a ses chiffres
+en tableau, et la version texte ne contient que ces tableaux.
+
 - Feu rouge : au moins un point à traiter avant de livrer. C'est un échec que
   l'IA attribue à l'application avec une gravité bloquante ou majeure, un échec
   que personne n'a encore analysé, ou un cas de priorité haute qui n'est pas réussi.
@@ -39,11 +44,12 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from statistics import median
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from .bilan import RAPPORTS, Execution, _jour, _ordre, dans_la_periode, duree, lire_executions, retenue
-from .smoke import META_SECURITE, STYLE_RAPPORT  # même présentation que les autres rapports
+from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT, carre  # même présentation que les autres rapports
 from .testcase import TestCase, parse_test_case
 from .user_stories import feature_cases
 
@@ -85,6 +91,11 @@ RESERVES = {
 }
 _CODE = re.compile(r"\s*[A-Z]{2,}-\d+\b")
 
+# Plusieurs missions, dans le temps (section « Dans le temps » et cas les plus longs de la section « Effort »)
+JOURS = 10  # derniers jours de tests montrés
+PASSAGES = 8  # derniers verdicts d'un cas regardés : son verdict change-t-il, et quelle est sa durée habituelle
+LONGS = 5  # cas les plus longs montrés
+
 
 @dataclass
 class Ligne:
@@ -100,6 +111,17 @@ class Ligne:
     precedent: Execution | None = None  # son dernier verdict avant la période
     evolution: str = ""  # régression, corrigé, toujours pas réussi, nouveau ; vide s'il reste réussi
     depuis: datetime | None = None  # pour un cas non réussi : le début de la série de passages sans réussite
+    # Tous ses passages jusqu'à celui de la période, du plus ancien au plus récent (vide s'il n'y a pas été joué)
+    passages: list[Execution] = field(default_factory=list)
+
+
+class Jour(NamedTuple):
+    """Un jour de tests : les cas joués ce jour-là, comptés une fois chacun, selon leur dernier verdict du jour."""
+
+    jour: date
+    reussis: int
+    echecs: int
+    bloques: int
 
 
 @dataclass
@@ -114,6 +136,7 @@ class Synthese:
     duree_s: float = 0.0
     appels: int = 0
     modeles: list[str] = field(default_factory=list)
+    jours: list[Jour] = field(default_factory=list)  # les derniers jours de tests, jusqu'à la fin de la période
 
 
 class Groupe(NamedTuple):
@@ -208,6 +231,18 @@ def _evolution(passages: list[Execution], derniere: Execution | None, debut: dat
     return precedent, evolution, serie
 
 
+def _jours(executions: list[Execution]) -> list[Jour]:
+    """Les derniers jours de tests. Un cas rejoué dans la journée compte une fois, avec son dernier verdict du jour."""
+    par_jour: dict[date, dict[str, list[Execution]]] = {}
+    for execution in executions:
+        par_jour.setdefault(execution.debut.date(), {}).setdefault(cle(execution.titre), []).append(execution)
+    jours = []
+    for jour in sorted(par_jour)[-JOURS:]:
+        verdicts = [retenue(passages).statut for passages in par_jour[jour].values()]
+        jours.append(Jour(jour, verdicts.count("PASS"), verdicts.count("FAIL"), verdicts.count("BLOQUE")))
+    return jours
+
+
 def synthetiser(executions: list[Execution], *, depuis: date | None = None, jusqua: date | None = None,
                 prevus: list[TestCase] | None = None) -> Synthese:
     """La synthèse d'une période : une ligne par cas, avec son dernier verdict.
@@ -238,17 +273,46 @@ def synthetiser(executions: list[Execution], *, depuis: date | None = None, jusq
         priorite = (prevu.priorite or "") if prevu else derniere.priorite
         etat, motif = classer(derniere, priorite)
         precedent, evolution, serie = _evolution(passages, derniere, depuis) if depuis else (None, "", None)
+        avant = sorted((e for e in passages if _ordre(e) <= _ordre(derniere)), key=_ordre) if derniere else []
         lignes.append(Ligne(titre=prevu.title if prevu else derniere.titre, etat=etat, motif=motif, execution=derniere,
                             priorite=priorite, exigence=(prevu.exigence or "") if prevu else derniere.exigence,
                             url=prevu.url if prevu else derniere.url, precedent=precedent, evolution=evolution,
-                            depuis=serie))
+                            depuis=serie, passages=avant))
     lignes.sort(key=lambda ligne: _tri(ligne.titre))
     niveau, phrase, reserves = decider(lignes)
     fin = jusqua or max((e.debut.date() for e in periode), default=None)
+    connues = [e for e in perimetre if e.debut is not None and (fin is None or e.debut.date() <= fin)]
     return Synthese(lignes=lignes, niveau=niveau, phrase=phrase, reserves=reserves, depuis=depuis, jusqua=fin,
                     executions=len(periode), duree_s=round(sum(e.duree_s for e in periode), 1),
                     appels=sum(e.appels for e in periode),
-                    modeles=list(dict.fromkeys(e.modele for e in periode if e.modele)))
+                    modeles=list(dict.fromkeys(e.modele for e in periode if e.modele)),
+                    jours=_jours(connues) if periode else [])
+
+
+def derniers_verdicts(ligne: Ligne) -> list[Execution]:
+    """Les derniers passages du cas qui ont donné un verdict : un arrêt demandé ou un quota épuisé n'en est pas un."""
+    return [e for e in ligne.passages if not e.interrompue][-PASSAGES:]
+
+
+def changements(ligne: Ligne) -> int:
+    """Combien de fois le verdict du cas a changé d'un passage au suivant, sur ses derniers passages."""
+    verdicts = [e.statut for e in derniers_verdicts(ligne)]
+    return sum(1 for avant, apres in zip(verdicts, verdicts[1:]) if avant != apres)
+
+
+def instables(lignes: list[Ligne]) -> list[Ligne]:
+    """Les cas dont le verdict a changé au moins deux fois : un seul changement est une régression ou une correction."""
+    return sorted((ligne for ligne in lignes if changements(ligne) >= 2), key=lambda ligne: -changements(ligne))
+
+
+def plus_longs(lignes: list[Ligne]) -> list[tuple[Ligne, float, int]]:
+    """Les cas les plus longs : (cas, durée habituelle en secondes, appels à l'IA habituels), médianes des derniers passages."""
+    habitudes = []
+    for ligne in lignes:
+        verdicts = derniers_verdicts(ligne)
+        if verdicts:
+            habitudes.append((ligne, median(e.duree_s for e in verdicts), round(median(e.appels for e in verdicts))))
+    return sorted((h for h in habitudes if h[1] > 0), key=lambda h: -h[1])[:LONGS]
 
 
 def _groupes(lignes: list[Ligne], nom_de) -> list[Groupe]:
@@ -455,6 +519,22 @@ def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
         else:
             page.append(("note", "Aucun passage plus ancien de ces cas : rien à comparer."))
 
+    if len(bilan.jours) >= 2:  # une tendance demande au moins deux jours de tests
+        page += [("section", "Dans le temps"), ("sous-section", "Les derniers jours de tests"),
+                 ("note", "Chaque cas compte une fois par jour, avec son dernier verdict du jour."),
+                 ("jours", [tuple(jour) for jour in bilan.jours])]
+        changeants = instables(lignes)
+        if changeants:
+            page += [("sous-section", "Cas au verdict changeant"),
+                     ("note", f"Un cas est listé ici quand son verdict a changé au moins deux fois sur ses {PASSAGES} derniers "
+                              "passages : soit l'application a bougé, soit le cas est instable. À regarder avant de se fier "
+                              "à son dernier verdict."),
+                     ("passages", [(ligne.titre, [(e.statut, e.debut) for e in derniers_verdicts(ligne)], changements(ligne))
+                                   for ligne in changeants])]
+        else:
+            page.append(("note", f"Aucun cas au verdict changeant : sur les {PASSAGES} derniers passages de chaque cas, le "
+                                 "verdict a changé une fois au plus."))
+
     for nom, groupes in (("Par exigence", par_exigence(lignes)), ("Par site", par_site(lignes))):
         if groupes:
             mots = {etat: mot.replace("Validée", "Validé") if nom == "Par site" else mot
@@ -468,8 +548,101 @@ def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
         effort = [_compte(bilan.executions, ("exécution", "exécutions")), f"{duree(bilan.duree_s)} de machine",
                   _compte(bilan.appels, ("appel à l'IA", "appels à l'IA")), *bilan.modeles]
         page += [("section", "Effort"), ("note", " · ".join(effort))]
+        longs = plus_longs(lignes)
+        if len(longs) >= 2:  # avec un seul cas, il n'y a rien à comparer
+            page += [("sous-section", "Les cas les plus longs"),
+                     ("note", f"Durée habituelle d'un cas : la médiane de ses {PASSAGES} derniers passages."),
+                     ("durees", [(ligne.titre, secondes, appels) for ligne, secondes, appels in longs])]
     page += [("section", "Comment lire cette page"), ("liste", list(LIRE))]
     return page
+
+
+GRAPHIQUES = ("jours", "passages", "durees")  # les blocs de la page qui se dessinent
+
+
+def chiffres_de(genre: str, donnees: list) -> tuple[tuple, list[tuple]]:
+    """Les chiffres d'un graphique, en tableau : la page Markdown n'a qu'eux, la page HTML les replie sous le dessin."""
+    if genre == "jours":
+        return (("Jour", "Cas joués", "Réussis", "Échecs", "Bloqués"),
+                [(f"{jour:%d/%m}", reussis + echecs + bloques, reussis, echecs, bloques)
+                 for jour, reussis, echecs, bloques in donnees])
+    if genre == "durees":
+        return ("Cas", "Durée habituelle", "Appels à l'IA"), [(titre, duree(secondes), appels) for titre, secondes, appels in donnees]
+    return (("Cas", "Derniers passages, du plus ancien au plus récent", "Changements de verdict"),
+            [(titre, " ".join(PASSAGE[statut][2] for statut, _ in passages), nombre) for titre, passages, nombre in donnees])
+
+
+def _nombre(nombre: int, singulier: str, pluriel: str) -> str:
+    """« 0 échec », « 1 échec », « 2 échecs » : en français, zéro ne prend pas le pluriel."""
+    return f"{nombre} {singulier if nombre < 2 else pluriel}"
+
+
+def _echelle(maximum: float) -> tuple[int, int]:
+    """Le haut de l'axe et son pas : des repères ronds, six au plus."""
+    pas = next(p * 10 ** rang for rang in range(9) for p in (1, 2, 5) if maximum / (p * 10 ** rang) <= 5)
+    return max(-(-int(maximum) // pas), 1) * pas, pas
+
+
+def colonnes(jours: list[tuple]) -> str:
+    """Les cas joués par jour de tests : réussis en bas, puis échecs, puis bloqués. (jour, réussis, échecs, bloqués).
+
+    En SVG, sans script. Le total est posé sur la colonne, le détail est au survol et dans le tableau replié dessous.
+    """
+    largeur, gauche, droite, haut, plein, epais = 960, 44, 16, 24, 150, 24
+    bas = haut + plein
+    sommet, pas = _echelle(max(reussis + echecs + bloques for _, reussis, echecs, bloques in jours))
+    place = (largeur - gauche - droite) / len(jours)
+    o = [f'<svg viewBox="0 0 {largeur} {bas + 26}" role="img" style="width:100%;height:auto;font-size:13px" '
+         'aria-label="Cas joués par jour de tests, selon leur dernier verdict du jour">']
+    for repere in range(0, sommet + 1, pas):
+        y = bas - plein * repere / sommet
+        o.append(f'<line class="grille" x1="{gauche}" x2="{largeur - droite}" y1="{y:.1f}" y2="{y:.1f}"/>'
+                 f'<text class="discret" x="{gauche - 8}" y="{y + 4:.1f}" text-anchor="end">{repere}</text>')
+    for rang, (jour, reussis, echecs, bloques) in enumerate(jours):
+        centre = gauche + place * (rang + 0.5)
+        x, total = centre - epais / 2, reussis + echecs + bloques
+        detail = ", ".join((_nombre(total, "cas joué", "cas joués"), _nombre(reussis, "réussi", "réussis"),
+                            _nombre(echecs, "échec", "échecs"), _nombre(bloques, "bloqué", "bloqués")))
+        o.append(f'<g class="ligne"><title>{jour:%d/%m} : {detail}</title>'
+                 f'<rect class="survol" x="{gauche + place * rang:.1f}" y="0" width="{place:.1f}" height="{bas + 26}"/>')
+        segments = [(classe, nombre) for classe, nombre in (("ok", reussis), ("ko", echecs), ("reserves", bloques)) if nombre]
+        pied = float(bas)
+        for indice, (classe, nombre) in enumerate(segments):
+            tete = pied - plein * nombre / sommet
+            if indice:  # un écart de 2 unités sépare deux segments
+                pied -= 2
+            tete = min(tete, pied - 1)  # un seul cas sur deux cents reste visible : 1 unité au moins
+            if indice < len(segments) - 1:
+                o.append(f'<rect class="p-{classe}" x="{x:.1f}" y="{tete:.1f}" width="{epais}" height="{pied - tete:.1f}"/>')
+            else:  # le haut de la colonne est arrondi, son pied reste droit
+                r = min(4.0, pied - tete)
+                o.append(f'<path class="p-{classe}" d="M{x:.1f},{pied:.1f} V{tete + r:.1f} Q{x:.1f},{tete:.1f} {x + r:.1f},{tete:.1f} '
+                         f'H{x + epais - r:.1f} Q{x + epais:.1f},{tete:.1f} {x + epais:.1f},{tete + r:.1f} V{pied:.1f} Z"/>')
+            pied = tete
+        o.append(f'<text x="{centre:.1f}" y="{pied - 6:.1f}" text-anchor="middle">{total}</text>'
+                 f'<text class="discret" x="{centre:.1f}" y="{bas + 18}" text-anchor="middle">{jour:%d/%m}</text></g>')
+    return "".join(o) + "</svg>"
+
+
+def barres(durees: list[tuple]) -> str:
+    """Les cas les plus longs, une barre chacun, la durée au bout : (titre, secondes, appels à l'IA), le plus long d'abord."""
+    e = html.escape
+    largeur, gauche, droite, rang, haut, epais = 960, 330, 110, 24, 6, 14
+    maximum = max(secondes for _, secondes, _ in durees)
+    o = [f'<svg viewBox="0 0 {largeur} {haut * 2 + rang * len(durees)}" role="img" style="width:100%;height:auto;font-size:13px" '
+         'aria-label="Durée habituelle des cas les plus longs">']
+    for indice, (titre, secondes, appels) in enumerate(durees):
+        y = haut + rang * indice
+        fin = gauche + max((largeur - gauche - droite) * secondes / maximum, 2)
+        r = min(4.0, fin - gauche)
+        nom = titre if len(titre) <= 44 else titre[:43].rstrip() + "…"
+        o.append(f'<g class="ligne"><title>{e(titre)} : {duree(secondes)}, {e(_nombre(appels, "appel à l\'IA", "appels à l\'IA"))}</title>'
+                 f'<rect class="survol" x="0" y="{y}" width="{largeur}" height="{rang}"/>'
+                 f'<text x="{gauche - 12}" y="{y + 16}" text-anchor="end">{e(nom)}</text>'
+                 f'<path class="aire-1" d="M{gauche:.1f},{y + 5:.1f} H{fin - r:.1f} Q{fin:.1f},{y + 5:.1f} {fin:.1f},{y + 5 + r:.1f} '
+                 f'V{y + 5 + epais - r:.1f} Q{fin:.1f},{y + 5 + epais:.1f} {fin - r:.1f},{y + 5 + epais:.1f} H{gauche:.1f} Z"/>'
+                 f'<text class="discret" x="{fin + 8:.1f}" y="{y + 16}">{duree(secondes)}</text></g>')
+    return "".join(o) + "</svg>"
 
 
 def _md(cellule) -> str:
@@ -494,6 +667,12 @@ def rendu_markdown(page: list[tuple]) -> str:
         elif genre == "chiffres":
             sortie += ["| " + " | ".join(libelle for libelle, *_ in contenu[0]) + " |", "|---" * len(contenu[0]) + "|",
                        "| " + " | ".join(str(nombre) for _, nombre, *_ in contenu[0]) + " |", ""]
+        elif genre == "sous-section":
+            sortie += [f"### {contenu[0]}", ""]
+        elif genre in GRAPHIQUES:  # un graphique de la page HTML : ici, ses chiffres en tableau
+            entetes, rangees = chiffres_de(genre, contenu[0])
+            sortie += ["| " + " | ".join(entetes) + " |", "|---" * len(entetes) + "|"]
+            sortie += ["| " + " | ".join(_md(cellule) for cellule in rangee) + " |" for rangee in rangees] + [""]
         elif genre == "tableau":
             entetes, rangees = contenu
             sortie += ["| " + " | ".join(entetes) + " |", "|---" * len(entetes) + "|"]
@@ -509,8 +688,16 @@ _STYLE = STYLE_RAPPORT + """
 .barre span{border-radius:4px;min-width:6px}
 .carte{border-left-width:5px}
 .c-OK{border-left-color:var(--ok)}.c-KO{border-left-color:var(--ko)}.c-reserves{border-left-color:var(--reserves)}.c-neutre{border-left-color:var(--discret)}
+.barre .OK{background:var(--plein-ok)}.barre .KO{background:var(--plein-ko)}.barre .reserves{background:var(--plein-reserves)}
+h3{font-size:1rem;margin:1.2rem 0 .3rem}.defile svg{min-width:640px}summary{cursor:pointer;color:var(--discret);font-size:.9rem}
 @media print{body{margin:0}a{color:inherit;text-decoration:none}}
 """
+
+
+# La légende des colonnes : l'état est dit par un signe et un mot, jamais par la couleur seule
+_LEGENDE = '<p class="legende">' + "".join(
+    f'<span><i class="l-{classe}"></i>{PASSAGE[statut][2]} {PASSAGE[statut][0]}</span>'
+    for statut, classe in (("PASS", "ok"), ("FAIL", "ko"), ("BLOQUE", "reserves"))) + "</p>"
 
 
 def _html(cellule) -> str:
@@ -545,6 +732,24 @@ def rendu_html(page: list[tuple]) -> str:
             resume = ", ".join(lettres for *_, lettres in contenu[0])
             corps.append(f'<div class="indicateurs">{cartes}</div>'
                          f'<div class="barre" role="img" aria-label="{html.escape(resume)}">{segments}</div>')
+        elif genre == "sous-section":
+            corps.append(f"<h3>{e(contenu[0])}</h3>")
+        elif genre == "passages":  # un carré par passage, à la place des signes de la page Markdown
+            entetes, _ = chiffres_de(genre, contenu[0])
+            rangees = "".join(
+                f"<tr><td>{e(titre)}</td><td><span class=\"passages\">"
+                + "".join(carre(statut, f"{quand:%d/%m à %H:%M}" if quand else "date inconnue") for statut, quand in passages)
+                + f"</span></td><td>{nombre}</td></tr>" for titre, passages, nombre in contenu[0])
+            corps.append('<div class="defile"><table><tr>' + "".join(f"<th>{e(entete)}</th>" for entete in entetes) + "</tr>"
+                         + rangees + "</table></div>")
+        elif genre in GRAPHIQUES:  # le dessin, puis ses chiffres en tableau, repliés
+            entetes, rangees = chiffres_de(genre, contenu[0])
+            dessin = _LEGENDE + colonnes(contenu[0]) if genre == "jours" else barres(contenu[0])
+            dessin = dessin.replace("<svg ", '<div class="defile"><svg ', 1) + "</div>"
+            corps.append(dessin + '<details><summary>Voir les chiffres</summary><div class="defile"><table><tr>'
+                         + "".join(f"<th>{e(entete)}</th>" for entete in entetes) + "</tr>"
+                         + "".join("<tr>" + "".join(f"<td>{e(cellule)}</td>" for cellule in rangee) + "</tr>"
+                                   for rangee in rangees) + "</table></div></details>")
         elif genre == "tableau":
             entetes, rangees = contenu
             corps.append('<div class="defile"><table><tr>' + "".join(f"<th>{e(entete)}</th>" for entete in entetes) + "</tr>"

@@ -16,26 +16,21 @@ from typing import TYPE_CHECKING
 from .anomalie import GRAVITES, NATURES
 from .report import VISION_LABELS, memory_note
 from .resultat import etapes, read_results
-from .smoke import META_SECURITE, STYLE_RAPPORT
+from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT, carre
 
 if TYPE_CHECKING:
     from .runner import RunResult
 
 FILE = "rapport.html"
-VERDICTS = {"PASS": ("Réussi", "OK"), "FAIL": ("Échec", "KO"), "BLOQUE": ("Bloqué", "reserves")}
 # L'état d'une étape : (mot, classe de couleur, signe dans la frise). Jamais la couleur seule.
 ETATS = {"verifie": ("Vérifié", "e-ok", "✓"), "echec": ("Échec", "e-ko", "✗"), "erreur": ("Non fait", "e-reserves", "!"),
          "ok": ("Fait", "", "")}
 _COURT = 44  # caractères d'un libellé dans la frise
 _PASSAGES = 12  # derniers passages du même cas montrés dans « Ce cas dans le temps »
-_SIGNES = {"OK": "✓", "KO": "✗", "reserves": "!"}
 
 _STYLE = STYLE_RAPPORT + """
 body{overflow-wrap:break-word}
 .defile{overflow-x:auto}.defile svg{min-width:640px}.defile table{min-width:720px}
-.legende{display:flex;gap:1.2rem;flex-wrap:wrap;color:var(--discret);font-size:.9rem;margin:.4rem 0}
-.legende i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;margin-right:.4rem;vertical-align:-1px}
-.l-1{background:var(--serie-1)}.l-2{background:var(--serie-2)}
 .etapes{list-style:none;padding:0;margin:0}
 .etapes li{display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto 120px;gap:.8rem;align-items:start;padding:.6rem 0;
 border-bottom:1px solid var(--trait)}
@@ -45,13 +40,8 @@ border-bottom:1px solid var(--trait)}
 .etiquette{font-size:.8rem;font-weight:400;color:var(--discret);border:1px solid var(--trait);border-radius:999px;
 padding:0 .5rem;margin-left:.4rem;white-space:nowrap}
 .fait{color:var(--discret);font-size:.9rem}
-.passages{display:flex;gap:2px;flex-wrap:wrap;margin:.5rem 0 0}
-.passage{display:inline-block;width:1.25rem;height:1.25rem;line-height:1.25rem;border-radius:4px;text-align:center;
-font-size:.8rem;font-weight:700;color:var(--sur-etat);cursor:default}
 pre{white-space:pre-wrap;background:var(--fond-2);border:1px solid var(--trait);border-radius:6px;padding:.8rem;font-size:.85rem}
 summary{cursor:pointer}
-svg .survol{fill:transparent}svg .ligne:hover .survol{fill:var(--fond-3)}
-svg .aire-1{fill:var(--serie-1)}svg .aire-2{fill:var(--serie-2)}
 svg .e-ok{fill:var(--ok)}svg .e-reserves{fill:var(--reserves)}svg .e-ko{fill:var(--ko)}
 @media(max-width:700px){.etapes li{grid-template-columns:2rem minmax(0,1fr)}.etapes .etat,.etapes .fait,.etapes a{grid-column:2}}
 @media print{.etapes li{break-inside:avoid}.defile{overflow-x:visible}.defile table{min-width:0}}
@@ -121,26 +111,21 @@ def frise(lignes: list[dict], total: float) -> str:
 
 def historique(run: RunResult) -> str:
     """Ce cas passe-t-il d'habitude, et en combien de temps ? Les passages précédents sont lus dans le dossier des rapports."""
-    e = html.escape
     avant = [r for r in read_results(run.out_dir.parent, limit=500)
              if r.get("titre") == run.case.title and r.get("dossier") != run.out_dir.name]
     if not avant:
         return ""
-    avant.sort(key=lambda r: r.get("debut") or "")
+    avant.sort(key=lambda r: str(r.get("debut") or ""))  # str : une date abîmée (un nombre) ne casse pas le tri
     durees = [r["duree_s"] for r in avant if isinstance(r.get("duree_s"), (int, float))]
     reussis = sum(1 for r in avant if r["statut"] == "PASS") + (run.status == "PASS")
     carres = []
     for r in avant[-(_PASSAGES - 1):]:
-        mot, classe = VERDICTS.get(r["statut"], (r["statut"], "neutre"))
         try:
             quand = datetime.fromisoformat(r["debut"]).strftime("%d/%m à %H:%M")
         except (TypeError, ValueError):
             quand = "date inconnue"
-        temps = f", {duree(r['duree_s'])}" if isinstance(r.get("duree_s"), (int, float)) else ""
-        carres.append(f'<span class="passage {classe}" title="{e(f"{quand} : {mot}{temps}")}">{_SIGNES.get(classe, "?")}</span>')
-    mot, classe = VERDICTS.get(run.status, (run.status, "neutre"))
-    carres.append(f'<span class="passage {classe}" title="{e(f"{run.started_at:%d/%m à %H:%M} : {mot}, ce passage")}">'
-                  f'{_SIGNES.get(classe, "?")}</span>')
+        carres.append(carre(r["statut"], quand, f", {duree(r['duree_s'])}" if isinstance(r.get("duree_s"), (int, float)) else ""))
+    carres.append(carre(run.status, f"{run.started_at:%d/%m à %H:%M}", ", ce passage"))
     total = len(avant) + 1
     habitude = f" Durée habituelle : {duree(median(durees))}." if durees else ""
     return (f"<p>Ce cas dans le temps : {total} passages, {reussis} réussi{'s' if reussis > 1 else ''}.{habitude}</p>"
@@ -161,7 +146,7 @@ def build_report_html(run: RunResult) -> str:
     cache = run.coffre.hide if run.coffre is not None else str
     liste = etapes(run)
     lignes = _lignes_de_la_frise(run, liste)
-    mot, classe = VERDICTS.get(run.status, (run.status, "neutre"))
+    mot, classe, _ = PASSAGE.get(run.status, (run.status, "neutre", "?"))
     verifications = run.checks
     reussies = sum(1 for step in verifications if step.result.check)
     ia = sum(ligne["ia_s"] for ligne in lignes)
