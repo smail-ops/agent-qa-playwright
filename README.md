@@ -115,7 +115,16 @@ Ces 20 cas ont aussi servi à améliorer Alfred. J'ai donc fait une [deuxième m
 | Appels à l'IA | 104 | 93 |
 | Durée | 4 min 31 s | 4 min 09 s |
 
-Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, et une longue page qu'il ne lisait pas en entier. C'est corrigé depuis, et trois sites neufs attendent la prochaine mesure. [Le détail, cas par cas](docs/GUIDE.md#la-campagne--jamais-vus-).
+Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, une longue page qu'il ne lisait pas en entier, un bouton radio caché sous son libellé. C'est corrigé. Nouvelle mesure le 23 décembre, avec Claude Haiku 5.5 :
+
+| | |
+|---|---|
+| Trois sites neufs, au premier passage | **3 sur 3** |
+| Les trois cas corrigés, rejoués | **3 sur 3** |
+| Les sept autres cas, rejoués | **7 sur 7** |
+| « Réussi » annoncé à tort | **0** |
+
+[Le détail, cas par cas](docs/GUIDE.md#la-campagne--jamais-vus-).
 
 ## Ses limites
 

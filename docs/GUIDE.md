@@ -609,6 +609,16 @@ Premier passage, le 22 décembre 2026, sans la mémoire des parcours :
 
 Aucun faux PASS et aucun faux FAIL : quand Alfred se trompe ici, c'est en disant qu'il est bloqué. Les trois cas bloqués ont montré trois défauts d'Alfred, corrigés ensuite : il ne voyait pas les liens sans adresse ni les éléments qui écoutent le clic, et ne lisait que le début d'une longue page. CT-41, CT-45 et CT-49 ont rejoint la campagne de non-régression, remplacés par CT-51, CT-52 et CT-53.
 
+Deuxième passage, le 23 décembre 2026, avec Claude Haiku 5.5, toujours sans la mémoire des parcours :
+
+| Cas | Ce que le passage mesure | Justes |
+|---|---|---|
+| CT-51, CT-52, CT-53 | trois sites neufs, vus pour la première fois | **3 sur 3** |
+| CT-42, CT-43, CT-44, CT-46, CT-47, CT-48, CT-50 | les sept cas déjà justes la veille, rejoués | **7 sur 7** |
+| CT-41, CT-45, CT-49 | la non-régression des trois cas corrigés | **3 sur 3** |
+
+Les dix cas « jamais vus » ont pris 104 appels au modèle et 4 min 56 s. La non-régression, 24 appels et 1 min 10 s. Aucun faux PASS, aucun faux FAIL. Le matin même, CT-49 s'était encore bloqué avec Haiku : le bouton radio « Standard Shipping » est caché sous son libellé, et le clic était refusé. Corrigé dans la journée, puis rejoué.
+
 ## Résultats
 
 Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
