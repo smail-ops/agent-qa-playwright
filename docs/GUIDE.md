@@ -490,7 +490,7 @@ Oracle peut être un modèle plus fort que le pilote. Dans `.env` :
 CLAUDE_ORACLE_MODEL=claude-sonnet-5-6
 ```
 
-Haiku pilote, Sonnet regarde : un seul appel par regard, donc un petit surcoût pour un œil plus sûr. `GEMINI_ORACLE_MODEL` fait de même avec Gemini. Sans ce réglage, Oracle est le modèle du pilote.
+Haiku pilote, Sonnet regarde : un seul appel par regard, donc un petit surcoût pour un œil plus sûr. `GEMINI_ORACLE_MODEL` fait de même avec Gemini. Sans ce réglage, Oracle est le modèle du pilote. Dans Alfred, la liste « Oracle », sous celle du modèle, écrit cette ligne pour toi.
 
 **La vision**, elle, est un autre réglage : avec `--vision` (ou `AGENT_VISION=1` dans `.env`, ou la case « Vision » d'Alfred), le pilote reçoit à chaque tour une capture d'écran de la page, en plus de la liste des éléments. Il comprend mieux la mise en page. C'est toujours Oracle qui juge une vérification visuelle. La vision coûte un peu plus cher : chaque requête envoie une image (en JPEG, de faible poids).
 

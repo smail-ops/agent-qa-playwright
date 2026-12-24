@@ -49,7 +49,7 @@ export function majBoutons() {
   $("bouton-lancer").hidden = enCours;
   $("bouton-arret").hidden = !enCours;
   $("ligne-stabilite").hidden = enCours || !peutLancer();
-  for (const b of document.querySelectorAll(".carte-cas, #bouton-accueil, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-audit, #bouton-tension, #option-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-oracle, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
+  for (const b of document.querySelectorAll(".carte-cas, #bouton-accueil, #bouton-ecrire, #bouton-proposer, #bouton-smoke, #bouton-audit, #bouton-tension, #option-modele, #option-oracle-modele, input[name='moteur'], #option-fenetre, #option-pause, #option-sans-memoire, #option-vision, #option-oracle, #option-navigateur, #option-appareil, #url-mission, #url-retablir")) {
     if (b.name === "moteur" && b.value === "scripted" && !(etat.selection && etat.selection.demo)) continue;
     b.disabled = enCours;
   }
@@ -69,7 +69,7 @@ export const Modele = {
     const infos = etat.statut ? etat.statut.providers[moteur] : null;
     const suggestions = (etat.statut && etat.statut.modeles && etat.statut.modeles[moteur]) || [];
     ligne.hidden = moteur === "scripted" || !infos;
-    if (ligne.hidden) return;
+    if (ligne.hidden) { $("ligne-oracle").hidden = true; return; }
     liste.replaceChildren();
     const options = suggestions.map((m) => [m.id, m.libelle]);
     if (!options.some(([id]) => id === infos.model)) options.unshift([infos.model, infos.model]);
@@ -80,6 +80,31 @@ export const Modele = {
     }
     liste.value = infos.model;
     liste.dataset.moteur = moteur;
+    // Oracle, l'agent de vision : le même modèle que le pilote, ou un modèle plus fort du même moteur
+    const oracle = $("option-oracle-modele");
+    $("ligne-oracle").hidden = false;
+    oracle.replaceChildren();
+    const choix = [["", "Le même que le pilote"], ...suggestions.map((m) => [m.id, m.libelle])];
+    if (infos.oracle && !choix.some(([id]) => id === infos.oracle)) choix.push([infos.oracle, infos.oracle]);
+    for (const [id, libelle] of choix) {
+      const option = element("option", "", libelle);
+      option.value = id;
+      oracle.append(option);
+    }
+    oracle.value = infos.oracle || "";
+    oracle.dataset.moteur = moteur;
+  },
+  async choisirOracle() {
+    const liste = $("option-oracle-modele"), moteur = liste.dataset.moteur;
+    try {
+      const reponse = await api("/api/modele", { method: "POST", corps: { moteur, modele: liste.value, role: "oracle" } });
+      etat.statut.providers = reponse.providers;
+      const nom = reponse.modele ? liste.selectedOptions[0].textContent : "le modèle du pilote";
+      annoncer(`Oracle regardera l'écran avec ${nom}, dès la prochaine mission.`, { parler: false });
+    } catch (erreur) {
+      annoncer(erreur.message, { important: true });
+      this.remplir(moteur);
+    }
   },
   async choisir() {
     const liste = $("option-modele"), moteur = liste.dataset.moteur;

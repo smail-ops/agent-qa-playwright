@@ -179,11 +179,13 @@ def providers_status() -> dict:
         "gemini": {
             "ready": gemini,
             "model": os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL,
+            "oracle": os.getenv("GEMINI_ORACLE_MODEL") or "",  # le modèle d'Oracle ; vide : le même que le pilote
             "hint": None if gemini else "Ajoutez GEMINI_API_KEY dans le fichier .env, puis relancez Alfred.",
         },
         "claude": {
             "ready": claude,
             "model": os.getenv("CLAUDE_MODEL") or DEFAULT_CLAUDE_MODEL,
+            "oracle": os.getenv("CLAUDE_ORACLE_MODEL") or "",
             "hint": None if claude else "Ajoutez ANTHROPIC_API_KEY dans le fichier .env, puis relancez Alfred.",
         },
         "scripted": {"ready": True, "model": "scénario simulé", "hint": None},
@@ -877,7 +879,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
     def _save_model(self):
         try:
             body = self._body()
-            modele = modeles.enregistrer(body.get("moteur", ""), body.get("modele", ""), self.server.env_path)
+            modele = modeles.enregistrer(body.get("moteur", ""), body.get("modele", ""), self.server.env_path,
+                                         str(body.get("role") or "pilote"))
         except (ValueError, TypeError, OSError) as exc:
             return self._json(400, {"error": str(exc)})
         self._json(200, {"modele": modele, "providers": providers_status()})

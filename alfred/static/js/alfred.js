@@ -52,6 +52,7 @@ function brancher() {
   $("synthese-fermer").addEventListener("click", () => Synthese.fenetre().close());
   $("synthese-lancer").addEventListener("click", () => Synthese.lancer());
   $("option-modele").addEventListener("change", () => Modele.choisir());
+  $("option-oracle-modele").addEventListener("change", () => Modele.choisirOracle());
   $("propositions-fermer").addEventListener("click", () => Propositions.fenetre().close());
   $("onglet-site").addEventListener("click", () => Propositions.choisirOnglet("site"));
   $("onglet-story").addEventListener("click", () => Propositions.choisirOnglet("story"));

@@ -10,6 +10,8 @@ import os
 import re
 from pathlib import Path
 
+from agent.oracle import MODELES as CLES_ORACLE  # CLAUDE_ORACLE_MODEL, GEMINI_ORACLE_MODEL
+
 CLES = {"claude": "CLAUDE_MODEL", "gemini": "GEMINI_MODEL"}
 NOM = re.compile(r"[a-z0-9][a-z0-9.\-]{2,63}")
 
@@ -31,17 +33,26 @@ SUGGESTIONS = {
 }
 
 
-def enregistrer(moteur: str, modele: str, env_path: Path) -> str:
-    """Enregistre le modèle du moteur dans le .env, sans toucher aux autres lignes (clés d'API comprises)."""
-    cle = CLES.get(str(moteur))
+def enregistrer(moteur: str, modele: str, env_path: Path, role: str = "pilote") -> str:
+    """Enregistre le modèle du moteur dans le .env, sans toucher aux autres lignes (clés d'API comprises).
+
+    role « oracle » : le modèle de l'agent de vision. Un nom vide veut dire « le même que le pilote » : sa ligne disparaît.
+    """
+    if role not in ("pilote", "oracle"):
+        raise ValueError("Rôle inconnu : pilote ou oracle.")
+    cle = (CLES if role == "pilote" else CLES_ORACLE).get(str(moteur))
     if cle is None:
         raise ValueError("Moteur inconnu : choisissez Claude ou Gemini.")
     modele = str(modele).strip()
-    if not NOM.fullmatch(modele):
+    comme_le_pilote = role == "oracle" and not modele
+    if not comme_le_pilote and not NOM.fullmatch(modele):
         raise ValueError("Nom de modèle invalide : lettres minuscules, chiffres, points et tirets.")
     lignes = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     lignes = [ligne for ligne in lignes if not ligne.startswith(f"{cle}=")]
-    lignes.append(f"{cle}={modele}")
+    if comme_le_pilote:
+        os.environ.pop(cle, None)
+    else:
+        lignes.append(f"{cle}={modele}")
+        os.environ[cle] = modele
     env_path.write_text("\n".join(lignes) + "\n", encoding="utf-8")
-    os.environ[cle] = modele
     return modele

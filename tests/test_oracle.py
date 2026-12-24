@@ -473,3 +473,62 @@ def test_interface_journal_du_regard_d_oracle(alfred, pw_page, monkeypatch):
         "Étape 2 : Oracle regarde l'écran (gemini, faux modèle). Une capture part à l'IA, données personnelles cachées.")
     lien = pw_page.locator("#etapes a", has_text="Capture vue par Oracle")
     assert lien.get_attribute("href").endswith("/captures/etape-02-oracle.jpg") and lien.get_attribute("target") == "_blank"
+
+
+# --- Le modèle d'Oracle, choisi dans Alfred -----------------------------------------------------------
+
+
+def test_modele_d_oracle_enregistre_dans_le_env(alfred, monkeypatch):
+    """Haiku pilote, Sonnet regarde : le choix va dans le .env, à côté du modèle du pilote, sans toucher aux clés."""
+    from agent.providers import ClaudeProvider
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
+    monkeypatch.setenv("CLAUDE_MODEL", "claude-haiku-5-5")
+    monkeypatch.delenv("CLAUDE_ORACLE_MODEL", raising=False)
+    alfred.env_path.write_text("ANTHROPIC_API_KEY=cle-de-test\nCLAUDE_MODEL=claude-haiku-5-5\n", encoding="utf-8")
+    assert request(alfred, "GET", "/api/status")[1]["providers"]["claude"]["oracle"] == ""  # le même que le pilote
+
+    status, data = request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "claude-sonnet-5-6", "role": "oracle"})
+    assert status == 200 and data["modele"] == "claude-sonnet-5-6"
+    assert data["providers"]["claude"]["oracle"] == "claude-sonnet-5-6" and data["providers"]["claude"]["model"] == "claude-haiku-5-5"
+    assert alfred.env_path.read_text(encoding="utf-8").splitlines() == [
+        "ANTHROPIC_API_KEY=cle-de-test", "CLAUDE_MODEL=claude-haiku-5-5", "CLAUDE_ORACLE_MODEL=claude-sonnet-5-6"]
+    assert oracle.fournisseur(ClaudeProvider("claude-haiku-5-5")).model == "claude-sonnet-5-6"  # dès la mission suivante
+
+    # « Le même que le pilote » : la ligne disparaît
+    status, data = request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "", "role": "oracle"})
+    assert status == 200 and data["modele"] == "" and data["providers"]["claude"]["oracle"] == ""
+    assert "ORACLE" not in alfred.env_path.read_text(encoding="utf-8")
+    pilote = ClaudeProvider("claude-haiku-5-5")
+    assert oracle.fournisseur(pilote) is pilote
+
+    # Le modèle du pilote se règle comme avant, et un nom ou un rôle farfelu est refusé
+    assert request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "claude-opus-5-6"})[1]["modele"] == "claude-opus-5-6"
+    assert request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "", "role": "pilote"})[0] == 400
+    assert request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "rm -rf", "role": "oracle"})[0] == 400
+    status, data = request(alfred, "POST", "/api/modele", {"moteur": "claude", "modele": "claude-sonnet-5-6", "role": "chef"})
+    assert status == 400 and "Rôle inconnu" in data["error"]
+    monkeypatch.delenv("CLAUDE_ORACLE_MODEL", raising=False)
+
+
+def test_interface_modele_d_oracle(alfred, pw_page, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
+    monkeypatch.setenv("CLAUDE_MODEL", "claude-haiku-5-5")
+    monkeypatch.delenv("CLAUDE_ORACLE_MODEL", raising=False)
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator("#ligne-oracle")).to_be_hidden()  # la démo sans IA joue des réponses enregistrées
+    pw_page.check('input[name="moteur"][value="claude"]')
+    liste = pw_page.locator("#option-oracle-modele")
+    expect(liste).to_be_visible()
+    expect(liste).to_have_value("")
+    expect(liste.locator("option").first).to_have_text("Le même que le pilote")
+    liste.select_option("claude-sonnet-5-6")
+    expect(pw_page.locator("#voix")).to_have_text("Oracle regardera l'écran avec Sonnet 5.6 (plus fin), dès la prochaine mission.")
+    assert "CLAUDE_ORACLE_MODEL=claude-sonnet-5-6" in alfred.env_path.read_text(encoding="utf-8")
+    pw_page.reload()
+    pw_page.check('input[name="moteur"][value="claude"]')
+    expect(pw_page.locator("#option-oracle-modele")).to_have_value("claude-sonnet-5-6")
+    pw_page.locator("#option-oracle-modele").select_option("")
+    expect(pw_page.locator("#voix")).to_have_text("Oracle regardera l'écran avec le modèle du pilote, dès la prochaine mission.")
+    assert "ORACLE" not in alfred.env_path.read_text(encoding="utf-8")
+    monkeypatch.delenv("CLAUDE_ORACLE_MODEL", raising=False)
