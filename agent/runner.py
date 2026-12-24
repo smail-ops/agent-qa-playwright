@@ -37,7 +37,7 @@ from . import cookies
 from .actions import Action, parse_action
 from .bornes import Bornes
 from .coffre import Coffre
-from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, vision_screenshot,
+from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, step_screenshot, vision_screenshot,
                       watch_clicks)
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
 from .memoire import Memory, replay_action
@@ -269,8 +269,8 @@ class Agent:
             except OSError:
                 pass
         screenshot = f"captures/etape-{number:02d}.png"
-        try:
-            page.screenshot(path=str(out_dir / screenshot))
+        try:  # après une vérification, la capture montre ce qui a été vérifié, surligné
+            step_screenshot(page, out_dir / screenshot, action, result, observation)
         except PlaywrightError:
             screenshot = None
         temps = temps or {"debut_s": debut - self._depart}

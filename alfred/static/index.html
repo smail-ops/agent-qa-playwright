@@ -166,11 +166,14 @@
   <div class="fenetre-tete">
     <h2 id="fichier-titre"></h2>
     <div>
+      <a class="bouton-fichier" id="fichier-onglet" target="_blank" rel="noopener" hidden>Ouvrir en grand</a>
       <button class="bouton-fichier" id="fichier-copier" type="button">Copier</button>
       <button class="bouton-fichier" id="fichier-fermer" type="button">Fermer</button>
     </div>
   </div>
   <pre id="fichier-contenu"></pre>
+  <!-- La page du rapport : sans script (sandbox), ses liens s'ouvrent dans un onglet -->
+  <iframe id="fichier-page" title="Rapport de la mission" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
 </dialog>
 
 <dialog id="fenetre-reglages" aria-labelledby="reglages-titre">
@@ -443,6 +446,8 @@
     <div class="smoke-suivi" id="synthese-resultat" hidden>
       <p class="smoke-verdict" id="synthese-verdict"></p>
       <ul class="synthese-reserves" id="synthese-reserves"></ul>
+      <p class="synthese-titre" id="synthese-questions-titre">Questions pour le PO</p>
+      <ol class="synthese-reserves" id="synthese-questions"></ol>
       <p class="smoke-synthese" id="synthese-chiffres"></p>
       <div class="smoke-liens" id="synthese-liens"></div>
     </div>

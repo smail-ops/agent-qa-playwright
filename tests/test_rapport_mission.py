@@ -225,6 +225,10 @@ def test_rapport_html_pour_un_lecteur_qui_ne_code_pas(demo_url, tmp_path):
     assert "<details><summary>Cas de test exécuté" in annexe
     # Les captures et les fichiers produits
     assert page.count('<img src="captures/etape-') == 6
+    # Le lecteur sait d'où vient le jaune d'une capture, et un lien ne remplace pas le rapport dans la fenêtre d'Alfred
+    assert ('<h2>4. Étapes</h2><p class="meta">Sur la capture d\'une vérification, le surlignage jaune marque ce qui a été '
+            "vérifié. Il est ajouté par Alfred sur l'image : le site ne l'affiche pas.</p>") in page
+    assert page.count('<base target="_blank">') == 1 and page.index("<base") < page.index("<style>")
     for fichier in ("rapport.md", run.script_path.name, run.robot_path.name, run.feature_path.name):
         assert f'href="{fichier}"' in page, fichier
     assert "secret_sauce" not in page  # le mot de passe n'est écrit nulle part

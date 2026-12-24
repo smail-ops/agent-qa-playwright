@@ -105,6 +105,8 @@ CSP = (
     "script-src 'self'; font-src 'self'; connect-src 'self'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+# La page du rapport d'une mission s'affiche dans la fenêtre d'Alfred, et nulle part ailleurs
+CSP_RAPPORT = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 
 
 def case_code(title: str) -> str | None:
@@ -204,6 +206,8 @@ class AlfredServer(ServeurDiscret):
         self.arret_auto = arret_auto  # secondes sans page ouverte avant l'arrêt automatique (None : jamais)
         self.saluer_dans_la_page = False  # posé par le lanceur quand l'ordinateur n'a pas de voix système (voir maitre.py)
         self.derniere_presence = time.monotonic()
+        # Change à chaque lancement : un onglet resté ouvert pendant une mise à jour voit qu'il date d'avant, et se recharge
+        self.depart = f"{time.time_ns():x}"
         self.arrete = threading.Event()
         self.cases_dir = Path(cases_dir)
         self.env_path = Path(env_path)  # le .env de cet ordinateur : clés d'API et prénom du maître
@@ -302,6 +306,7 @@ class AlfredServer(ServeurDiscret):
             "salutation": maitre.salutation(nom),
             "identite": maitre.identite(nom),
             "saluer": saluer,  # la page doit dire la salutation à voix haute (pas de voix système sur cet ordinateur)
+            "depart": self.depart,
         }
 
 
@@ -334,7 +339,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._mission_file(match.group(1), unquote(match.group(2)))
         if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/((?:captures/)?[\w.-]+)", path):
             return self._report_file(match.group(1), match.group(2))
-        if path in ("/rapports/synthese.html", "/rapports/synthese.md"):  # à côté des rapports : ses liens y mènent
+        if path in ("/rapports/synthese.html", "/rapports/synthese.md", "/rapports/synthese.txt"):  # à côté des rapports
             return self._send_file(self.server.missions.reports_dir / path.rpartition("/")[2],
                                    "text/html; charset=utf-8" if path.endswith(".html") else TEXT)
         if match := re.fullmatch(r"/api/smoke/(\d{8}-\d{6}b*)", path):
@@ -396,7 +401,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if path == "/api/presence":
             self._vider()
             self.server.presence()
-            return self._json(200, {"ok": True})
+            return self._json(200, {"ok": True, "depart": self.server.depart})
         if path == "/api/quitter":
             self._vider()
             stopping = self.server.mission_en_cours()
@@ -599,7 +604,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         path = (root / relative).resolve() if root else None
         if not self._servable(path, root):
             return self._json(404, {"error": "Fichier introuvable."})
-        self._send_file(path, MISSION_FILE_TYPES[path.suffix])
+        self._send_file(path, MISSION_FILE_TYPES[path.suffix], politique=CSP_RAPPORT)
 
     def _report_file(self, folder: str, name: str):
         """Un fichier d'une exécution passée, sans jamais sortir du dossier des rapports."""
@@ -607,7 +612,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         path = (root / folder / name).resolve()
         if not self._servable(path, root):
             return self._json(404, {"error": "Fichier introuvable."})
-        self._send_file(path, MISSION_FILE_TYPES[path.suffix])
+        self._send_file(path, MISSION_FILE_TYPES[path.suffix], politique=CSP_RAPPORT)
 
     # --- Point pour le chef de projet ----------------------------------------------
 
@@ -638,13 +643,16 @@ class AlfredHandler(BaseHTTPRequestHandler):
         bilan = synthese.synthetiser(lire_executions(rapports, code_obligatoire=False), depuis=depuis, prevus=prevus)
         point = {"niveau": bilan.niveau, "libelle": synthese.FEUX[bilan.niveau][0], "phrase": bilan.phrase,
                  "reserves": bilan.reserves, "periode": synthese.periode(bilan), "cas": len(bilan.lignes),
-                 "chiffres": [{"libelle": libelle, "nombre": nombre} for libelle, nombre, *_ in synthese.chiffres(bilan)]}
+                 "chiffres": [{"libelle": libelle, "nombre": nombre} for libelle, nombre, *_ in synthese.chiffres(bilan)],
+                 "questions": []}  # ce que le PO doit trancher
         if bilan.niveau != synthese.AUCUN:
+            point["questions"] = synthese.questions(bilan.lignes)
             try:
                 synthese.ecrire(bilan, rapports / synthese.SORTIE, rapports=rapports, titre=str(body.get("titre") or "").strip()[:120])
             except OSError as exc:
                 return self._json(500, {"error": f"Impossible d'écrire la page ({exc})."})
-            point["fichiers"] = {"page": "/rapports/synthese.html", "texte": "/rapports/synthese.md"}
+            point["fichiers"] = {"page": "/rapports/synthese.html", "texte": "/rapports/synthese.md",
+                                 "message": "/rapports/synthese.txt"}  # message : le point à coller dans un mail
         self._json(200, point)
 
     # --- Cas de test -------------------------------------------------------------
@@ -920,7 +928,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
 
     # --- Réponses ----------------------------------------------------------------
 
-    def _send_file(self, path: Path, content_type: str, cache: bool = False, telechargement: bool = False):
+    def _send_file(self, path: Path, content_type: str, cache: bool = False, telechargement: bool = False,
+                   politique: str = CSP):
         try:
             data = path.read_bytes()
         except OSError:
@@ -933,7 +942,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if telechargement:
             self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
         if content_type.startswith("text/html"):
-            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Content-Security-Policy", politique)
             self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)

@@ -185,7 +185,9 @@ def build_report_html(run: RunResult) -> str:
         corps.append(f"<p>Le plus long : {nom} ({duree(total)}, dont {duree(longue['ia_s'])} de réflexion de l'IA). "
                      "Un blanc entre deux étapes est la pause réglée entre deux actions.</p>")
 
-    corps.append('<h2>4. Étapes</h2><ol class="etapes">')
+    corps.append('<h2>4. Étapes</h2><p class="meta">Sur la capture d\'une vérification, le surlignage jaune marque ce qui a été '
+                 "vérifié. Il est ajouté par Alfred sur l'image : le site ne l'affiche pas.</p>"
+                 '<ol class="etapes">')
     for etape in liste:
         etat, couleur, _ = ETATS[etape["resultat"]]
         etiquette = {"memoire": "Mémoire, sans IA", "programme": "Sans IA"}.get(etape["source"])
@@ -241,6 +243,7 @@ def build_report_html(run: RunResult) -> str:
               "pas de l'avis de l'IA.</p>"]
     return ("<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">" + META_SECURITE
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            + "<base target=\"_blank\">"  # une capture ou un fichier s'ouvre dans un onglet : le rapport reste affiché
             + f"<title>Rapport : {e(run.case.title)}</title><style>{_STYLE}</style></head><body>\n"
             + "\n".join(corps) + "\n</body></html>\n")
 

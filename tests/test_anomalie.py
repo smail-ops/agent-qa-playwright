@@ -105,6 +105,22 @@ def test_diagnostic_du_modele(echec, tmp_path):
     assert "## Analyse de l'échec" in report and "[Fiche d'anomalie](anomalie.md)" in report
 
 
+def test_consigne_du_diagnostic_le_resultat_attendu_fait_foi(echec):
+    """Un résultat attendu non obtenu, étapes jouées comme écrites : c'est l'application. L'IA ne juge pas si l'écart est voulu.
+
+    Vu le 24/12/2026 sur CT-30 : deux images cassées sur trois, verdict Échec juste, mais avis « problème du test » parce que
+    la page s'appelle « Broken Images ». Déjà vu le 22/12 sur un vrai défaut de BlazeDemo.
+    """
+    modele = FauxModele(json.dumps(DIAGNOSTIC, ensure_ascii=False))
+    diagnose(echec, modele)
+    consigne = " ".join(modele.recu[0].split())
+    assert "Le résultat attendu écrit dans le cas de test fait foi" in consigne
+    assert "Le nom de la page, son contenu ou son but apparent ne prouvent rien" in consigne
+    assert '"test" seulement si les faits montrent' in consigne
+    assert "garde \"bug\" et dis ton doute dans la suggestion" in consigne
+    assert "ambigu ou dépassé" not in consigne  # l'ancienne porte de sortie
+
+
 @pytest.mark.parametrize("reponse, raison", [
     ("ce n'est pas du JSON", "illisible"),
     (json.dumps({**DIAGNOSTIC, "nature": "météo"}), "nature"),

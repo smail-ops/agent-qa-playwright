@@ -150,6 +150,25 @@ def test_une_requete_au_modele(tmp_path):
     assert "Tu es Alfred" in sent["system"] and sent["user"].endswith("« pourquoi le dernier test a échoué ? »")
 
 
+def test_pourquoi_ca_a_echoue_peux_tu_corriger(tmp_path):
+    """Demandé le 24/12/2026 après un échec juste sur CT-30 : la réponse doit dire ce qui a été constaté, et à qui revient la suite."""
+    sent = {}
+
+    class Faux:
+        name, model = "faux", "faux"
+
+        def complete(self, system, user, images=(), max_tokens=None):
+            sent.update(system=" ".join(system.split()))
+            return '{"reponse": "Le nom de famille s\'efface.", "action": {"type": "aucune"}}'
+
+    converse(Faux(), "pourquoi ca a echoué peut tu corriger", [], "CONTEXTE", CAS, tmp_path, "https://www.saucedemo.com/", results=RESULTATS)
+    consigne = sent["system"]
+    assert "dis d'abord ce qui a été constaté" in consigne and "c'est un avis à confirmer" in consigne
+    assert "Un échec veut dire que le site ne fait pas ce que le cas de test attend, pas que tu es en panne" in consigne
+    assert "tu ne modifies ni le site testé ni le cas de test" in consigne
+    assert "Ne relance pas un cas pour « corriger » un échec" in consigne
+
+
 def test_alfred_sait_qui_il_est(tmp_path):
     """« Qui t'a conçu ? », « comment fonctionnes-tu ? » : le modèle reçoit la fiche d'Alfred, version et modèle compris."""
     from agent import __version__

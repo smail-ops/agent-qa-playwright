@@ -140,6 +140,16 @@ def request(server, method, path, body=None, headers=None):
     return response.status, json.loads(data) if kind.startswith("application/json") else data
 
 
+def politique(server, path):
+    """L'en-tête Content-Security-Policy d'une page servie par Alfred."""
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=60)
+    connection.request("GET", path)
+    response = connection.getresponse()
+    response.read()
+    connection.close()
+    return response.getheader("Content-Security-Policy", "")
+
+
 def read_events(server, mission_id, until=("done", "fault"), on_event=None):
     """Lit le flux Server-Sent Events d'une mission jusqu'au verdict."""
     connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=60)
@@ -445,38 +455,89 @@ def test_interface_adresses_nettoyees_bornees_et_oubliees(alfred, pw_page, demo_
     assert _adresses_proposees(pw_page) == [f"{demo_url}/index.html"]
 
 
-def test_interface_lire_le_rapport_ouvre_la_page_du_rapport(alfred, pw_page):
-    """« Lire le rapport » n'affiche plus le Markdown brut : la page du rapport s'ouvre dans un onglet."""
+def test_interface_lire_le_rapport_affiche_la_page_dans_alfred(alfred, pw_page):
+    """« Lire le rapport » montre la page mise en forme dans la fenêtre d'Alfred : plus jamais le Markdown brut.
+
+    Vu le 24/12/2026 : quand l'onglet ne s'ouvrait pas (commande vocale, bloqueur de fenêtres), la fenêtre retombait sur le texte brut.
+    """
     pw_page.goto(alfred.url)
     pw_page.fill("#option-pause", "0")
     pw_page.click("#bouton-lancer")
     expect(pw_page.locator(".verdict-mot")).to_have_text("Réussi", timeout=30_000)
-    with pw_page.expect_popup() as ouverture:
-        pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
-    rapport = ouverture.value
-    rapport.wait_for_load_state()
-    assert rapport.url.endswith("/rapport.html")
+    pw_page.evaluate("() => { window.open = () => null; }")  # un navigateur qui refuse tout nouvel onglet
+    pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
+    expect(pw_page.locator("#fenetre-fichier")).to_be_visible()
+    expect(pw_page.locator("#fichier-titre")).to_have_text("Rapport de la mission")
+    expect(pw_page.locator("#fichier-contenu")).to_be_hidden()  # pas de texte brut
+    expect(pw_page.locator("#fichier-copier")).to_be_hidden()
+    rapport = pw_page.frame_locator("#fichier-page")
     expect(rapport.locator("h1")).to_have_text("Rapport de mission : CT-00 Démo locale : connexion et panier")
     expect(rapport.locator(".verdict")).to_have_text("Réussi")
     expect(rapport.locator(".etapes li")).to_have_count(8)
-    # Les captures s'affichent, et la page est servie sans droit d'exécuter un script
+    # Les captures s'affichent dans la fenêtre, qui occupe l'essentiel de l'écran
     rapport.locator(".etapes img").first.scroll_into_view_if_needed()
     expect(rapport.locator(".etapes img").first).to_have_js_property("complete", True)
-    assert rapport.evaluate("document.querySelector('.etapes img').naturalWidth") > 0
-    expect(pw_page.locator("#fenetre-fichier")).to_be_hidden()  # plus de fenêtre de texte brut
-    rapport.close()
-    # Si le navigateur refuse d'ouvrir un onglet (une commande vocale, sans clic), le texte du rapport s'affiche dans Alfred
-    pw_page.evaluate("() => { window.open = () => null; }")
-    pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
-    expect(pw_page.locator("#fenetre-fichier")).to_be_visible()
-    expect(pw_page.locator("#fichier-contenu")).to_contain_text("# Rapport : CT-00 Démo locale : connexion et panier")
-    # Pareil pour le rapport d'une exécution passée, qu'Alfred retrouve par sa page (« ouvre le rapport de CT-00 »)
+    assert rapport.locator(".etapes img").first.evaluate("image => image.naturalWidth") > 0
+    largeur, hauteur = pw_page.evaluate("() => { const r = document.getElementById('fichier-page').getBoundingClientRect(); "
+                                         "return [r.width / innerWidth, r.height / innerHeight]; }")
+    assert largeur > 0.7 and hauteur > 0.6
+    # Le lien mène à la même page, en grand, dans un onglet : un vrai lien, qu'aucun bloqueur n'arrête
+    lien = pw_page.locator("#fichier-onglet")
+    expect(lien).to_have_text("Ouvrir en grand")
+    assert lien.get_attribute("href") == pw_page.evaluate("window.Alfred.etat.fichiers.rapport_html")
+    assert (lien.get_attribute("target"), lien.get_attribute("rel")) == ("_blank", "noopener")
+    # Dans la page, un lien (ici une capture) s'ouvre dans un onglet : la fenêtre garde le rapport
+    with pw_page.expect_popup() as ouverture:
+        rapport.locator(".etapes a").first.click()
+    assert ouverture.value.url.endswith("/captures/etape-01.png")
+    ouverture.value.close()
+    expect(rapport.locator("h1")).to_have_text("Rapport de mission : CT-00 Démo locale : connexion et panier")
+
+    # Un fichier texte s'affiche ensuite comme avant : la fenêtre ne garde rien du rapport
     pw_page.click("#fichier-fermer")
-    pw_page.evaluate("""() => window.Alfred.executerAction({ type: "ouvrir", fichier: "rapport",
-      url: window.Alfred.etat.fichiers.rapport_html, titre: "CT-00 Démo locale" })""")
+    expect(pw_page.locator("#fichier-page")).not_to_have_attribute("src", re.compile(".*"))  # vidé à la fermeture
+    pw_page.click('.bouton-fichier:has-text("Test pytest")')
+    expect(pw_page.locator("#fichier-contenu")).to_contain_text("def test_")
+    expect(pw_page.locator("#fichier-page")).to_be_hidden()
+    expect(pw_page.locator("#fichier-onglet")).to_be_hidden()
+    expect(pw_page.locator("#fichier-copier")).to_be_visible()
+    # Le rapport d'une exécution passée, qu'Alfred retrouve par sa page (« ouvre le rapport de CT-00 »). La fenêtre est
+    # fermée puis rouverte dans le même instant : le signal de fermeture, qui arrive après, ne doit pas vider le rapport
+    pw_page.evaluate("""() => { document.getElementById("fenetre-fichier").close();
+      window.Alfred.executerAction({ type: "ouvrir", fichier: "rapport",
+        url: window.Alfred.etat.fichiers.rapport_html, titre: "CT-00 Démo locale" }); }""")
     expect(pw_page.locator("#fichier-titre")).to_have_text("Rapport de la mission : CT-00 Démo locale")
+    expect(pw_page.frame_locator("#fichier-page").locator("h1")).to_contain_text("Rapport de mission : CT-00")
+    # Une exécution d'avant la page du rapport n'a que son texte
+    pw_page.click("#fichier-fermer")
+    pw_page.evaluate("() => { delete window.Alfred.etat.fichiers.rapport_html; }")
+    pw_page.click('.bouton-fichier:has-text("Lire le rapport")')
     expect(pw_page.locator("#fichier-contenu")).to_contain_text("# Rapport : CT-00 Démo locale : connexion et panier")
-    assert "<!DOCTYPE" not in pw_page.locator("#fichier-contenu").inner_text()
+    expect(pw_page.locator("#fichier-page")).to_be_hidden()
+
+
+def test_interface_page_rechargee_quand_alfred_a_redemarre(alfred, pw_page):
+    """Un onglet resté ouvert pendant une mise à jour garde ses anciens scripts : il se recharge dès qu'il voit qu'Alfred a redémarré."""
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    signaler = "() => { window.avantRedemarrage = true; document.dispatchEvent(new Event('visibilitychange')); }"
+    with pw_page.expect_response("**/api/presence"):
+        pw_page.evaluate(signaler)
+    pw_page.wait_for_timeout(200)
+    assert pw_page.evaluate("window.avantRedemarrage") is True  # le même Alfred : la page reste
+
+    alfred.depart = "un autre démarrage"
+    pw_page.evaluate(signaler)
+    pw_page.wait_for_function("() => window.avantRedemarrage === undefined && document.querySelectorAll('.carte-cas').length === 3")
+    assert pw_page.evaluate("window.Alfred.etat.statut.depart") == "un autre démarrage"
+
+    # Une fenêtre est ouverte (un cas en cours de rédaction, un réglage) : pas de rechargement, Alfred prévient
+    alfred.depart = "encore un autre"
+    pw_page.click("#bouton-reglages")
+    with pw_page.expect_response("**/api/presence"):
+        pw_page.evaluate(signaler)
+    expect(pw_page.locator("#voix")).to_have_text("Alfred a redémarré : rechargez cette page (touche F5) pour retrouver sa dernière version.")
+    assert pw_page.evaluate("window.avantRedemarrage") is True
 
 
 def test_rapport_d_une_mission_servi_avec_ses_captures(alfred):
@@ -488,6 +549,9 @@ def test_rapport_d_une_mission_servi_avec_ses_captures(alfred):
     assert fichiers["rapport_html"].endswith("/rapport.html") and fichiers["rapport"].endswith("/rapport.md")
     status, page = request(alfred, "GET", fichiers["rapport_html"])
     assert status == 200 and b"<h1>Rapport de mission : CT-00" in page and b"<script" not in page
+    # Seule la page du rapport peut s'afficher dans un cadre, et seulement dans Alfred lui-même
+    assert "frame-ancestors 'self'" in politique(alfred, fichiers["rapport_html"])
+    assert "frame-ancestors 'none'" in politique(alfred, "/") and "script-src 'self'" in politique(alfred, fichiers["rapport_html"])
     dossier = fichiers["rapport_html"].split("/")[2]
     execution = next(alfred.missions.reports_dir.glob("*_ct_00_*"))
     assert request(alfred, "GET", f"/rapports/{execution.name}/rapport.html")[0] == 200
@@ -751,6 +815,84 @@ def test_interface_memoire(alfred, pw_page, monkeypatch):
     expect(pw_page.locator(".verdict-chiffres")).to_contain_text("0 appel au modèle")
 
 
+# --- Le verdict : Alfred dit ce qui a été constaté ---------------------------------------------------
+
+IMAGES_CASSEES = ("Avis de l'IA sur la capture d'écran (non conforme) : Les deux premières images (à gauche) affichent l'icône "
+                  "d'image cassée. Seule la troisième image, à droite, affiche une silhouette grise correcte.")
+AVIS_TEST = {"nature": "test", "gravite": "mineure", "titre": "CT-30 : deux images affichent l'icône d'image cassée"}
+
+
+def bilan(statut, resume="", constats=(), avis=None, fiche=True, **champs):
+    """Un bilan d'exécution réduit à ce que lit la phrase du verdict. constats : (détail, réussie ?, avis de l'IA ?)."""
+    from types import SimpleNamespace
+
+    from agent.browser import ActionResult
+    from agent.runner import Step
+
+    etapes = [Step(numero, None, ActionResult(True, detail, check=reussie, by_ai=par_ia))
+              for numero, (detail, reussie, par_ia) in enumerate(constats, start=1)]
+    return SimpleNamespace(status=statut, summary=resume, steps=etapes, diagnosis=avis, anomaly_path=Path("anomalie.md") if fiche else None,
+                           **{"healed_at": None, "memory_replayed": 0, "model_calls": 4, **champs})
+
+
+def test_verdict_echec_alfred_dit_ce_que_le_programme_a_constate():
+    """« Le test a échoué » ne suffit pas : la raison passe avant l'avis de l'IA. Vu le 24/12/2026 sur CT-30."""
+    run = bilan("FAIL", "Le texte attendu manque.", [("Titre « Produits » présent", True, False),
+                                                    ("Texte « Bienvenue » absent de la page", False, False)],
+                {"nature": "bug", "gravite": "majeure", "titre": "Le message d'accueil manque"})
+    assert narration.done_speech(run, False) == (
+        "Le test a échoué : texte « Bienvenue » absent de la page. "
+        "D'après mon analyse, il s'agit probablement d'un bug de l'application. La fiche d'anomalie est prête.")
+    # Sans diagnostic (démo sans IA, quota) : le constat quand même
+    run.diagnosis = None
+    assert narration.done_speech(run, False) == "Le test a échoué : texte « Bienvenue » absent de la page. La fiche d'anomalie est prête."
+
+
+def test_verdict_echec_sur_une_verification_visuelle():
+    """Ce que l'IA a vu à l'écran, sans le libellé technique de la vérification : sa première phrase suffit."""
+    run = bilan("FAIL", "Deux images cassées.", [("Titre « Broken Images » présent", True, False), (IMAGES_CASSEES, False, True)], AVIS_TEST)
+    assert narration.done_speech(run, False) == (
+        "Le test a échoué : à l'écran, les deux premières images (à gauche) affichent l'icône d'image cassée. "
+        "D'après mon analyse, il s'agit probablement d'un problème du test lui-même. La fiche d'anomalie est prête.")
+
+
+def test_verdict_echec_plusieurs_verifications_et_sigles():
+    run = bilan("FAIL", "", [("URL actuelle « /panier » : « commande » attendu", False, False), ("Texte « Merci » absent de la page", False, False),
+                             ("Texte « Total » absent de la page", False, False)])
+    assert narration.done_speech(run, False) == (
+        "Le test a échoué : URL actuelle « /panier » : « commande » attendu, et 2 autres vérifications en échec. "
+        "La fiche d'anomalie est prête.")
+    run.steps = run.steps[:2]
+    assert ", et 1 autre vérification en échec. " in narration.done_speech(run, False)
+
+
+def test_verdict_echec_declare_sans_verification_et_blocage():
+    """Sans vérification en échec, la raison est la conclusion de l'exécution : elle passe avant le reste."""
+    run = bilan("FAIL", "Le bouton « Payer » reste grisé après la saisie de la carte.", [], AVIS_TEST)
+    assert narration.done_speech(run, False) == (
+        "Le test a échoué. Le bouton « Payer » reste grisé après la saisie de la carte. "
+        "D'après mon analyse, il s'agit probablement d'un problème du test lui-même. La fiche d'anomalie est prête.")
+    bloque = bilan("BLOQUE", "Impossible de vérifier les trois images : aucune capture d'écran n'est fournie.", [], AVIS_TEST)
+    assert narration.done_speech(bloque, False) == (
+        "Je n'ai pas pu aller au bout. Impossible de vérifier les trois images : aucune capture d'écran n'est fournie. "
+        "D'après mon analyse, il s'agit probablement d'un problème du test lui-même. L'analyse du blocage est prête.")
+    # Sans fiche ni diagnostic (arrêt du modèle) : comme avant, l'ouverture et la conclusion
+    assert narration.done_speech(bilan("BLOQUE", "Le modèle n'a pas pu répondre : quota.", fiche=False), False) == (
+        "Je n'ai pas pu aller au bout. Le modèle n'a pas pu répondre : quota.")
+
+
+def test_verdict_la_raison_passe_avant_le_reste_quand_la_place_manque():
+    """Une longue raison est coupée à un mot ; l'avis puis la fiche ne sont dits que s'ils tiennent en entier."""
+    long = "Texte « " + "mot " * 60 + "» absent de la page"
+    phrase = narration.done_speech(bilan("FAIL", "", [(long, False, False)], AVIS_TEST), False)
+    assert phrase.startswith("Le test a échoué : texte « mot mot") and len(phrase) <= narration.MAX_VERDICT
+    assert "mot… D'après mon analyse, il s'agit probablement d'un problème du test lui-même." in phrase  # coupée à un mot
+    conclusion = "Phrase. " * 80
+    bloque = narration.done_speech(bilan("BLOQUE", conclusion, [], AVIS_TEST), False)
+    assert bloque.startswith("Je n'ai pas pu aller au bout. Phrase. Phrase.") and len(bloque) <= narration.MAX_VERDICT
+    assert bloque.endswith("D'après mon analyse, il s'agit probablement d'un problème du test lui-même.")  # la fiche ne tenait plus
+
+
 def test_fiche_d_anomalie_annoncee(alfred, monkeypatch):
     """Test en échec avec un modèle : Alfred annonce l'analyse, puis le diagnostic, et sert la fiche."""
     diagnostic = {"nature": "bug", "gravite": "majeure", "titre": "Le texte attendu manque",
@@ -767,8 +909,8 @@ def test_fiche_d_anomalie_annoncee(alfred, monkeypatch):
     fin = events[-1]
     assert fin["status"] == "FAIL" and fin["model_calls"] == 3
     assert fin["diagnosis"] == {"nature": "Bug de l'application", "gravite": "Majeure", "titre": "Le texte attendu manque"}
-    assert fin["say"] == ("Le test a échoué. D'après mon analyse, il s'agit probablement d'un bug de l'application. "
-                          "La fiche d'anomalie est prête.")
+    assert fin["say"] == ("Le test a échoué : texte « Texte introuvable » absent de la page. "
+                          "D'après mon analyse, il s'agit probablement d'un bug de l'application. La fiche d'anomalie est prête.")
     status, fiche = request(alfred, "GET", fin["files"]["anomalie"])
     assert status == 200 and fiche.decode().startswith("# Fiche d'anomalie : Le texte attendu manque")
 

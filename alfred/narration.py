@@ -8,6 +8,7 @@ affichés ni prononcés.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from agent.actions import key_label
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from agent.runner import RunResult, Step
 
 MAX_SPOKEN = 220  # au-delà, la phrase lue à voix haute est coupée
+MAX_VERDICT = 260  # la phrase du verdict est plus longue : elle dit d'abord ce qui a été constaté
 
 # Nature probable de l'échec, selon le diagnostic du modèle
 _NATURE_SPEECH = {"bug": "d'un bug de l'application", "test": "d'un problème du test lui-même",
@@ -152,13 +154,64 @@ def done_speech(run: RunResult, stopped: bool) -> str:
         return "Mission accomplie, sans aucun appel à l'IA : j'ai rejoué le parcours en mémoire."
     if run.status == "PASS":
         return "Mission accomplie : le test est réussi. Les tests pytest, Robot Framework et Gherkin sont prêts."
-    opening = "Le test a échoué." if run.status == "FAIL" else "Je n'ai pas pu aller au bout."
-    sheet = "La fiche d'anomalie est prête." if run.status == "FAIL" else "L'analyse du blocage est prête."
-    if run.diagnosis:
-        return _cut(f"{opening} D'après mon analyse, il s'agit probablement {_NATURE_SPEECH[run.diagnosis['nature']]}. {sheet}")
-    if run.anomaly_path is not None:
-        return _cut(f"{opening} {sheet} {run.summary}")
-    return _cut(f"{opening} {run.summary}")
+    # Un échec ou un blocage : la raison d'abord, puis l'avis de l'IA et la fiche s'ils tiennent en entier
+    failed = run.status == "FAIL"
+    opening = "Le test a échoué." if failed else "Je n'ai pas pu aller au bout."
+    sheet = "La fiche d'anomalie est prête." if failed else "L'analyse du blocage est prête."
+    opinion = f"D'après mon analyse, il s'agit probablement {_NATURE_SPEECH[run.diagnosis['nature']]}." if run.diagnosis else ""
+    room = MAX_VERDICT - (len(opinion) + 1 if opinion else 0)
+    finding = _finding(run)  # une vérification en échec donne toujours un échec, jamais un blocage (voir final_status)
+    if finding:
+        start = _shorten(f"{opening[:-1]} : {finding}", room - 1)
+        start += "" if start.endswith("…") else "."
+    else:
+        start = f"{opening} {_sentences(run.summary, room - len(opening) - 1)}".strip()
+    return _fit(start, opinion, sheet if run.diagnosis or run.anomaly_path is not None else "")
+
+
+def _finding(run: RunResult) -> str:
+    """Ce qui fait échouer le test, tel qu'il a été constaté : la première vérification en échec, en une phrase."""
+    failed = [step.result for step in run.steps if step.result.check is False]
+    if not failed:
+        return ""
+    first = failed[0]
+    # « Avis de l'IA sur la capture d'écran (non conforme) : Les deux images... » se dit « à l'écran, les deux images... »
+    text = f"à l'écran, {_lower(first.detail.partition(' : ')[2])}" if first.by_ai and " : " in first.detail else first.detail
+    others = len(failed) - 1
+    more = f", et {others} autre{'s' if others > 1 else ''} vérification{'s' if others > 1 else ''} en échec" if others else ""
+    return _lower(_split_sentences(text)[0].rstrip(".")) + more
+
+
+def _lower(text: str) -> str:
+    """Après deux-points, une minuscule : « Texte absent » devient « texte absent ». Un sigle (« URL ») reste tel quel."""
+    return text[0].lower() + text[1:] if len(text) > 1 and text[1].islower() else text
+
+
+def _split_sentences(text: str) -> list[str]:
+    return [part for part in re.split(r"(?<=[.!?])\s+", " ".join(text.split())) if part] or [""]
+
+
+def _sentences(text: str, limit: int) -> str:
+    """Les premières phrases du texte qui tiennent dans la limite ; si la première est trop longue, elle est coupée à un mot."""
+    kept = ""
+    for sentence in _split_sentences(text):
+        if len(kept) + len(sentence) + (1 if kept else 0) > limit:
+            break
+        kept += (" " if kept else "") + sentence
+    return kept or _shorten(_split_sentences(text)[0], limit)
+
+
+def _shorten(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: max(limit - 1, 1)].rsplit(" ", 1)[0] + "…"
+
+
+def _fit(start: str, *more: str) -> str:
+    """La phrase du verdict : le début toujours, puis chaque suite si elle tient en entier."""
+    text = start
+    for sentence in more:
+        if sentence and len(text) + 1 + len(sentence) <= MAX_VERDICT:
+            text += " " + sentence
+    return text
 
 
 def _cut(text: str) -> str:

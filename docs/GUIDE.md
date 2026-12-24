@@ -43,7 +43,7 @@ On lui donne l'adresse d'un site, ou un cas de test écrit en français comme da
 | **Industrialiser** | Chaque exécution génère un test **pytest-playwright** (éléments désignés comme le recommande Playwright, par leur rôle et leur nom), un test **Robot Framework** (SeleniumLibrary), un **scénario Gherkin** exécutable et, si la page appelle son API, une **collection Postman** que **Newman** rejoue. Une **donnée unique** à chaque exécution (`{unique}`) et une **session réutilisée** évitent de recréer un compte ou de se reconnecter. Un parcours réussi est **mémorisé** et rejoué sans IA ; si le site change, l'IA répare le parcours (**auto-réparation**). Les cas de test s'importent dans **Squash TM**. |
 | **Analyser** | Quand un test échoue, il rédige la **fiche d'anomalie** (étapes pour reproduire, résultat obtenu et attendu, capture), avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique, le diagnostic s'appuie sur la **documentation officielle** de Playwright, liens à l'appui. |
 | **Piloter** | **Alfred**, une interface vocale, commente la mission en direct et répond aux questions : « pourquoi le dernier test a échoué ? », « refais le test de connexion sur le site de recette », « relance les tests en échec », « comment gère-t-on une iframe avec Robot Framework ? » (réponse tirée de la documentation officielle, avec le lien). |
-| **Décider** | Un **point pour le chef de projet** : un feu vert, orange ou rouge calculé sans IA à partir des derniers résultats, avec ce qu'il faut traiter avant de livrer, les cas non testés, les régressions et l'état de chaque exigence. |
+| **Décider** | Un **point pour le chef de projet** : un feu vert, orange ou rouge calculé sans IA à partir des derniers résultats, avec les questions à poser au PO, ce qu'il faut traiter avant de livrer, les cas non testés, les régressions et l'état de chaque exigence. Un message prêt à coller dans un mail l'accompagne. |
 | **Se mesurer** | Une **campagne terrain** de 20 cas sur cinq sites d'entraînement, avec un verdict attendu pour chacun, lancée en **une commande** qui reprend où elle s'était arrêtée quand le quota du jour est épuisé, et un **bilan** qui compte les verdicts justes, les faux PASS, les faux FAIL, les appels au modèle et la durée. |
 
 L'IA propose, le programme vérifie : le verdict vient toujours des vérifications réelles, jamais de l'avis du modèle (voir [Les garde-fous](#les-garde-fous)).
@@ -636,7 +636,7 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 |---|---|
 | `rapport.html` | le rapport à lire et à partager, pour un testeur, un PO ou un chef de projet : verdict, chiffres (durée, étapes, vérifications réussies, appels à l'IA), frise du temps de chaque étape, étapes dites en français avec leur capture, vérifications. Si le cas a déjà été joué : combien de passages réussis, et sa durée habituelle. Les sélecteurs et le cas de test sont dans une annexe repliée. Thème d'Alfred à l'écran, fond blanc à l'impression |
 | `rapport.md` | le même rapport en Markdown, lisible sur GitHub : statut, appels au modèle, usage de la mémoire, tableau des étapes avec la raison de chaque action, vérifications |
-| `captures/` | une capture d'écran par étape |
+| `captures/` | une capture d'écran par étape. Après une vérification, la capture montre ce qui a été vérifié : la page défile jusque-là, et un surlignage jaune le marque |
 | `test_<cas_de_test>.py` | le script pytest qui rejoue le test sans IA |
 | `<cas_de_test>.robot` | le test Robot Framework qui rejoue le test avec Selenium |
 | `<cas_de_test>.feature` | le scénario Gherkin en français |
@@ -645,7 +645,11 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 | `anomalie.md` | la fiche d'anomalie, seulement si le test échoue ou reste bloqué |
 | `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits, et chaque étape avec son résultat et son temps (lecture de la page, réponse du modèle, action) |
 
-Dans Alfred, « Lire le rapport » ouvre `rapport.html` dans un onglet. La frise répond à une question simple : où le temps est-il parti ? Une ligne par étape, en deux couleurs, la réflexion de l'IA et le temps passé dans le navigateur. Un parcours rejoué de mémoire n'a pas de temps d'IA, et un blanc entre deux étapes est la pause réglée entre deux actions.
+Dans Alfred, « Lire le rapport » affiche `rapport.html` dans la fenêtre, mis en forme, que la demande vienne d'un clic, d'une phrase ou de la voix. « Ouvrir en grand » l'ouvre dans un onglet, pour l'imprimer ou l'enregistrer en PDF. Une capture ou un fichier cliqué dans le rapport s'ouvre aussi dans un onglet.
+
+Le surlignage jaune d'une capture est ajouté par Alfred sur l'image seulement : le site testé ne l'affiche pas, et la page n'en garde rien. Sans lui, un texte vérifié tout en bas d'une longue page n'apparaissait pas sur la capture, qui ne prouvait donc rien.
+
+La frise répond à une question simple : où le temps est-il parti ? Une ligne par étape, en deux couleurs, la réflexion de l'IA et le temps passé dans le navigateur. Un parcours rejoué de mémoire n'a pas de temps d'IA, et un blanc entre deux étapes est la pause réglée entre deux actions.
 
 Pour rejouer le script pytest :
 
@@ -763,6 +767,10 @@ Quand un test échoue (ou reste bloqué), l'agent rédige `anomalie.md`, prête 
 
 Avec Gemini ou Claude, le modèle reçoit ensuite les faits (cas de test, historique, état final de la page) et propose un **diagnostic** : bug de l'application, problème du test ou problème d'environnement, avec une gravité, une explication et la prochaine action conseillée. Ce diagnostic coûte un appel au modèle, et il est présenté comme un avis à confirmer.
 
+Une règle encadre cet avis : **le résultat attendu écrit dans le cas de test fait foi**. Quand les étapes ont été jouées comme elles sont écrites et qu'un résultat attendu n'est pas obtenu, c'est l'application qui est en cause. L'IA n'a pas à juger si l'écart est voulu, logique ou à jour : c'est le rôle du testeur et du PO. Elle ne met le test en cause que si les faits montrent qu'il n'a pas été joué comme écrit, ou que le cas se contredit. Exemple du 24 décembre 2026 : sur une page d'entraînement nommée « Broken Images », deux images sur trois étaient cassées. Le verdict était juste (échec), mais l'IA avait mis le cas en cause à cause du nom de la page. La consigne lui laissait cette porte, elle est fermée. Cela reste un avis : un testeur le confirme.
+
+Dans Alfred, la phrase du verdict dit d'abord ce qui a été constaté (« Le test a échoué : texte « Bienvenue » absent de la page »), puis l'avis de l'IA. « Échec » veut dire que le site ne fait pas ce que le cas attend, pas qu'Alfred est en panne.
+
 Quand l'échec vient d'une erreur technique de Playwright (« Timeout 5000ms exceeded », « strict mode violation », « Input of type "submit" cannot be filled »), le programme lit aussi les pages de la documentation officielle qui en parlent et joint au diagnostic les extraits les plus proches du message. Le modèle s'appuie dessus et cite ceux qui lui ont servi : la fiche et le rapport donnent leurs liens, sous « Dans la documentation officielle ». Une vérification en échec n'est pas une erreur technique : elle ne déclenche aucune lecture.
 
 Un délai dépassé ne dit pas pourquoi. Le programme ajoute donc la cause que Playwright a notée dans son journal : l'élément est désactivé, n'est pas visible, bouge encore, ou un autre élément reçoit le clic à sa place, et lequel. Le modèle la lit dans l'historique et peut changer d'approche ; le rapport et la fiche d'anomalie la reprennent.
@@ -852,6 +860,7 @@ Tout est rangé dans `rapports/tension/AAAAMMJJ-HHMMSS/`.
 Le rapport d'un cas parle au testeur. Le chef de projet, lui, veut une réponse : est-ce qu'on peut livrer ? Le bouton « Point pour le chef de projet » relit les derniers résultats et écrit une page qui se lit en une minute :
 
 - **un feu**, vert, orange ou rouge, avec sa raison ;
+- **les questions pour le PO** : ce qu'il doit trancher, une question par point ouvert ;
 - **ce qu'il faut traiter avant de livrer**, puis les anomalies mineures ;
 - **ce qui reste à vérifier** : les cas non testés, et les échecs que l'IA attribue au test ou à l'environnement ;
 - **ce qui a changé** depuis le passage précédent : régressions, corrections, cas toujours pas réussis ;
@@ -872,6 +881,16 @@ Tout est calculé par des règles fixes, sans IA : la page ne coûte rien et don
 | Vert | Tous les cas joués sont réussis. Cela ne prouve pas l'absence de défaut ailleurs : la page ne parle que des cas joués. |
 
 C'est une proposition, la décision reste humaine. Un échec est constaté par le programme, sur une vérification réelle. Sa gravité et sa cause, elles, viennent du diagnostic de l'IA : un testeur doit les confirmer. Exemple du 22 décembre 2026 : sur un vrai défaut de BlazeDemo, le verdict était juste (échec), mais l'IA a mis le test en cause. La page a rangé ce cas dans « à vérifier par le testeur », pas dans les réussites.
+
+La page constate, le PO décide. Juste sous le feu, elle lui pose donc ses questions, par des règles fixes elles aussi :
+
+- une question par anomalie bloquante ou majeure : « On corrige avant de livrer, ou on livre avec cette anomalie connue ? » ;
+- une par échec que personne n'a analysé, par cas de priorité haute non réussi et par anomalie mineure ;
+- une par cas réussi dont le verdict change souvent : « Se fie-t-on à ce résultat ? » ;
+- une seule pour tous les échecs à vérifier par le testeur, et une seule pour tous les cas non testés ;
+- quand tout est réussi, celle que la page ne peut pas trancher : les cas joués couvrent-ils tout ce qui part en livraison ?
+
+Dix questions au plus, ce qui bloque d'abord. Au-delà, une ligne renvoie aux tableaux de la page.
 
 Deux lignes facultatives, sous l'adresse du cas, rendent la page plus juste :
 
@@ -906,7 +925,12 @@ python -m agent.synthese --cas cas_de_test/boutique --titre "Boutique v1.2"
 python -m agent.synthese --depuis 2026-12-20 --jusqua 2026-12-22
 ```
 
-La page est écrite dans `rapports/synthese.html`, avec sa version texte (`synthese.md`) à coller dans un message. Le code de sortie suit le feu : 0 vert, 1 rouge, 2 orange. Une chaîne de livraison peut donc s'arrêter dessus.
+La page est écrite dans `rapports/synthese.html`, avec deux versions texte à côté :
+
+- `synthese.txt` : **le message à envoyer**. Du texte simple, sans tableau ni symbole de mise en forme, à coller tel quel dans un mail ou dans Teams : le feu, les questions numérotées, puis une fiche par cas à traiter. Dans Alfred, le bouton « Message à envoyer » l'ouvre avec son bouton « Copier ».
+- `synthese.md` : la même page en Markdown, pour un outil qui le met en forme (GitHub, GitLab, un wiki).
+
+Le code de sortie suit le feu : 0 vert, 1 rouge, 2 orange. Une chaîne de livraison peut donc s'arrêter dessus.
 
 Limites : la page ne connaît que les cas joués par l'agent. Elle ne lit pas l'état des anomalies dans Jira ou Squash TM, et ses liens mènent aux rapports de cet ordinateur.
 
@@ -969,7 +993,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/resultat.py` | bilan lisible par un programme (`resultat.json`), relu par Alfred |
 | `agent/bilan.py` | bilan d'une campagne : verdicts obtenus comparés aux verdicts attendus, appels au modèle, durée |
 | `agent/campagne.py` | campagne entière en une commande, reprise après le quota du jour |
-| `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, règles fixes sans IA, tendance sur plusieurs jours de tests, page HTML et version texte |
+| `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, questions pour le PO, règles fixes sans IA, tendance sur plusieurs jours de tests, page HTML, version Markdown et message à envoyer |
 | `agent/codegen.py` | génération du script pytest-playwright |
 | `agent/codegen_robot.py` | génération du test Robot Framework (SeleniumLibrary) |
 | `agent/codegen_gherkin.py` | génération du scénario Gherkin et de sa version Robot Framework |
@@ -1028,6 +1052,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `Ajoute MOT_DE_PASSE_... dans le fichier .env` | le test généré tape un mot de passe qu'il lit dans `.env` : relance le cas avec l'agent (il l'y range), ou ajoute la ligne `MOT_DE_PASSE_...='...'` dans `.env` |
 | `... n'est pas installé pour Playwright` | Firefox ou WebKit manque : lance la commande indiquée, par exemple `python -m playwright install firefox` |
 | `Firefox ne sait pas émuler un téléphone` | choisis Chromium ou WebKit avec `--appareil`, ou Firefox sans appareil |
+| Après une mise à jour, Alfred se comporte comme avant | relance Alfred : un onglet resté ouvert se recharge seul dès qu'il voit qu'Alfred a redémarré. Si une fenêtre d'Alfred est ouverte à ce moment-là, il demande de recharger la page (touche F5) |
 | `Session « demo » introuvable` | lance d'abord le cas qui contient la ligne « Enregistrer la session : demo », par exemple CT-95 avant CT-96 |
 | La campagne s'arrête avec le code 4 | le quota du jour est épuisé : relance la même commande plus tard, elle reprend au cas interrompu (ou ajoute `--attendre`) |
 | `openpyxl manque` | `pip install -r requirements.txt`, puis relance `python -m agent.squash` |

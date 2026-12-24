@@ -13,6 +13,12 @@ dialog::backdrop { background: rgba(2, 7, 12, .72); }
 .fenetre-corps { padding: 18px; }
 dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 64px); font: 13px/1.55 var(--code); white-space: pre; }
 #fenetre-reglages { width: min(460px, 94vw); }
+/* Le rapport d'une mission : sa page, en grand, dans la fenêtre */
+#fenetre-fichier.page { width: min(1180px, 96vw); height: 92vh; max-height: 92vh; }
+#fenetre-fichier.page[open] { display: flex; flex-direction: column; }
+#fichier-page { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--abysse); }
+#fichier-page[hidden], #fichier-onglet[hidden], #fichier-copier[hidden], #fichier-contenu[hidden] { display: none; }
+a.bouton-fichier { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* Propositions d'Alfred : user stories et cas de test proposés par l'IA, à relire avant de les garder */
 #fenetre-propositions { width: min(880px, 94vw); }
@@ -57,6 +63,8 @@ dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 6
 .smoke-liens { display: flex; flex-wrap: wrap; gap: 10px; }
 .smoke-liens a { text-decoration: none; }
 .synthese-reserves { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.synthese-titre { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
+ol.synthese-reserves li { margin-bottom: 4px; }
 .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--trait); }
 .onglet { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--brume); font-size: 14px; }
 .onglet[aria-selected="true"] { color: var(--glace); border-bottom-color: var(--holo); }

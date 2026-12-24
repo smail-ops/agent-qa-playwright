@@ -95,6 +95,8 @@ _CODE = re.compile(r"\s*[A-Z]{2,}-\d+\b")
 JOURS = 10  # derniers jours de tests montrés
 PASSAGES = 8  # derniers verdicts d'un cas regardés : son verdict change-t-il, et quelle est sa durée habituelle
 LONGS = 5  # cas les plus longs montrés
+QUESTIONS = 10  # questions posées une par une au PO ; au-delà, la page renvoie à ses tableaux
+NOMS = 5  # cas nommés dans une question qui en regroupe plusieurs
 
 
 @dataclass
@@ -309,10 +311,10 @@ def plus_longs(lignes: list[Ligne]) -> list[tuple[Ligne, float, int]]:
     """Les cas les plus longs : (cas, durée habituelle en secondes, appels à l'IA habituels), médianes des derniers passages."""
     habitudes = []
     for ligne in lignes:
-        verdicts = derniers_verdicts(ligne)
-        if verdicts:
-            habitudes.append((ligne, median(e.duree_s for e in verdicts), round(median(e.appels for e in verdicts))))
-    return sorted((h for h in habitudes if h[1] > 0), key=lambda h: -h[1])[:LONGS]
+        mesures = [e for e in derniers_verdicts(ligne) if e.duree_s > 0]  # 0 : un vieux résultat sans durée, pas une mesure
+        if mesures:
+            habitudes.append((ligne, median(e.duree_s for e in mesures), round(median(e.appels for e in mesures))))
+    return sorted(habitudes, key=lambda h: -h[1])[:LONGS]
 
 
 def _groupes(lignes: list[Ligne], nom_de) -> list[Groupe]:
@@ -471,6 +473,66 @@ def _changements(lignes: list[Ligne]) -> list[str]:
     return lignes_page
 
 
+def _depuis_le(ligne: Ligne) -> str:
+    """Depuis quand le cas n'est plus réussi, en une phrase, pour une question au PO."""
+    if ligne.evolution == REGRESSION:
+        return f" Ce cas réussissait le {ligne.precedent.debut:%d/%m}."
+    if ligne.evolution == PERSISTE and ligne.depuis is not None:
+        return f" Ce cas n'est pas réussi depuis le {ligne.depuis:%d/%m}."
+    return ""
+
+
+def _plusieurs(lignes: list[Ligne]) -> str:
+    """Les titres de quelques cas : les cinq premiers, puis « et 3 autres »."""
+    titres = [ligne.titre for ligne in lignes[:NOMS]]
+    reste = len(lignes) - len(titres)
+    return ", ".join(titres) + (f" et {reste} autre{'s' if reste > 1 else ''}" if reste else "")
+
+
+def questions(lignes: list[Ligne]) -> list[str]:
+    """Ce que le PO doit trancher, par des règles fixes : une question par point ouvert, ce qui bloque d'abord.
+
+    La page constate, le PO décide : une anomalie connue peut partir en livraison, un cas non testé peut attendre.
+    Les échecs à vérifier et les cas non testés sont regroupés en une question chacun.
+    """
+    une_par_une = []
+    for ligne in lignes:
+        if ligne.etat != BLOQUANT:
+            continue
+        constat = _constat(ligne).rstrip(".")
+        if ligne.motif in ("bloquante", "majeure"):
+            une_par_une.append(f"{ligne.titre} : {MOTIFS[ligne.motif][0]} « {constat} ».{_depuis_le(ligne)} "
+                               "On corrige avant de livrer, ou on livre avec cette anomalie connue ?")
+        elif ligne.motif == "inconnue":
+            une_par_une.append(f"{ligne.titre} : échec pas encore analysé (« {constat} »).{_depuis_le(ligne)} "
+                               "Qui l'analyse avant la décision ?")
+        else:  # un cas de priorité haute qui n'est pas réussi : non testé, pas joué, anomalie mineure...
+            une_par_une.append(f"{ligne.titre}, de priorité haute, n'est pas réussi (« {constat} »).{_depuis_le(ligne)} "
+                               "La livraison peut-elle partir sans ce cas ?")
+    une_par_une += [f"{ligne.titre} : anomalie mineure « {_constat(ligne).rstrip('.')} ».{_depuis_le(ligne)} "
+                    "Acceptable pour cette livraison ?" for ligne in lignes if ligne.etat == MINEUR]
+    une_par_une += [f"{ligne.titre} est réussi, mais son verdict a changé {changements(ligne)} fois sur ses {PASSAGES} derniers "
+                    "passages. Se fie-t-on à ce résultat ?" for ligne in instables(lignes) if ligne.etat == REUSSI]
+    reste = len(une_par_une) - QUESTIONS
+    posees = une_par_une[:QUESTIONS]
+    if reste > 0:
+        posees.append(f"Et {reste} autre{'s' if reste > 1 else ''} point{'s' if reste > 1 else ''} du même genre : "
+                      "voir les tableaux de la page.")
+    a_verifier = [ligne for ligne in lignes if ligne.etat == A_VERIFIER]
+    if a_verifier:
+        posees.append(f"{_compte(len(a_verifier), ('échec', 'échecs'))} à vérifier par le testeur : {_plusieurs(a_verifier)}. "
+                      "Attend-on son avis avant de décider ?")
+    non_testes = [ligne for ligne in lignes if ligne.etat in (NON_TESTE, A_RELANCER, PAS_JOUE)]
+    if non_testes:
+        seul = len(non_testes) == 1
+        posees.append(f"{_compte(len(non_testes), ('cas non testé', 'cas non testés'))} : {_plusieurs(non_testes)}. "
+                      f"On livre sans {'lui' if seul else 'eux'}, ou on attend {'son' if seul else 'leur'} passage ?")
+    if not posees and lignes:  # tout est réussi : reste ce que la page ne peut pas savoir
+        posees.append("Le cas joué est réussi. Couvre-t-il tout ce qui part dans cette livraison ?" if len(lignes) == 1
+                      else f"Les {len(lignes)} cas joués sont réussis. Couvrent-ils tout ce qui part dans cette livraison ?")
+    return posees
+
+
 def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
     """Le contenu de la page, indépendant de sa forme : rendu_markdown et rendu_html l'écrivent chacun à leur façon.
 
@@ -487,8 +549,11 @@ def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
     ]
     if bilan.reserves:
         page.append(("liste", bilan.reserves))
-    page += [("note", "C'est une proposition : la décision reste humaine."),
-             ("section", "En chiffres"), ("chiffres", chiffres(bilan))]
+    page.append(("note", "C'est une proposition : la décision reste humaine."))
+    a_trancher = questions(lignes) if any(ligne.execution is not None for ligne in lignes) else []
+    if a_trancher:
+        page += [("section", "Questions pour le PO"), ("numeros", a_trancher)]
+    page += [("section", "En chiffres"), ("chiffres", chiffres(bilan))]
 
     def detail(ligne: Ligne):
         return _detail(ligne, liens)
@@ -665,6 +730,8 @@ def rendu_markdown(page: list[tuple]) -> str:
             sortie += [f"**{FEUX[niveau][1]} {libelle}.** {phrase}", ""]
         elif genre == "liste":
             sortie += [f"- {element}" for element in contenu[0]] + [""]
+        elif genre == "numeros":
+            sortie += [f"{rang}. {element}" for rang, element in enumerate(contenu[0], 1)] + [""]
         elif genre == "chiffres":
             sortie += ["| " + " | ".join(libelle for libelle, *_ in contenu[0]) + " |", "|---" * len(contenu[0]) + "|",
                        "| " + " | ".join(str(nombre) for _, nombre, *_ in contenu[0]) + " |", ""]
@@ -681,6 +748,54 @@ def rendu_markdown(page: list[tuple]) -> str:
         else:  # meta, note
             sortie += [contenu[0], ""]
     return "\n".join(sortie).rstrip() + "\n"
+
+
+COURT = 24  # caractères : en dessous, les cellules d'une rangée tiennent sur une ligne du message
+
+
+def rendu_texte(page: list[tuple]) -> str:
+    """Le point en message à coller dans un mail ou une messagerie : aucun signe de mise en forme, aucun lien vers un
+    fichier de cet ordinateur. La notice « Comment lire cette page » reste dans la page."""
+    sortie: list[str] = []
+    for position, (genre, *contenu) in enumerate(page):
+        if genre == "section":
+            if contenu[0] == "Comment lire cette page":
+                break
+            sortie += ["", contenu[0].upper()]
+        elif genre == "sous-section":
+            sortie += ([] if page[position - 1][0] == "section" else [""]) + [contenu[0]]
+        elif genre == "feu":
+            niveau, libelle, phrase = contenu
+            sortie.append(f"{FEUX[niveau][1]} {libelle}. {phrase}")
+        elif genre == "liste":
+            sortie += [f"- {element}" for element in contenu[0]]
+        elif genre == "numeros":
+            sortie += [f"{rang}. {element}" for rang, element in enumerate(contenu[0], 1)]
+        elif genre == "chiffres":
+            sortie.append(" · ".join(f"{libelle} : {nombre}" for libelle, nombre, *_ in contenu[0]))
+        elif genre == "jours":
+            sortie += [f"- {jour:%d/%m} : " + ", ".join((
+                _nombre(reussis + echecs + bloques, "cas joué", "cas joués"), _nombre(reussis, "réussi", "réussis"),
+                _nombre(echecs, "échec", "échecs"), _nombre(bloques, "bloqué", "bloqués")))
+                for jour, reussis, echecs, bloques in contenu[0]]
+        elif genre == "passages":
+            sortie += [f"- {titre} : {' '.join(PASSAGE[statut][2] for statut, _ in passages)} "
+                       f"({_nombre(nombre, 'changement de verdict', 'changements de verdict')})" for titre, passages, nombre in contenu[0]]
+        elif genre == "durees":
+            sortie += [f"- {titre} : {duree(secondes)}, " + _nombre(appels, "appel à l'IA", "appels à l'IA")
+                       for titre, secondes, appels in contenu[0]]
+        elif genre == "tableau":
+            entetes, rangees = contenu
+            for rangee in rangees:
+                cellules = [(entete, str(cellule)) for entete, cellule in zip(entetes[1:], rangee[1:])
+                            if cellule and not isinstance(cellule, Lien)]
+                if all(len(valeur) <= COURT for _, valeur in cellules):  # un tableau de chiffres : une ligne par rangée
+                    sortie.append(" · ".join([f"- {rangee[0]}"] + [f"{entete} : {valeur}" for entete, valeur in cellules]))
+                else:  # un tableau de cas : une fiche par cas
+                    sortie += [f"- {rangee[0]}"] + [f"  {entete} : {valeur}" for entete, valeur in cellules]
+        else:  # titre, meta, note
+            sortie.append(contenu[0])
+    return "\n".join(sortie).strip() + "\n"
 
 
 _STYLE = STYLE_RAPPORT + """
@@ -725,6 +840,8 @@ def rendu_html(page: list[tuple]) -> str:
             corps.append(f'<p><span class="verdict {FEUX[niveau][2]}">{e(libelle)}</span> {e(phrase)}</p>')
         elif genre == "liste":
             corps.append("<ul>" + "".join(f"<li>{e(element)}</li>" for element in contenu[0]) + "</ul>")
+        elif genre == "numeros":
+            corps.append("<ol>" + "".join(f"<li>{e(element)}</li>" for element in contenu[0]) + "</ol>")
         elif genre == "chiffres":
             cartes = "".join(f'<div class="carte c-{classe}"><b>{nombre}</b>{e(libelle)}</div>'
                              for libelle, nombre, classe, _ in contenu[0])
@@ -786,19 +903,22 @@ def cas_du_dossier(dossier: Path) -> list[TestCase]:
     return list({cle(cas.title): cas for cas in reversed(trouves)}.values())[::-1]  # un titre en double : le premier
 
 
-def ecrire(bilan: Synthese, sortie: Path, *, rapports: Path, titre: str = "") -> tuple[Path, Path]:
-    """Écrit la page HTML et sa version texte, à côté. Les liens mènent aux rapports depuis l'endroit de la page."""
+def ecrire(bilan: Synthese, sortie: Path, *, rapports: Path, titre: str = "") -> tuple[Path, Path, Path]:
+    """Écrit la page HTML et, à côté, sa version Markdown et le message à envoyer. Renvoie les trois chemins.
+
+    Les liens de la page mènent aux rapports depuis l'endroit où elle est rangée."""
     try:
         relatif = Path(os.path.relpath(rapports.resolve(), sortie.resolve().parent)).as_posix()
         liens = "" if relatif == "." else f"{relatif}/"
     except ValueError:  # sous Windows, un autre lecteur : pas de chemin relatif
         liens = rapports.resolve().as_uri() + "/"
     page = blocs(bilan, titre=titre, liens=liens)
-    texte = sortie.with_suffix(".md")
+    texte, message = sortie.with_suffix(".md"), sortie.with_suffix(".txt")
     sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text(rendu_html(page), encoding="utf-8")
     texte.write_text(rendu_markdown(page), encoding="utf-8")
-    return sortie, texte
+    message.write_text(rendu_texte(page), encoding="utf-8")
+    return sortie, texte, message
 
 
 def resume(bilan: Synthese, titre: str = "") -> list[str]:
@@ -851,13 +971,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erreur : {bilan.phrase} Lance d'abord des cas de test, ou élargis la période avec --depuis.", file=sys.stderr)
         return 3
     try:
-        page, texte = ecrire(bilan, Path(args.sortie) if args.sortie else rapports / SORTIE, rapports=rapports,
-                             titre=args.titre.strip())
+        page, texte, message = ecrire(bilan, Path(args.sortie) if args.sortie else rapports / SORTIE, rapports=rapports,
+                                      titre=args.titre.strip())
     except OSError as exc:
         print(f"Erreur : impossible d'écrire la page ({exc}).", file=sys.stderr)
         return 3
     _dire("\n".join(resume(bilan, args.titre.strip())))
-    _dire(f"\nPage  : {page}\nTexte : {texte}")
+    _dire(f"\nPage  : {page}\nTexte : {texte}\nMessage : {message}")
     return CODES[bilan.niveau]
 
 

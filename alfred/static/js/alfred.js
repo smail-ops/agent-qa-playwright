@@ -9,6 +9,7 @@ import { arreter, choisirAppareil, lancer, testerStabilite } from "./mission.js"
 import { accueil, suivre } from "./journal.js";
 import { comprendre, executer } from "./commandes.js";
 import { converser, executerAction } from "./conversation.js";
+import { viderPage } from "./fichiers.js";
 import { Smoke } from "./smoke.js";
 import { Audit } from "./audit.js";
 import { Tension } from "./tension.js";
@@ -93,6 +94,8 @@ function brancher() {
     $("reglage-adresses-message").textContent = "Adresses oubliées.";
   });
   $("fichier-fermer").addEventListener("click", () => $("fenetre-fichier").close());
+  // Bouton Fermer comme touche Échap. L'événement arrive un instant après : si la fenêtre a déjà rouvert, on ne vide rien
+  $("fenetre-fichier").addEventListener("close", () => { if (!$("fenetre-fichier").open) viderPage(); });
   $("fichier-copier").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText($("fichier-contenu").textContent); $("fichier-copier").textContent = "Copié"; }
     catch { $("fichier-copier").textContent = "Copie impossible"; }
@@ -118,7 +121,17 @@ function brancher() {
 // la page lui signale qu'elle est ouverte, toutes les 30 secondes.
 let presence = null;
 function signalerPresence() {
-  fetch("/api/presence", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+  fetch("/api/presence", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+    .then((reponse) => reponse.json()).then(verifierDepart).catch(() => {});
+}
+// Alfred a redémarré depuis le chargement de cette page (mise à jour, relance) : ses scripts datent d'avant. La page se
+// recharge seule ; si une fenêtre est ouverte (un cas en cours de rédaction), elle prévient au lieu de tout fermer.
+function verifierDepart(signal) {
+  if (!signal.depart || !etat.statut || !etat.statut.depart || signal.depart === etat.statut.depart) return;
+  if (document.querySelector("dialog[open]")) {
+    return annoncer("Alfred a redémarré : rechargez cette page (touche F5) pour retrouver sa dernière version.", { parler: false });
+  }
+  location.reload();
 }
 function suivrePresence() {
   signalerPresence();

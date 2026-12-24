@@ -334,6 +334,136 @@ def test_liens_vers_les_rapports_depuis_un_autre_dossier():
     assert "[fiche d'anomalie](../rapports/20261222-090000_ct-02/anomalie.md)" in page
 
 
+# --- Questions pour le PO ----------------------------------------------------------------------------
+
+
+def test_questions_pour_le_po():
+    """Ce que le PO doit trancher : une question par point ouvert, ce qui bloque la livraison d'abord."""
+    assert synthese.questions(campagne_d_exemple().lignes) == [
+        "CT-02 Panier : anomalie majeure « Le total du panier est faux | <b>NaN</b> ». Ce cas réussissait le 18/12. "
+        "On corrige avant de livrer, ou on livre avec cette anomalie connue ?",
+        "CT-05 Recherche : anomalie mineure « Le compteur oublie un résultat ». Acceptable pour cette livraison ?",
+        "1 cas non testé : CT-04 Aide. On livre sans lui, ou on attend son passage ?",
+    ]
+
+
+def test_questions_pour_le_po_selon_ce_qui_bloque():
+    bilan = synthetiser([
+        execution("CT-01 Paiement", "FAIL", jour=20, diagnostic=avis("bug", "bloquante", "Le paiement est refusé.")),
+        execution("CT-01 Paiement", "FAIL", diagnostic=avis("bug", "bloquante", "Le paiement est refusé.")),
+        execution("CT-02 Panier", "FAIL", echecs=["Texte « 5,49 € » absent de la page"]),
+        execution("CT-03 Connexion", "BLOQUE", conclusion="Étape 2 impossible."),
+        execution("CT-04 Recherche", "FAIL", diagnostic=avis("test", "mineure", "Le cas attend un mauvais libellé")),
+        execution("CT-05 Aide", "FAIL", diagnostic=avis("environnement", "majeure", "Le site répond 503")),
+        execution("CT-06 Contact", "BLOQUE", interruption="quota_jour", conclusion="Quota du jour épuisé."),
+    ], prevus=[cas("CT-01 Paiement"), cas("CT-02 Panier"), cas("CT-03 Connexion", "Priorité : haute\n"), cas("CT-04 Recherche"),
+               cas("CT-05 Aide"), cas("CT-06 Contact"), cas("CT-07 Compte")])
+    assert synthese.questions(bilan.lignes) == [
+        "CT-01 Paiement : anomalie bloquante « Le paiement est refusé ». Ce cas n'est pas réussi depuis le 20/12. "
+        "On corrige avant de livrer, ou on livre avec cette anomalie connue ?",
+        "CT-02 Panier : échec pas encore analysé (« Texte « 5,49 € » absent de la page »). Qui l'analyse avant la décision ?",
+        "CT-03 Connexion, de priorité haute, n'est pas réussi (« Étape 2 impossible »). La livraison peut-elle partir sans ce cas ?",
+        "2 échecs à vérifier par le testeur : CT-04 Recherche, CT-05 Aide. Attend-on son avis avant de décider ?",
+        "2 cas non testés : CT-06 Contact, CT-07 Compte. On livre sans eux, ou on attend leur passage ?",
+    ]
+
+
+def test_questions_pour_le_po_quand_tout_est_reussi():
+    """Un feu vert laisse une question, celle que la page ne peut pas trancher : ce qu'elle n'a pas joué."""
+    assert synthese.questions(synthetiser([execution("CT-01 Connexion"), execution("CT-02 Panier", heure=10)]).lignes) == [
+        "Les 2 cas joués sont réussis. Couvrent-ils tout ce qui part dans cette livraison ?"]
+    assert synthese.questions(synthetiser([execution("CT-01 Connexion")]).lignes) == [
+        "Le cas joué est réussi. Couvre-t-il tout ce qui part dans cette livraison ?"]
+    # Un cas réussi dont le verdict change souvent : le PO doit savoir que ce « réussi » est fragile
+    fragile = synthetiser(serie("CT-01 Connexion", ["PASS", "FAIL", "PASS", "FAIL", "PASS"]))
+    assert synthese.questions(fragile.lignes) == [
+        "CT-01 Connexion est réussi, mais son verdict a changé 4 fois sur ses 8 derniers passages. Se fie-t-on à ce résultat ?"]
+
+
+def test_question_de_fragilite_seulement_pour_un_cas_reussi():
+    """Un cas changeant qui échoue aujourd'hui a déjà sa question : on ne demande pas en plus si on se fie à son « réussi »."""
+    en_echec = synthetiser(serie("CT-01 Connexion", ["PASS", "FAIL", "PASS", "FAIL"], echecs=["Texte « Bienvenue » absent de la page"]))
+    assert synthese.questions(en_echec.lignes) == [
+        "CT-01 Connexion : échec pas encore analysé (« Texte « Bienvenue » absent de la page »). Ce cas réussissait le 21/12. "
+        "Qui l'analyse avant la décision ?"]
+
+
+def test_pas_de_question_tant_que_rien_n_est_joue():
+    """Sans aucun résultat, la page n'a rien constaté : elle ne pose pas de question au PO."""
+    page = synthese.blocs(synthetiser([], prevus=[cas("CT-01 Connexion"), cas("CT-02 Panier")]))
+    assert ("section", "Questions pour le PO") not in page
+    assert "Questions pour le PO" not in synthese.rendu_markdown(page) + synthese.rendu_texte(page)
+
+
+def test_questions_pour_le_po_en_nombre_raisonnable():
+    """Trente anomalies ne font pas trente questions : les dix premières, puis un renvoi aux tableaux de la page."""
+    passages = [execution(f"CT-{numero:02d} Cas", "FAIL", heure=9 + numero % 8, diagnostic=avis("bug", "majeure", f"Défaut {numero}"))
+                for numero in range(1, 14)]
+    posees = synthese.questions(synthetiser(passages).lignes)
+    assert len(posees) == 11 and posees[0].startswith("CT-01 Cas : anomalie majeure « Défaut 1 ».")
+    assert posees[-1] == "Et 3 autres points du même genre : voir les tableaux de la page."
+    noms = synthese.questions(synthetiser([execution(f"CT-{numero:02d} Cas", "BLOQUE", conclusion="Bloqué.") for numero in range(1, 9)]).lignes)
+    assert noms == ["8 cas non testés : CT-01 Cas, CT-02 Cas, CT-03 Cas, CT-04 Cas, CT-05 Cas et 3 autres. "
+                    "On livre sans eux, ou on attend leur passage ?"]
+
+
+def test_page_questions_pour_le_po():
+    """Les questions suivent la décision : c'est ce que le PO lit en second."""
+    page = synthese.blocs(campagne_d_exemple(), titre="Boutique v1.2")
+    md = synthese.rendu_markdown(page)
+    assert ("C'est une proposition : la décision reste humaine.\n\n## Questions pour le PO\n\n"
+            "1. CT-02 Panier : anomalie majeure « Le total du panier est faux | <b>NaN</b> ». Ce cas réussissait le 18/12. "
+            "On corrige avant de livrer, ou on livre avec cette anomalie connue ?\n"
+            "2. CT-05 Recherche : anomalie mineure « Le compteur oublie un résultat ». Acceptable pour cette livraison ?\n"
+            "3. 1 cas non testé : CT-04 Aide. On livre sans lui, ou on attend son passage ?\n\n## En chiffres") in md
+    page_html = synthese.rendu_html(page)
+    assert ("<h2>Questions pour le PO</h2>\n<ol><li>CT-02 Panier : anomalie majeure « Le total du panier est faux | "
+            "&lt;b&gt;NaN&lt;/b&gt; ». Ce cas réussissait le 18/12.") in page_html
+    assert page_html.count("<ol>") == 1 and "<b>NaN</b>" not in page_html
+
+
+def test_message_pour_le_po():
+    """Le texte du point : un message à coller dans un mail, sans un seul signe de mise en forme."""
+    message = synthese.rendu_texte(synthese.blocs(campagne_d_exemple(), titre="Boutique v1.2"))
+    assert message.startswith(
+        "Point de recette : Boutique v1.2\nExécutions du 22/12/2026 · 5 cas · page calculée sans IA, par des règles fixes\n\n"
+        "DÉCISION PROPOSÉE\n🔴 Feu rouge. 1 point à traiter avant de livrer.\n- 1 anomalie majeure\n- 1 anomalie mineure\n"
+        "- 1 cas non testé\nC'est une proposition : la décision reste humaine.\n\n"
+        "QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure « Le total du panier est faux | <b>NaN</b> ». ")
+    assert "\n\nEN CHIFFRES\nRéussis : 2 · À traiter avant de livrer : 1 · Sous réserve : 1 · Non testés : 1\n\n" in message
+    # Un tableau de cas devient une fiche par cas ; le lien vers un fichier de cet ordinateur n'a rien à faire dans un mail
+    assert ("À TRAITER AVANT DE LIVRER\n- CT-02 Panier (priorité haute)\n  Constat : Le total du panier est faux | <b>NaN</b>\n"
+            "  Pourquoi : Anomalie majeure, selon l'IA\n  Depuis quand : Régression : réussi le 18/12\n\n") in message
+    assert "anomalie.md" not in message and "rapport.md" not in message and "Détail" not in message
+    # Un tableau de chiffres tient sur une ligne par rangée
+    assert "PAR EXIGENCE\n- US-01 Compte · Cas : 1 · Réussis : 1 · État : ✅ Validée\n- US-02 Panier · Cas : 2 · Réussis : 1 · État : ❌ En échec\n" in message
+    assert "DEPUIS LE PASSAGE PRÉCÉDENT\n- 1 régression : CT-02\n- 1 cas corrigé : CT-03\n- 2 nouveaux cas : CT-04, CT-05\n" in message
+    assert "EFFORT\n5 exécutions · 1 min 25 s de machine · 17 appels à l'IA · claude (claude-haiku-5-5)\n" in message
+    # Aucun signe de Markdown, et pas la notice de lecture, qui reste dans la page
+    assert not re.search(r"^\s*(#|\||\*\*)|\*\*|\|---", message, flags=re.MULTILINE)
+    assert "COMMENT LIRE CETTE PAGE" not in message and "Feu orange :" not in message and "—" not in message
+    assert message.endswith("\n") and "\n\n\n" not in message
+
+
+def test_message_pour_le_po_avec_la_tendance():
+    message = synthese.rendu_texte(synthese.blocs(campagne_sur_trois_jours()))
+    assert ("DANS LE TEMPS\nLes derniers jours de tests\nChaque cas compte une fois par jour, avec son dernier verdict du jour.\n"
+            "- 20/12 : 2 cas joués, 1 réussi, 1 échec, 0 bloqué\n- 21/12 : 2 cas joués, 2 réussis, 0 échec, 0 bloqué\n"
+            "- 22/12 : 3 cas joués, 1 réussi, 1 échec, 1 bloqué\n") in message
+    assert "- CT-01 Connexion : ✗ ✓ ✗ (2 changements de verdict)\n" in message
+    assert ("Les cas les plus longs\nDurée habituelle d'un cas : la médiane de ses 8 derniers passages.\n"
+            "- CT-03 Paiement <b> : 1 min 30 s, 20 appels à l'IA\n- CT-01 Connexion : 34 s, 8 appels à l'IA\n") in message
+
+
+def test_commande_ecrit_aussi_le_message(tmp_path, capsys):
+    rapports = rapports_d_exemple(tmp_path / "rapports")
+    assert synthese.main(["--rapports", str(rapports), "--titre", "Boutique v1.2"]) == 1
+    message = (rapports / "synthese.txt").read_text(encoding="utf-8")
+    assert message.startswith("Point de recette : Boutique v1.2\n") and "QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure" in message
+    sortie = capsys.readouterr().out
+    assert f"Message : {rapports / 'synthese.txt'}" in sortie and f"Texte : {rapports / 'synthese.md'}" in sortie
+
+
 # --- Dans le temps : plusieurs missions ------------------------------------------------------------
 
 
@@ -403,6 +533,7 @@ def test_les_cas_les_plus_longs_par_leur_duree_habituelle():
                  for rang, (secondes, appels) in enumerate([(60.0, 12), (300.0, 40), (62.0, 14)])]
     passages += [execution(f"CT-{numero:02d} Moyen", heure=10, duree_s=20.0 + numero, appels=6) for numero in range(3, 9)]
     passages.append(execution("CT-09 Arrêté", "BLOQUE", duree_s=900.0, interruption="arret", conclusion="Arrêt demandé."))
+    passages.append(execution("CT-02 Long", jour=19))  # un vieux résultat sans durée : il ne tire pas la médiane vers zéro
     longs = synthese.plus_longs(synthetiser(passages).lignes)
     assert [(ligne.titre.split()[0], secondes, appels) for ligne, secondes, appels in longs] == [
         ("CT-02", 62.0, 14), ("CT-08", 28.0, 6), ("CT-07", 27.0, 6), ("CT-06", 26.0, 6), ("CT-05", 25.0, 6)]  # cinq au plus
@@ -643,6 +774,13 @@ def test_api_synthese(alfred):  # noqa: F811
     assert data["fichiers"]["page"].rsplit("/", 1)[0] + "/" + lien == "/rapports/20261222-091000_ct_02/anomalie.md"
     status, texte = request(alfred, "GET", data["fichiers"]["texte"])
     assert status == 200 and texte.decode().startswith("# Point de recette : Boutique v1.2\n")
+    # Les questions pour le PO, et le message à coller dans un mail
+    assert data["questions"] == [
+        "CT-02 Panier : anomalie majeure « Le total du panier est faux ». On corrige avant de livrer, ou on livre avec cette "
+        "anomalie connue ?", "1 cas non testé : CT-03 Paiement. On livre sans lui, ou on attend son passage ?"]
+    status, message = request(alfred, "GET", data["fichiers"]["message"])
+    assert status == 200 and message.decode().startswith("Point de recette : Boutique v1.2\nExécutions du 22/12/2026 · 3 cas")
+    assert "QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure" in message.decode()
 
 
 def test_api_synthese_perimetre_et_demandes_refusees(alfred):  # noqa: F811
@@ -651,6 +789,7 @@ def test_api_synthese_perimetre_et_demandes_refusees(alfred):  # noqa: F811
     status, data = request(alfred, "POST", "/api/synthese", {"dossier": "demo"})  # aucun cas du dossier n'a tourné
     assert status == 200 and data["niveau"] == "aucun" and data["phrase"] == "Aucun cas joué sur cette période."
     assert "fichiers" not in data and request(alfred, "GET", "/rapports/synthese.html")[0] == 404
+    assert data["questions"] == [] and request(alfred, "GET", "/rapports/synthese.txt")[0] == 404
     status, data = request(alfred, "POST", "/api/synthese", {"depuis": "2026-12-23"})
     assert status == 200 and data["niveau"] == "aucun"
     for corps, message in (({"dossier": "../.."}, "Dossier de cas inconnu"), ({"dossier": "absent"}, "Dossier de cas inconnu"),
@@ -670,9 +809,20 @@ def test_interface_point_pour_le_chef_de_projet(alfred, pw_page):  # noqa: F811
     expect(pw_page.locator("#synthese-reserves li")).to_have_text(["1 anomalie majeure", "1 cas non testé"])
     expect(pw_page.locator("#synthese-chiffres")).to_have_text(
         "Exécutions du 22/12/2026, 3 cas. Réussis : 1 · À traiter avant de livrer : 1 · Sous réserve : 0 · Non testés : 1")
-    liens = pw_page.locator("#synthese-liens a")
-    expect(liens).to_have_text(["Ouvrir la page", "Version texte"])
+    expect(pw_page.locator("#synthese-questions li")).to_have_text([
+        "CT-02 Panier : anomalie majeure « Le total du panier est faux ». On corrige avant de livrer, ou on livre avec cette "
+        "anomalie connue ?", "1 cas non testé : CT-03 Paiement. On livre sans lui, ou on attend son passage ?"])
+    expect(pw_page.locator("#synthese-questions-titre")).to_have_text("Questions pour le PO")
+    liens = pw_page.locator("#synthese-liens > *")
+    expect(liens).to_have_text(["Ouvrir la page", "Message à envoyer"])
     assert request(alfred, "GET", liens.first.get_attribute("href"))[0] == 200
+    # Le message s'ouvre dans Alfred, prêt à copier : pas de Markdown brut dans un onglet
+    liens.nth(1).click()
+    expect(pw_page.locator("#fichier-titre")).to_have_text("Message pour le PO")
+    expect(pw_page.locator("#fichier-contenu")).to_contain_text("QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure")
+    assert "**" not in pw_page.locator("#fichier-contenu").inner_text() and pw_page.locator("#fichier-copier").is_visible()
+    pw_page.click("#fichier-fermer")
+    expect(pw_page.locator("#fenetre-synthese")).to_be_visible()  # la fenêtre du point est restée ouverte dessous
     pw_page.select_option("#synthese-dossier", "demo")
     pw_page.click("#synthese-lancer")
     expect(pw_page.locator("#synthese-message")).to_have_text("Aucun cas joué sur cette période.")

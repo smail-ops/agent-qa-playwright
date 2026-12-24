@@ -17,7 +17,7 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir ce qui a changé depuis hier | **Audit** : vitesse, API, accessibilité, pannes, aspect des pages | non |
 | Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
-| Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, et ce qu'il reste à traiter | non |
+| Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter | non |
 | Partir d'une page blanche | **Proposer** : il lit le site et écrit les user stories et les cas de test | oui |
 
 Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
@@ -80,7 +80,7 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 ![Le résultat d'un audit](docs/audit.png)
 
-Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA :
+Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA. Il liste les questions à poser au PO et écrit le message à lui envoyer :
 
 ![Le point pour le chef de projet, sur une boutique d'exemple](docs/point_de_recette.png)
 

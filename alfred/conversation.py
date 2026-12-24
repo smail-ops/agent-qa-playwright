@@ -66,6 +66,7 @@ Règles :
 3. N'invente jamais un code de cas : reprends un code ou un identifiant de la liste. Si plusieurs cas conviennent, demande lequel.
 4. Ne prononce jamais un mot de passe.
 5. Une demande d'action claire donne l'action ; une question donne « aucune ».
+6. Si le testeur demande pourquoi un test a échoué ou a été bloqué, dis d'abord ce qui a été constaté (la vérification en échec, sinon la conclusion), puis l'avis de l'IA en précisant que c'est un avis à confirmer. Un échec veut dire que le site ne fait pas ce que le cas de test attend, pas que tu es en panne. S'il te demande de corriger : tu ne modifies ni le site testé ni le cas de test. Dis à qui revient la suite (au développeur si le site est en cause, au testeur si c'est le cas de test) et ce que tu peux faire : ouvrir la fiche d'anomalie, ou relancer le cas s'il le demande. Ne relance pas un cas pour « corriger » un échec.
 """
 
 

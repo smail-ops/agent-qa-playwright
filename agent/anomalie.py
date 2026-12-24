@@ -44,7 +44,8 @@ DIAGNOSIS_PROMPT = """Tu es un testeur logiciel expérimenté. Un test automatis
 À partir des faits fournis, et seulement d'eux, rédige le diagnostic. Réponds uniquement avec un objet JSON :
 {"nature": "bug" | "test" | "environnement", "gravite": "bloquante" | "majeure" | "mineure", "titre": "...", "explication": "...", "suggestion": "..."}
 
-- nature : "bug" si l'application ne se comporte pas comme le cas de test l'attend ; "test" si le cas de test ou l'exécution est en cause (étape mal suivie, mauvais élément, résultat attendu ambigu ou dépassé) ; "environnement" si le site était indisponible, lent ou inhabituel (page d'erreur, maintenance, réseau).
+- nature : "bug" si l'application ne fait pas ce que le cas de test attend : c'est le cas dès qu'un résultat attendu n'est pas obtenu alors que les étapes ont été jouées comme elles sont écrites ; "test" seulement si les faits montrent que le test n'a pas été joué comme il est écrit (étape sautée ou mal suivie, mauvais élément, mauvaise donnée, option manquante comme la vision) ou que le cas se contredit lui-même ; "environnement" si le site était indisponible, lent ou inhabituel (page d'erreur, maintenance, réseau).
+- Le résultat attendu écrit dans le cas de test fait foi. Tu ne juges pas s'il est voulu, logique ou à jour : c'est le rôle du testeur et du PO. Le nom de la page, son contenu ou son but apparent ne prouvent rien. Si tu doutes du résultat attendu, garde "bug" et dis ton doute dans la suggestion.
 - gravite : "bloquante" si une fonction essentielle est impossible, "majeure" si elle donne un résultat faux, "mineure" sinon.
 - titre : titre de la fiche d'anomalie, une phrase courte et factuelle, comme dans Jira.
 - explication : deux ou trois phrases qui relient les faits observés à ta conclusion.

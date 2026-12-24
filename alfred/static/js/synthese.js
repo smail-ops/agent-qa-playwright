@@ -1,5 +1,6 @@
 // La fenêtre du point pour le chef de projet.
 
+import { ouvrirFichier } from "./fichiers.js";
 import { $, api, element, etat, memoire } from "./outils.js";
 import { annoncer, Parole } from "./voix.js";
 
@@ -51,15 +52,18 @@ export const Synthese = {
     $("synthese-reserves").replaceChildren(...point.reserves.map((reserve) => element("li", "", reserve)));
     $("synthese-chiffres").textContent = `${point.periode}, ${point.cas} cas. `
       + point.chiffres.map((chiffre) => `${chiffre.libelle} : ${chiffre.nombre}`).join(" · ");
-    const liens = $("synthese-liens");
-    liens.replaceChildren();
-    for (const [texte, adresse] of [["Ouvrir la page", point.fichiers.page], ["Version texte", point.fichiers.texte]]) {
-      const lien = element("a", "bouton-fichier", texte);
-      lien.href = adresse;
-      lien.target = "_blank";
-      lien.rel = "noopener";
-      liens.append(lien);
-    }
+    // Ce que le PO doit trancher : la page constate, lui décide
+    $("synthese-questions").replaceChildren(...point.questions.map((question) => element("li", "", question)));
+    $("synthese-questions-titre").hidden = $("synthese-questions").hidden = !point.questions.length;
+    const lien = element("a", "bouton-fichier", "Ouvrir la page");
+    lien.href = point.fichiers.page;
+    lien.target = "_blank";
+    lien.rel = "noopener";
+    // Le message s'ouvre ici, avec son bouton Copier : le point prêt à coller dans un mail
+    const message = element("button", "bouton-fichier", "Message à envoyer");
+    message.type = "button";
+    message.addEventListener("click", () => ouvrirFichier("message", point.fichiers.message));
+    $("synthese-liens").replaceChildren(lien, message);
     Parole.dire(`${point.libelle}. ${point.phrase}`, { important: true });
     annoncer(`Point de recette : ${point.libelle.toLowerCase()}. ${point.phrase}`, { parler: false });
   },

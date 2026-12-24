@@ -896,6 +896,90 @@ def _personal_field(element: Element, known: str) -> bool:
                                                                                      "aria", "test_id"))))
 
 
+PREUVE_ATTR = "data-agent-preuve"  # attribut temporaire posé sur ce qu'une vérification a trouvé, le temps de la capture
+SURLIGNAGE = "rgba(255, 214, 10, 0.4)"  # un jaune de surligneur, translucide : le texte reste lisible dessous
+# Le plus petit élément visible qui affiche le texte, Shadow DOM compris : amené au milieu de l'écran, puis marqué
+_PREUVE_JS = r"""
+({texte, attr}) => {
+  const net = (t) => (t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const cherche = net(texte);
+  let trouve = null;
+  const visiter = (racine) => {
+    for (const el of racine.querySelectorAll('*')) {
+      if (trouve) return;
+      if (el.shadowRoot) visiter(el.shadowRoot);
+      if (trouve) return;
+      if (['HEAD', 'TITLE', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName)) continue;
+      if (!net(el.textContent).includes(cherche)) continue;
+      if (Array.from(el.children).some((c) => net(c.textContent).includes(cherche))) continue;
+      if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') continue;
+      trouve = el;
+    }
+  };
+  visiter(document);
+  if (!trouve) return false;
+  trouve.scrollIntoView({block: 'center', inline: 'nearest'});
+  trouve.setAttribute(attr, '');
+  return true;
+}
+"""
+
+
+def _montrer(page: Page, action: Action, result: ActionResult, observation: Observation | None) -> list:
+    """Amène à l'écran ce qu'une vérification a trouvé, et renvoie ce qu'il faut surligner sur la capture.
+
+    Un texte vérifié : le plus petit élément qui l'affiche, dans son cadre. Une valeur ou un état vérifiés : l'élément.
+    Un texte absent, une adresse, un ordre ou un compte n'ont pas un endroit à montrer.
+    """
+    if result.check is None or not result.ok:
+        return []
+    if result.element is not None and observation is not None:  # check_value, check_state : réussi ou non, voici l'élément
+        cible = (observation.frames.get(result.element.ref) or page.main_frame).locator(f'[{REF_ATTR}="{result.element.ref}"]')
+        cible.scroll_into_view_if_needed(timeout=1000)
+        return [cible]
+    # Le texte est-il dans la page ? Oui s'il est vérifié présent, et aussi s'il devait être absent et qu'il est là :
+    # la capture montre alors le texte de trop. Un texte introuvable n'a pas d'endroit à montrer.
+    if action.name != "check_text" or (result.check is True) == bool(action.args.get("absent")):
+        return []
+    cadre = page.main_frame if not result.frame else next((f for f, p in _frames(page) if p == result.frame), None)
+    if cadre is None:
+        return []
+    # Dans un cadre, le défilement remonte jusqu'à la page : le cadre vient à l'écran avec son texte (même d'un autre site)
+    if not cadre.evaluate(_PREUVE_JS, {"texte": action.args["text"], "attr": PREUVE_ATTR}):
+        return []
+    return [cadre.locator(f"[{PREUVE_ATTR}]")]
+
+
+def step_screenshot(page: Page, path: Path, action: Action | None = None, result: ActionResult | None = None,
+                    observation: Observation | None = None) -> None:
+    """La capture d'une étape. Après une vérification, elle montre ce qui a été vérifié : la page défile jusque-là,
+    et un surlignage jaune le marque (ajouté sur l'image seulement, la page testée n'en garde rien).
+
+    Vu le 24/12/2026 : un texte vérifié tout en bas de la page n'était pas sur la capture, qui ne prouvait donc rien.
+    """
+    preuves = []
+    if action is not None and result is not None:
+        try:
+            preuves = _montrer(page, action, result, observation)
+        except PlaywrightError:  # page en train de changer, cadre fermé : la capture se fait sans surlignage
+            preuves = []
+    try:
+        if preuves:
+            try:
+                page.screenshot(path=str(path), mask=preuves, mask_color=SURLIGNAGE)
+                return
+            except PlaywrightError:
+                pass
+        page.screenshot(path=str(path))
+    finally:
+        if preuves:
+            for cadre in page.frames:
+                try:
+                    cadre.evaluate(_UNMARK_JS, PREUVE_ATTR)
+                except PlaywrightError:
+                    continue
+
+
 def vision_screenshot(page: Page, observation: Observation, known: str = "", secrets: list[str] = ()) -> bytes:
     """La capture JPEG envoyée au modèle avec la vision : les données personnelles sont sous un rectangle noir.
 
