@@ -13,6 +13,14 @@
 
 **Conclusion :** Connexion réussie et produit ajouté au panier
 
+## Résultats attendus
+
+| N° | Résultat attendu | État | Preuve |
+|---|---|---|---|
+| 1 | L'URL contient « inventory » | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 5) |
+| 2 | La page « Produits » s'affiche | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 6) |
+| 3 | Le panier indique « Panier (1) » | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 8) |
+
 ## Étapes
 
 | N° | Action | Cible | Résultat | Raison donnée par l'agent | Capture |

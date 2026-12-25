@@ -6,12 +6,25 @@
 | Modèle | scripted (scénario simulé) |
 | Appels au modèle | aucun (démo sans IA) |
 | Oracle | n'a pas regardé l'écran : aucune capture n'est partie à l'IA |
-| Navigateur | Chromium 141.0.7390.37 |
-| Date | 24/10/2026 08:13 |
+| Navigateur | Chromium 158.0.8127.107 |
+| Date | 26/12/2026 00:09 |
 | Durée | 3 s |
-| Actions | 15 |
+| Actions | 18 |
 
-**Conclusion :** Tri, panier et formulaire de commande conformes
+**Conclusion :** Tri, panier, formulaire de commande et option d'emballage conformes
+
+## Résultats attendus
+
+| N° | Résultat attendu | État | Preuve |
+|---|---|---|---|
+| 1 | Trois boutons « Ajouter au panier » s'affichent | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 5) |
+| 2 | Après le tri, l'ordre est : « Lampe de vélo », « T-shirt », puis « Sac à dos » | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 7) |
+| 3 | Un seul bouton « Retirer » s'affiche après l'ajout | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 9) |
+| 4 | Le bouton « Continuer » est grisé tant que les conditions ne sont pas acceptées, puis il devient actif | ✅ Prouvé | Élément nommé par le cas, résultat désigné par l'IA (étapes 11 et 14) |
+| 5 | Le champ Code postal est vide | ✅ Prouvé | Résultat désigné par l'IA : la ligne ne cite rien à recouper (étape 15) |
+| 6 | L'option « Emballage cadeau (+2 €) » est cochée, et le message « Emballage cadeau : 2 € de plus » s'affiche | ✅ Prouvé | Élément nommé par le cas, résultat désigné par l'IA (étapes 17 et 18) |
+
+1 résultat sur 6 repose sur l'avis de l'IA : à relire. Pour une preuve recoupée par le programme, écrivez entre guillemets ce que la page doit montrer.
 
 ## Étapes
 
@@ -32,6 +45,9 @@
 | 13 | check_state | `[data-test="cgu"]` : coché | ✅ vérifié | La case est bien cochée | [voir](captures/etape-13.png) |
 | 14 | check_state | `[data-test="continuer"]` : actif | ✅ vérifié | Résultat attendu : « Continuer » devient actif | [voir](captures/etape-14.png) |
 | 15 | check_value | `#code-postal` ← (vide) | ✅ vérifié | Résultat attendu : le champ Code postal est vide | [voir](captures/etape-15.png) |
+| 16 | click | `#emballage-cadeau` | OK | Étape 7 : choix de l'emballage cadeau | [voir](captures/etape-16.png) |
+| 17 | check_state | `#emballage-cadeau` : coché | ✅ vérifié | Résultat attendu : l'option « Emballage cadeau (+2 €) » est cochée | [voir](captures/etape-17.png) |
+| 18 | check_text | « Emballage cadeau : 2 € de plus » | ✅ vérifié | Résultat attendu : le supplément est annoncé | [voir](captures/etape-18.png) |
 
 ## Vérifications
 
@@ -42,6 +58,8 @@
 - ✅ « J'accepte les conditions générales de vente » est coché
 - ✅ « Continuer » est actif
 - ✅ « Code postal » est vide
+- ✅ « Emballage cadeau (+2 €) » est coché
+- ✅ Texte « Emballage cadeau : 2 € de plus » présent
 
 ## Tests générés
 
@@ -71,6 +89,7 @@ URL : http://localhost:8000/index.html
 4. Ajouter le premier produit au panier
 5. Cliquer sur « Commander »
 6. Cocher la case « J'accepte les conditions générales de vente »
+7. Choisir l'option « Emballage cadeau (+2 €) »
 
 ## Résultats attendus
 - Trois boutons « Ajouter au panier » s'affichent
@@ -78,4 +97,5 @@ URL : http://localhost:8000/index.html
 - Un seul bouton « Retirer » s'affiche après l'ajout
 - Le bouton « Continuer » est grisé tant que les conditions ne sont pas acceptées, puis il devient actif
 - Le champ Code postal est vide
+- L'option « Emballage cadeau (+2 €) » est cochée, et le message « Emballage cadeau : 2 € de plus » s'affiche
 ```

@@ -90,6 +90,7 @@ Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
 - **Pas de sélecteur inventé** : le modèle désigne un élément par son numéro dans la liste, il ne peut pas cibler un élément qui n'existe pas.
 - **Réponse validée** : une réponse mal formée ou une action inconnue n'est jamais exécutée. L'erreur est renvoyée au modèle pour qu'il corrige.
 - **Statut fondé sur les vérifications** : si une vérification échoue, le test est FAIL, même si le modèle conclut PASS. Un PASS sans aucune vérification est refusé (statut BLOQUÉ).
+- **Un « Réussi » se prouve résultat par résultat** : le programme numérote les lignes de « Résultats attendus » et cherche, pour chacune, la vérification vraie qui la prouve. Une vérification vraie sur un détail sans rapport ne suffit pas. Si le modèle conclut trop tôt, le programme refuse et lui dit ce qui reste à prouver, deux fois au plus. S'il insiste, le test est BLOQUÉ, et le rapport nomme les résultats non vérifiés. Voir [Ce qui prouve un résultat attendu](#ce-qui-prouve-un-résultat-attendu).
 - **Vérification vide refusée** : une vérification qui serait vraie sur n'importe quelle page (texte, adresse ou nombre vide, motif qui accepte tout) n'est pas comptée. Le modèle est renvoyé à la vérification demandée.
 - **Limites** : 20 actions du modèle au maximum et arrêt après 3 erreurs de suite.
 - **Mémoire prudente** : seuls les parcours réussis sont mémorisés, et un élément n'est rejoué que s'il est retrouvé à l'identique. Au moindre doute, c'est le modèle qui cherche.
@@ -404,6 +405,34 @@ Les résultats attendus négatifs (« ne s'affiche pas », « ne contient pas »
 
 Si ton cas dit « le titre « X » » ou « la page « X » », un mot du menu ne suffit pas : le programme exige un titre (h1 à h6), ou un texte affiché en dehors des liens, des boutons et des menus. Si la page n'a pas de titre à elle, écris plutôt « le lien « X » s'affiche » ou vérifie l'URL.
 
+### Ce qui prouve un résultat attendu
+
+Un « Réussi » demande une preuve pour chaque ligne de « Résultats attendus » (ou chaque ligne « Alors » d'un scénario Gherkin). Le programme numérote ces lignes, et le rapport dit pour chacune ce qui la prouve :
+
+| Ta ligne | Ce qui la prouve | Qui recoupe |
+|---|---|---|
+| cite un texte entre guillemets : « Le message « Commande confirmée » s'affiche » | une vérification vraie qui cherche ce texte | le programme, seul |
+| nomme un élément entre guillemets : « La case « Lettre » est cochée » | une vérification vraie sur l'élément qui porte ce nom, que l'IA rattache à la ligne | le programme, pour le nom de l'élément |
+| cite un nombre, sans guillemets : « Le panier contient 3 articles » | une vérification vraie qui cherche ce nombre, que l'IA rattache à la ligne | le programme, pour le nombre |
+| ne cite rien : « Le champ Code postal est vide » | une vérification vraie que l'IA rattache à la ligne | personne : c'est la parole de l'IA, et le rapport le dit |
+
+Les règles, tenues par le code :
+
+- **Chaque texte entre guillemets doit être retrouvé.** Pour « Le panier contient « Sac » et « Lampe » », vérifier « Sac » seul ne prouve pas la ligne : le rapport dit « En partie », avec le texte qui manque.
+- Le nom de l'élément vérifié compte pour un de ces textes. Pour « Le champ « Prénom » contient « Alfred » », chercher « Alfred » dans le champ qui s'appelle « Prénom » retrouve les deux.
+- Une absence ne prouve pas un affichage, et inversement. Pour « le message « X » s'affiche », constater que « X » est absent ne compte pas.
+- L'adresse de la page se prouve par une vérification de l'adresse (« L'URL contient « inventory » »), pas par un texte de la page.
+- L'état contraire ne compte pas : « est cochée » n'est pas prouvé par une case décochée.
+- Une vérification en échec l'emporte : le résultat est en échec, même vérifié ensuite, et le test est FAIL.
+- L'avis d'Oracle sur une capture compte, noté « à confirmer ».
+
+Deux conseils pour écrire tes résultats attendus :
+
+- **Écris entre guillemets ce que la page doit montrer.** C'est la preuve la plus solide : le programme la recoupe sans dépendre de l'IA. « Le panier indique « Panier (3) » » vaut mieux que « Le panier contient 3 articles ».
+- **Ne mets entre guillemets que ce qui doit être sur la page à la fin.** Dans « Après un clic sur « Valider », le message « Merci » s'affiche », le programme cherchera aussi « Valider ». Écris plutôt « Le message « Merci » s'affiche », et garde le clic dans les étapes.
+
+Une ligne sans guillemets ni nombre reste acceptée sur la parole de l'IA. Le rapport les compte à part (« 1 résultat sur 3 repose sur l'avis de l'IA »), pour que tu saches lesquelles relire.
+
 Deux lignes facultatives, sous l'adresse, servent au [point pour le chef de projet](#le-point-pour-le-chef-de-projet) : `Priorité : haute` (ou `moyenne`, `basse`) et `Exigence : US-07 Paiement`.
 
 Un cas de test peut aussi s'écrire en **Gherkin**, dans un fichier `.feature` : une ligne `# URL : https://...`, une `Fonctionnalité:` et ses `Scénario:`. Chaque scénario apparaît dans Alfred et se lance comme un cas : les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » les résultats attendus.
@@ -672,7 +701,7 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 
 | Fichier | Contenu |
 |---|---|
-| `rapport.html` | le rapport à lire et à partager, pour un testeur, un PO ou un chef de projet : verdict, chiffres (durée, étapes, vérifications réussies, appels à l'IA), frise du temps de chaque étape, étapes dites en français avec leur capture, vérifications. Si le cas a déjà été joué : combien de passages réussis, et sa durée habituelle. Les sélecteurs et le cas de test sont dans une annexe repliée. Thème d'Alfred à l'écran, fond blanc à l'impression |
+| `rapport.html` | le rapport à lire et à partager, pour un testeur, un PO ou un chef de projet : verdict, résultats attendus (chacun avec son état et ce qui le prouve), chiffres (durée, étapes, vérifications réussies, appels à l'IA), frise du temps de chaque étape, étapes dites en français avec leur capture, vérifications. Si le cas a déjà été joué : combien de passages réussis, et sa durée habituelle. Les sélecteurs et le cas de test sont dans une annexe repliée. Thème d'Alfred à l'écran, fond blanc à l'impression |
 | `rapport.md` | le même rapport en Markdown, lisible sur GitHub : statut, appels au modèle, usage de la mémoire, tableau des étapes avec la raison de chaque action, vérifications |
 | `captures/` | une capture d'écran par étape. Après une vérification, la capture montre ce qui a été vérifié : la page défile jusque-là, et un surlignage jaune le marque |
 | `test_<cas_de_test>.py` | le script pytest qui rejoue le test sans IA |
@@ -682,7 +711,7 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 | `<cas_de_test>.postman_collection.json` | la collection Postman des appels d'API de la page, avec son environnement (`.postman_environment.json`), seulement si la page en a fait |
 | `anomalie.html` | la fiche d'anomalie à lire et à partager, seulement si le test échoue ou reste bloqué |
 | `anomalie.md` | la même fiche en Markdown, à coller dans un ticket |
-| `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits, et chaque étape avec son résultat et son temps (lecture de la page, réponse du modèle, action) |
+| `resultat.json` | le même bilan, lisible par un programme : statut, résultats attendus avec leur preuve (`resultats_attendus`), vérifications en échec, diagnostic, fichiers produits, et chaque étape avec son résultat et son temps (lecture de la page, réponse du modèle, action) |
 
 Dans Alfred, « Lire le rapport » affiche `rapport.html` dans la fenêtre, mis en forme, que la demande vienne d'un clic, d'une phrase ou de la voix. « Fiche d'anomalie » fait de même avec `anomalie.html`. « Ouvrir en grand » ouvre la page dans un onglet, pour l'imprimer ou l'enregistrer en PDF. « Copier le texte » donne son Markdown, pour un ticket ou un mail. Une capture ou un fichier cliqué dans la page s'ouvre aussi dans un onglet.
 
@@ -798,6 +827,7 @@ Quand un test réussit avec l'IA, son parcours est enregistré dans `memoire/` :
 1. **Rejeu sans IA** : l'agent rejoue le parcours étape par étape. Aucun appel au modèle, le quota reste intact, et le test dure quelques secondes.
 2. **Auto-réparation** : si un élément n'est plus retrouvé à l'identique (le site a changé) ou qu'une action n'aboutit plus, le modèle reprend la main à cette étape, avec l'historique de ce qui a déjà été fait. Si le test réussit, la mémoire est mise à jour avec le parcours réparé.
 3. **Échec réel** : si une vérification échoue pendant le rejeu, c'est le comportement du site qui a changé : le test est FAIL, et la mémoire n'est pas modifiée.
+4. **Preuves à compléter** : un parcours gardé avant la version 0.19 peut réussir sans prouver chaque résultat attendu. Rejoué, il ne donne pas « Réussi » : le modèle fait les vérifications qui manquent, et la mémoire est mise à jour. Alfred le dit ainsi, sans prétendre que le site a changé. Cela coûte quelques appels au modèle, une fois par cas.
 
 Le parcours est lié au texte exact du cas de test et à son adresse : modifier le cas, ou le lancer sur un autre site, repart de l'IA. Pour tout refaire avec l'IA : `--sans-memoire`, la case « Ignorer la mémoire » dans Alfred, ou supprimer le dossier `memoire/`. La démo sans IA n'utilise pas la mémoire : elle rejoue déjà un scénario enregistré.
 
@@ -840,6 +870,7 @@ Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** 
 | Oracle interdit alors qu'un résultat se vérifie à l'œil | relancer avec Oracle | oui |
 | Saisie ou adresse refusée hors du terrain du cas | la ligne exacte à ajouter au cas | non, à copier |
 | PASS conclu sans aucune vérification | relancer ; ou écrire un résultat attendu, si le cas n'en a pas | selon le cas |
+| PASS conclu sans prouver chaque résultat attendu | relancer, ou relancer avec l'autre moteur ; et, pour un résultat sans guillemets, écrire entre guillemets ce que la page doit montrer | pour les relances |
 | Session introuvable | lancer d'abord le cas qui l'enregistre. Alfred le fait seul quand il le trouve (voir [Données uniques et sessions](#données-uniques-et-sessions)) | non |
 | Navigateur absent | la commande `python -m playwright install` qui l'installe | non, à copier |
 
@@ -1137,13 +1168,13 @@ La commande prépare l'import des cas de test dans Squash TM : un fichier Excel,
 
 ## Tests du projet
 
-Les tests du projet (plus de 1 500) utilisent le site de démo local et le fournisseur `scripted` : ils ne demandent ni clé d'API ni connexion Internet (la documentation officielle y est remplacée par des pages d'exemple).
+Les tests du projet (plus de 1 600) utilisent le site de démo local et le fournisseur `scripted` : ils ne demandent ni clé d'API ni connexion Internet (la documentation officielle y est remplacée par des pages d'exemple).
 
 ```bash
 pytest
 ```
 
-Ils couvrent la lecture des cas de test (Markdown et Gherkin) et des réponses du modèle, la construction des requêtes Gemini et Claude (avec ou sans image), l'observation de la page (cadres, composants web, listes maison, libellés posés à côté des champs, cadres de publicité ignorés), les fenêtres JavaScript, l'attente d'un texte, le masquage des données personnelles, les familles de vérifications (dont l'attente d'une page qui change encore, les motifs et l'avis visuel), les règles de statut (FAIL forcé, PASS sans vérification refusé, arrêt après erreurs), la mémoire (rejeu sans appel au modèle, auto-réparation, cas modifié, autre site), la fiche d'anomalie, les mots de passe (repérés dans le cas, remplacés par un repère pour le modèle, tapés par le programme, absents du rapport, de la mémoire et des tests générés, rangés dans le `.env`), le masquage des noms et adresses, les actions au clavier et à la souris (touches, survol, double-clic, clic droit, défilement, nouvel onglet suivi puis quitté, fichier joint et chemin refusé, glisser-déposer, composant fermé ouvert par script, rejeu depuis la mémoire), le bandeau de cookies (outils connus, bandeau fait par le site, bouton « Accepter » hors bandeau jamais cliqué, attente d'un bandeau tardif, cas qui porte sur le bandeau, analyse d'un site), la recherche dans la documentation officielle (choix des pages, lecture des pages Docusaurus, docutils et libdoc, classement des parties, sources citées contrôlées, page injoignable, quota épuisé), les tests générés, l'analyse d'un site (connexion avec un compte de test, liens risqués jamais suivis, mot de passe jamais transmis), le contrôle des user stories et des cas proposés, le bilan de campagne (lecture du fichier de campagne, choix de la dernière exécution, classement des écarts, exécution coupée par le quota, période et site, rendu), la campagne en une commande (reprise après le quota, attente de son renouvellement), la donnée unique (remplacée pendant l'exécution, recréée par les tests générés, gardée comme `{unique}` dans la mémoire), les sessions (enregistrée, reprise, absente), les localisateurs recommandés par Playwright (vérifiés dans la page), Firefox, WebKit et l'iPhone émulé, la collection Postman (appels retenus, secrets en variables, rejeu), les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée qu'Oracle reçoit (couleur des pixels lue dans la capture), la vérification « absent » dans les cadres, l'import Squash TM (relu avec openpyxl, sans mot de passe) et le point pour le chef de projet (règles du feu, période et périmètre, évolution depuis le passage précédent, état par exigence, page échappée, code de sortie de la commande, fenêtre d'Alfred), ainsi que le niveau de réflexion demandé à Fable 5.2 et les demandes déclinées par le modèle. Ils vérifient aussi la campagne terrain elle-même : vingt cas, quatre par site, un fichier par cas sur la bonne adresse, et aucun verdict ni piège annoncé dans le texte d'un cas. Le script pytest est rejoué tel quel. Les fichiers `.robot`, classique et Gherkin, sont exécutés par Robot Framework, avec un double de SeleniumLibrary piloté par Playwright (`tests/robot_double`) pour se passer de Chrome.
+Ils couvrent la lecture des cas de test (Markdown et Gherkin) et des réponses du modèle, la construction des requêtes Gemini et Claude (avec ou sans image), l'observation de la page (cadres, composants web, listes maison, libellés posés à côté des champs, cadres de publicité ignorés), les fenêtres JavaScript, l'attente d'un texte, le masquage des données personnelles, les familles de vérifications (dont l'attente d'une page qui change encore, les motifs et l'avis visuel), les règles de statut (FAIL forcé, PASS sans vérification refusé, arrêt après erreurs), la preuve de chaque résultat attendu (lignes numérotées, textes entre guillemets retrouvés, et un modèle qui triche : vérification hors sujet, absence constatée à la place d'un affichage, un seul résultat prouvé sur trois, la moitié d'une ligne), la mémoire (rejeu sans appel au modèle, auto-réparation, cas modifié, autre site), la fiche d'anomalie, les mots de passe (repérés dans le cas, remplacés par un repère pour le modèle, tapés par le programme, absents du rapport, de la mémoire et des tests générés, rangés dans le `.env`), le masquage des noms et adresses, les actions au clavier et à la souris (touches, survol, double-clic, clic droit, défilement, nouvel onglet suivi puis quitté, fichier joint et chemin refusé, glisser-déposer, composant fermé ouvert par script, rejeu depuis la mémoire), le bandeau de cookies (outils connus, bandeau fait par le site, bouton « Accepter » hors bandeau jamais cliqué, attente d'un bandeau tardif, cas qui porte sur le bandeau, analyse d'un site), la recherche dans la documentation officielle (choix des pages, lecture des pages Docusaurus, docutils et libdoc, classement des parties, sources citées contrôlées, page injoignable, quota épuisé), les tests générés, l'analyse d'un site (connexion avec un compte de test, liens risqués jamais suivis, mot de passe jamais transmis), le contrôle des user stories et des cas proposés, le bilan de campagne (lecture du fichier de campagne, choix de la dernière exécution, classement des écarts, exécution coupée par le quota, période et site, rendu), la campagne en une commande (reprise après le quota, attente de son renouvellement), la donnée unique (remplacée pendant l'exécution, recréée par les tests générés, gardée comme `{unique}` dans la mémoire), les sessions (enregistrée, reprise, absente), les localisateurs recommandés par Playwright (vérifiés dans la page), Firefox, WebKit et l'iPhone émulé, la collection Postman (appels retenus, secrets en variables, rejeu), les publicités bloquées, le bandeau de cookies dans un cadre, les éléments à l'écran d'abord, la capture masquée qu'Oracle reçoit (couleur des pixels lue dans la capture), la vérification « absent » dans les cadres, l'import Squash TM (relu avec openpyxl, sans mot de passe) et le point pour le chef de projet (règles du feu, période et périmètre, évolution depuis le passage précédent, état par exigence, page échappée, code de sortie de la commande, fenêtre d'Alfred), ainsi que le niveau de réflexion demandé à Fable 5.2 et les demandes déclinées par le modèle. Ils vérifient aussi la campagne terrain elle-même : vingt cas, quatre par site, un fichier par cas sur la bonne adresse, et aucun verdict ni piège annoncé dans le texte d'un cas. Le script pytest est rejoué tel quel. Les fichiers `.robot`, classique et Gherkin, sont exécutés par Robot Framework, avec un double de SeleniumLibrary piloté par Playwright (`tests/robot_double`) pour se passer de Chrome.
 
 Les tests d'Alfred vérifient l'API, le flux en direct, l'arrêt d'une mission, la mémoire, l'annonce du diagnostic, les propositions, la conversation libre (contexte envoyé au modèle, actions contrôlées, mot de passe jamais prononcé, réponses tirées de la documentation et liens affichés), les protections du serveur et la compréhension des commandes vocales, puis pilotent dans l'interface des missions complètes, une analyse de site et un cas de test dicté puis lancé sur « vas-y ».
 
@@ -1156,7 +1187,8 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | Fichier | Rôle |
 |---|---|
 | `agent/__main__.py` | ligne de commande |
-| `agent/testcase.py` | lecture du cas de test en Markdown |
+| `agent/testcase.py` | lecture du cas de test en Markdown, et de ses résultats attendus : numérotés, avec les textes entre guillemets |
+| `agent/couverture.py` | ce qui prouve un résultat attendu : le texte du testeur retrouvé par une vérification vraie, l'élément qu'il nomme, un nombre, ou la déclaration du modèle ; le bilan par résultat, pour le verdict et le rapport |
 | `agent/user_stories.py` | user stories, fichiers Gherkin (.feature) et leurs scénarios lancés comme des cas de test |
 | `agent/analyse.py` | analyse d'un site sans IA : pages, champs, boutons, liens, connexion avec un compte de test, et la capture masquée de chaque page pour Oracle |
 | `agent/propositions.py` | user stories et cas de test proposés par le modèle, contrôle et enregistrement |
@@ -1165,13 +1197,14 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/prompts.py` | consignes données au modèle et message envoyé à chaque tour |
 | `agent/masquage.py` | masquage des données personnelles (e-mail, téléphone, carte, IBAN, noms et adresses) avant l'envoi au modèle |
 | `agent/coffre.py` | mots de passe du cas : repérés, remplacés par un repère pour le modèle, rangés dans `.env` pour les tests générés |
+| `agent/fichier_env.py` | la seule écriture du fichier `.env` : sous verrou, d'un seul geste, lisible par toi seul |
 | `agent/bornes.py` | terrain du cas : hors des sites écrits dans le cas, le programme refuse une adresse, une saisie ou un fichier joint |
 | `agent/report_html.py` | la page du rapport d'une mission (`rapport.html`) : verdict, chiffres, frise du temps, étapes en français, annexe technique |
 | `agent/libelles.py` | les mots d'un testeur pour chaque action (« Clic sur le bouton « Login » »), communs au journal d'Alfred et aux rapports |
 | `agent/donnees.py` | donnée unique d'une exécution (`{unique}`) : valeur, remplacement, repère gardé dans la mémoire |
 | `agent/navigateur.py` | choix du navigateur (Chromium, Firefox, WebKit) et de l'appareil émulé |
 | `agent/providers.py` | appels aux API Gemini et Claude, faux modèle pour les tests |
-| `agent/runner.py` | boucle de l'agent, rejeu de la mémoire, calcul du statut final, événements pour une interface |
+| `agent/runner.py` | boucle de l'agent, rejeu de la mémoire, calcul du statut final (une preuve par résultat attendu, conclusion refusée tant qu'il en manque), événements pour une interface |
 | `agent/memoire.py` | mémoire des parcours réussis et rejeu sans IA |
 | `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
@@ -1283,6 +1316,9 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 
 **Fiabilité et industrialisation**
 
+- Le programme ne comprend pas une phrase. Il retrouve les textes cités entre guillemets, pas ce que la ligne en dit : pour « Le message « Merci » s'affiche en rouge », il retrouve « Merci » et ne sait rien de la couleur ; pour « l'ordre est « A », puis « B » », retrouver « A » et « B » lui suffit, dans n'importe quel ordre. Pour un résultat attendu sans guillemets ni nombre, il s'en remet à l'IA, qui dit quelle vérification le prouve : le rapport compte ces résultats à part.
+- Un résultat attendu qui cite un texte absent de la page à la fin (le bouton cliqué, une valeur saisie puis effacée) ne peut pas être prouvé : le test reste BLOQUÉ. Le rapport dit quel texte manque, et la ligne se réécrit.
+
 - Un id généré est écarté s'il contient 4 chiffres de suite ou 8 caractères hexadécimaux (« ember1234 », « a3f9c2e1b7 ») ; un id généré plus discret devient le sélecteur, et la mémoire comme les tests générés cassent au chargement suivant.
 - Un champ sans attribut, sans texte et sans libellé est désigné par sa classe, ou à défaut sa balise, et son rang : c'est fragile pour les tests rejoués.
 - Une donnée que le site génère (code à usage unique, numéro de commande) se vérifie par son format, avec un motif. Un code reçu par e-mail ou par SMS reste hors de portée de l'agent.
@@ -1299,6 +1335,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.19** : un « Réussi » se prouve résultat par résultat. Chaque ligne de « Résultats attendus » doit avoir sa vérification vraie, et chaque texte entre guillemets doit être retrouvé. Sinon le test est BLOQUÉ, et le rapport a un tableau « Résultats attendus » qui dit ce qui est prouvé, par quoi, et ce qui manque (voir [Ce qui prouve un résultat attendu](#ce-qui-prouve-un-résultat-attendu)). Les scores publiés plus haut ont été mesurés avant ce durcissement.
 
 **Nouveau en version 0.18** : quatre portes fermées après une relecture du code. Dans la conversation, une adresse que tu n'as pas donnée n'est plus lancée ni analysée sans ton accord. Les captures du rapport couvrent le mot de passe quand la page l'affiche. Le fichier `.env` n'a plus qu'une écriture, verrouillée. Et une vérification vide n'est plus comptée comme vraie.
 

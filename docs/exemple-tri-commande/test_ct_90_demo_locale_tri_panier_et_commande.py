@@ -55,3 +55,7 @@ def test_ct_90_demo_locale_tri_panier_et_commande(page: Page):
     expect(page.get_by_role('checkbox', name="J'accepte les conditions générales de vente", exact=True)).to_be_checked()
     expect(page.get_by_role('button', name='Continuer', exact=True)).to_be_enabled()
     expect(page.get_by_role('textbox', name='Code postal', exact=True)).to_have_value('')
+    # La case est dessinée par son libellé : c'est lui qui reçoit le clic, comme pour un utilisateur
+    page.get_by_text('Emballage cadeau (+2 €)', exact=True).click()
+    expect(page.get_by_role('radio', name='Emballage cadeau (+2 €)', exact=True)).to_be_checked()
+    expect(page.locator('body')).to_contain_text('Emballage cadeau : 2 € de plus', ignore_case=True, use_inner_text=True)

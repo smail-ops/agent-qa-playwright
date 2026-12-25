@@ -20,3 +20,6 @@ Fonctionnalité: CT-90 Démo locale : tri, panier et commande
     Alors la case "J'accepte les conditions générales de vente" est cochée
     Et le bouton "Continuer" est actif
     Et le champ "Code postal" est vide
+    Quand je clique sur l'option "Emballage cadeau (+2 €)"
+    Alors l'option "Emballage cadeau (+2 €)" est cochée
+    Et la page affiche "Emballage cadeau : 2 € de plus"

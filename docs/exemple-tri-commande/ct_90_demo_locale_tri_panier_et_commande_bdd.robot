@@ -34,6 +34,9 @@ CT-90 Démo locale : tri, panier et commande
     Alors la case "J'accepte les conditions générales de vente" est cochée
     Et le bouton "Continuer" est actif
     Et le champ "Code postal" est vide
+    Quand je clique sur l'option "Emballage cadeau (+2 €)"
+    Alors l'option "Emballage cadeau (+2 €)" est cochée
+    Et la page affiche "Emballage cadeau : 2 € de plus"
 
 *** Keywords ***
 je suis sur la page "${url}"
@@ -79,6 +82,15 @@ le bouton "Continuer" est actif
 
 le champ "Code postal" est vide
     Wait Until Keyword Succeeds    ${DELAI}    200ms    Textfield Value Should Be    css:#code-postal    ${EMPTY}
+
+je clique sur l'option "Emballage cadeau (+2 €)"
+    Cliquer    css:label[for="emballage-cadeau"]
+
+l'option "Emballage cadeau (+2 €)" est cochée
+    Wait Until Keyword Succeeds    ${DELAI}    200ms    Element Attribute Value Should Be    css:#emballage-cadeau    checked    true
+
+la page affiche "${texte}"
+    La page affiche    ${texte}
 
 Ouvrir le navigateur
     [Documentation]    Ouvre le navigateur sur la page, à la taille de la fenêtre de l'agent.
@@ -142,6 +154,17 @@ Les textes visibles se suivent
         Should Be True    $position >= 0    msg=Ordre non respecté : « ${texte} » n'est pas affiché à la place attendue.
         ${debut}=    Evaluate    $position + len($cherche)
     END
+
+La page affiche
+    [Documentation]    Attend que le texte soit affiché. La casse et les espaces ne comptent pas, comme pour l'agent.
+    [Arguments]    ${texte}
+    Wait Until Keyword Succeeds    ${DELAI}    200ms    Le texte visible contient    ${texte}
+
+Le texte visible contient
+    [Arguments]    ${texte}
+    ${visible}=    Texte visible de la page
+    Should Contain    ${visible}    ${texte}    msg=Le texte « ${texte} » n'est pas affiché.    values=False
+    ...    ignore_case=True    strip_spaces=True    collapse_spaces=True
 
 Charger les mots de passe
     [Documentation]    Lit le fichier .env du projet : l'agent y a rangé les mots de passe de test (%{MOT_DE_PASSE_...}),

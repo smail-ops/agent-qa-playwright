@@ -13,6 +13,19 @@
 
 **Conclusion :** Cadre, composant web, liste maison, confirmation et chargement lent : tout est vérifié
 
+## Résultats attendus
+
+| N° | Résultat attendu | État | Preuve |
+|---|---|---|---|
+| 1 | La note de commande contient « Livrer avant midi » | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 3) |
+| 2 | Le code promo suit le format PROMO-XXXX-XXXX (chiffres, et lettres de A à F) | ✅ Prouvé | Résultat désigné par l'IA : la ligne ne cite rien à recouper (étape 5) |
+| 3 | Le message « Code prêt à copier » s'affiche | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 6) |
+| 4 | La liste « Rôle » indique « ESS », et « Rôle : ESS » s'affiche | ✅ Prouvé | Texte du cas retrouvé par le programme (étapes 9 et 10) |
+| 5 | « Commande envoyée » s'affiche | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 13) |
+| 6 | « Stock chargé : 12 articles » s'affiche | ✅ Prouvé | Texte du cas retrouvé par le programme (étape 16) |
+
+1 résultat sur 6 repose sur l'avis de l'IA : à relire. Pour une preuve recoupée par le programme, écrivez entre guillemets ce que la page doit montrer.
+
 ## Étapes
 
 | N° | Action | Cible | Résultat | Raison donnée par l'agent | Capture |
