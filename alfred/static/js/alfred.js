@@ -15,6 +15,7 @@ import { Audit } from "./audit.js";
 import { Tension } from "./tension.js";
 import { Synthese } from "./synthese.js";
 import { Batrang } from "./batrang.js";
+import { Bugs } from "./bugs.js";
 import { Propositions } from "./propositions.js";
 import { majBoutonVoix, majRole, Reglages } from "./reglages.js";
 import { Adresses } from "./adresses.js";
@@ -44,6 +45,12 @@ function brancher() {
   $("bouton-batrang").addEventListener("click", () => Batrang.proposer());
   $("batrang-fermer").addEventListener("click", () => Batrang.fenetre().close());
   $("batrang-lancer").addEventListener("click", () => Batrang.lancer());
+  // Après une chasse : la fenêtre des bugs à confirmer. Elle s'ouvre par son bouton, ou depuis le résultat d'une chasse
+  $("bouton-bugs").addEventListener("click", () => Bugs.ouvrir());
+  $("bugs-fermer").addEventListener("click", () => Bugs.fenetre().close());
+  $("bugs-moteur").addEventListener("change", () => Bugs.afficher());
+  document.addEventListener("alfred:bugs", (e) => Bugs.ouvrir(e.detail && e.detail.chasse));
+  document.addEventListener("alfred:chasse-finie", () => Bugs.recompter());
   $("bouton-audit").addEventListener("click", () => Audit.ouvrir());
   $("audit-fermer").addEventListener("click", () => Audit.fenetre().close());
   $("audit-lancer").addEventListener("click", () => Audit.lancer());
@@ -198,6 +205,7 @@ async function demarrer() {
   try {
     etat.statut = await api("/api/status");
     Redemarrage.signaler(etat.statut.mise_a_jour);  // une mise à jour installée depuis le démarrage d'Alfred : à charger
+    Bugs.compter(etat.statut.batrang ? etat.statut.batrang.a_decider : 0);  // des bugs de Batrang attendent une décision
     etat.maxEtapes = etat.statut.max_steps;
     Cadran.construire(etat.maxEtapes);
     Cadran.allumer();
@@ -223,6 +231,6 @@ async function demarrer() {
 }
 
 // Utilisé par les tests de l'interface
-window.Alfred = { comprendre, executer, etat, Propositions, Smoke, Audit, Tension, Synthese, Batrang, Modele, Adresses, Redemarrage, converser,
+window.Alfred = { comprendre, executer, etat, Propositions, Smoke, Audit, Tension, Synthese, Batrang, Bugs, Modele, Adresses, Redemarrage, converser,
                   executerAction };
 demarrer();

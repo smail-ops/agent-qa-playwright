@@ -89,32 +89,46 @@ function suivant(d) {
   if (d.serie && d.serie.batrang) {
     $("verdict").prepend(resultatChasse(d.serie.batrang));
     if (d.type === "done") cadranDeChasse(d.serie.batrang);  // après une panne, le cadran reste sur « Erreur »
+    if (recent(d)) document.dispatchEvent(new CustomEvent("alfred:chasse-finie"));  // le bouton « Bugs à confirmer » se met à jour
   }
   if (!d.serie || !d.serie.suivante) return;
   clearTimeout(etat.suivante);
   etat.suivante = setTimeout(() => suivre(d.serie.suivante), recent(d) ? 3000 : 0);
 }
 
-// Batrang : après la dernière variante, le résultat de la chasse et sa page, au-dessus du verdict de cette variante
+// Batrang : après la dernière variante, le résultat de la chasse et sa page, au-dessus du verdict de cette variante.
+// Un rejeu (chasse.rejeu) dit si le défaut est revenu. Dans les deux cas, c'est le testeur qui décide : un bouton
+// ouvre la fenêtre des bugs à confirmer (bugs.js, branché dans alfred.js).
 function resultatChasse(chasse) {
+  const rejeu = Boolean(chasse.rejeu);
   const bloc = element("div", "verdict-batrang");
   bloc.dataset.classe = chasse.classe;
-  const lire = element("button", "bouton-fichier", "Lire la chasse");
+  bloc.dataset.rejeu = rejeu ? "oui" : "non";
+  const decider = element("button", "bouton-fichier", rejeu ? "Décider de ce bug" : "Décider des bugs");
+  decider.type = "button";
+  decider.hidden = !rejeu && chasse.classe !== "KO";  // une chasse sans bug n'a rien à décider
+  // La fenêtre s'ouvre sur la chasse où la décision se prend : celle-ci, ou celle d'origine pour un rejeu
+  const cible = rejeu ? chasse.rejeu.chasse : String(chasse.dossier || "").split("/").pop();
+  decider.addEventListener("click", () => document.dispatchEvent(new CustomEvent("alfred:bugs", { detail: { chasse: cible } })));
+  const lire = element("button", "bouton-fichier", rejeu ? "Lire le rejeu" : "Lire la chasse");
   lire.type = "button";
   lire.hidden = !chasse.page;  // disque plein, dossier verrouillé : la page n'a pas pu être écrite
-  lire.addEventListener("click", () => ouvrirPage("Batrang : la chasse aux bugs", chasse.page));
-  bloc.append(element("p", "verdict-batrang-mot", "Batrang : résultat de la chasse"), element("p", "verdict-batrang-phrase", chasse.phrase));
-  if (chasse.classe === "KO") bloc.append(element("p", "verdict-batrang-pistes", "Ce sont des pistes, à confirmer par un testeur."));
-  bloc.append(lire, element("p", "verdict-dossier", chasse.dossier));  // pour retrouver la page plus tard, dans le dossier des rapports
+  lire.addEventListener("click", () => ouvrirPage(rejeu ? "Batrang : le rejeu de la variante" : "Batrang : la chasse aux bugs", chasse.page));
+  bloc.append(element("p", "verdict-batrang-mot", rejeu ? "Batrang : rejeu de la variante" : "Batrang : résultat de la chasse"),
+              element("p", "verdict-batrang-phrase", chasse.phrase));
+  if (!rejeu && chasse.classe === "KO") bloc.append(element("p", "verdict-batrang-pistes", "Ce sont des pistes, à confirmer par un testeur."));
+  const boutons = element("div", "verdict-fichiers");
+  boutons.append(decider, lire);
+  bloc.append(boutons, element("p", "verdict-dossier", chasse.dossier));  // pour retrouver la page plus tard, dans le dossier des rapports
   return bloc;
 }
 
 // Le cadran dit le résultat de la chasse : sans cela, il afficherait « Réussi » quand la dernière variante n'a rien trouvé
 function cadranDeChasse(chasse) {
   changerEtat({ KO: "fail", OK: "pass" }[chasse.classe] || "bloque");
-  $("cadran-mot").textContent = "CHASSE";
+  $("cadran-mot").textContent = chasse.rejeu ? "REJEU" : "CHASSE";
   $("cadran-compteur").textContent = chasse.mot;
-  $("cadran").setAttribute("aria-label", `Alfred : chasse terminée, ${chasse.mot.charAt(0).toLowerCase()}${chasse.mot.slice(1)}`);
+  $("cadran").setAttribute("aria-label", `Alfred : ${chasse.rejeu ? "rejeu terminé" : "chasse terminée"}, ${chasse.mot.charAt(0).toLowerCase()}${chasse.mot.slice(1)}`);
 }
 
 // Quota par minute atteint : l'agent patiente le temps indiqué par l'API, avec un compte à rebours.

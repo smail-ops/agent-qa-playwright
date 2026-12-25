@@ -387,6 +387,44 @@ def batrang_done_speech(sentence: str, classe: str, stopped: bool, written: bool
                                       else "La page de la chasse n'a pas pu être écrite.") if part)
 
 
+# Après une chasse, le testeur décide de chaque bug à confirmer : rejouer, confirmer, fausse piste
+
+
+def batrang_replay_start_speech(number: int, title: str, headed: bool) -> str:
+    return f"Je rejoue la variante V{number} de {_code(title)}" + (", fenêtre visible." if headed else ".")
+
+
+def replay_note(name: str, technique: str = "") -> str:
+    """La ligne du journal au départ d'un rejeu : « Batrang, rejeu de la variante V4 Mot de passe vide (champ vide). »"""
+    return f"Batrang, rejeu de la variante {name}" + (f" ({technique})" if technique else "") + "."
+
+
+def replay_start_speech(title: str) -> str:
+    return _cut(f"Je rejoue la variante : {title.rstrip('.')}.")
+
+
+def batrang_replay_done_speech(state: str, stopped: bool, noted: bool) -> str:
+    """La fin d'un rejeu. Il informe : la décision reste au testeur, et se prend dans la fenêtre des bugs à confirmer."""
+    end = "Rejeu arrêté" if stopped else "Rejeu terminé"
+    if state not in ("bug", "rien"):
+        return f"{end}, sans réponse nette : vous pouvez le relancer."
+    return " ".join(part for part in (f"{end}.", "" if noted else "Je n'ai pas pu le noter dans la chasse d'origine.",
+                                      "À vous de décider : confirmer, ou fausse piste.") if part)
+
+
+def batrang_decision_speech(decision: str) -> str:
+    """Fausse piste, ou retour en arrière (une décision vide)."""
+    return ("C'est noté : fausse piste. Cette variante sort des bugs à confirmer." if decision
+            else "Décision annulée : ce bug est de nouveau à confirmer.")
+
+
+def batrang_confirm_speech(title: str, filed: bool) -> str:
+    """Le bug confirmé est devenu un cas de test. filed : son exécution a pu être rangée avec les résultats du testeur."""
+    return (f"Bug confirmé. J'en ai fait le cas de test {_code(title)} : il échouera tant que le défaut est là. "
+            + ("Son exécution est rangée avec vos résultats." if filed
+               else "Son exécution n'a pas pu être rangée avec vos résultats : le dossier de la variante n'existe plus."))
+
+
 # --- Propositions : user stories et cas de test -------------------------------------------
 
 

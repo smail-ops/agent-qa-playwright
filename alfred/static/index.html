@@ -58,6 +58,8 @@
     <button class="bouton-trait" id="bouton-audit" type="button">Audit d'un site</button>
     <button class="bouton-trait" id="bouton-tension" type="button">Test de tension</button>
     <button class="bouton-trait" id="bouton-synthese" type="button">Point pour le chef de projet</button>
+    <!-- Visible quand une chasse de Batrang a laissé un bug à confirmer : le testeur décide de chacun (bugs.js) -->
+    <button class="bouton-trait" id="bouton-bugs" type="button" hidden>Bugs à confirmer</button>
     <div class="detail" id="detail" hidden></div>
     <fieldset class="moteurs">
       <legend>Moteur de l'agent</legend>
@@ -225,6 +227,23 @@
       <button class="bouton-principal" id="batrang-lancer" type="button">Lancer la chasse</button>
       <p class="message" id="batrang-message" role="status"></p>
     </div>
+  </div>
+</dialog>
+
+<!-- Batrang, après la chasse : chaque bug à confirmer, et ses trois boutons. Une décision ne lance rien (bugs.js) -->
+<dialog id="fenetre-bugs" aria-labelledby="bugs-titre">
+  <div class="fenetre-tete">
+    <h2 id="bugs-titre">Bugs à confirmer</h2>
+    <div><button class="bouton-fichier" id="bugs-fermer" type="button">Fermer</button></div>
+  </div>
+  <div class="fenetre-corps">
+    <p class="reglage-note bugs-mode-emploi">Batrang donne des pistes : à vous de décider de chacune. « Rejouer » relance la variante seule, fenêtre visible, pour voir le défaut. « Confirmer » en fait un de vos cas de test : son exécution rejoint vos résultats et compte dans le point de recette. « Fausse piste » l'écarte, et s'annule. Une décision ne lance rien.</p>
+    <label class="ligne-modele" id="bugs-moteur-ligne" hidden>Moteur d'un rejeu
+      <select id="bugs-moteur"></select>
+    </label>
+    <p class="message" id="bugs-message" role="status"></p>
+    <div class="bugs-chasses" id="bugs-chasses"></div>
+    <p class="reglage-note" id="bugs-vide" hidden>Aucun bug à confirmer pour l'instant.</p>
   </div>
 </dialog>
 

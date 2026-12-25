@@ -29,6 +29,9 @@ Routes :
     POST /api/synthese/pdf              écrit ce point en PDF (point_po.pdf), à joindre à un mail
     POST /api/batrang/variantes         Batrang : une seconde IA écrit des variantes du cas choisi. Rien n'est joué
     POST /api/batrang                   joue les variantes cochées, une mission par variante
+    GET  /api/batrang/bugs              les bugs à confirmer, chasse par chasse : le testeur décide de chacun
+    POST /api/batrang/decision          confirmer (le bug devient un cas de test), fausse piste, ou annuler. Rien n'est joué
+    POST /api/batrang/rejouer           rejoue la variante seule, fenêtre visible ; le résultat est noté dans sa chasse
     GET  /batrang/<chasse>/<fichier>    la page d'une chasse, et les rapports, fiches et captures de ses variantes
 
 Sécurité : Alfred n'écoute que sur 127.0.0.1, refuse les requêtes dont l'en-tête
@@ -365,7 +368,13 @@ class AlfredServer(ServeurDiscret):
             "version": self.version,
             "mise_a_jour": self.mise_a_jour(),  # le code sur le disque a changé depuis le démarrage : à charger en redémarrant
             "redemarrage": self.redemarrable,  # la page peut demander le redémarrage (bouton « Redémarrer »)
+            "batrang": {"a_decider": self.bugs_a_decider()[1]},  # la page montre le bouton « Bugs à confirmer » s'il y en a
         }
+
+    def bugs_a_decider(self) -> tuple[list[batrang.Chasse], int]:
+        """Les chasses qui ont encore un bug à décider, la plus récente d'abord, et le nombre de ces bugs."""
+        chasses = batrang.chasses_a_decider(self.missions.reports_dir)
+        return chasses, sum(len(batrang.a_decider(chasse)) for chasse in chasses)
 
 
 class AlfredHandler(BaseHTTPRequestHandler):
@@ -402,6 +411,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._report_file(match.group(1), match.group(2))
         if match := re.fullmatch(r"/batrang/(\d{8}-\d{6}_[\w.-]+)/((?:V\d+_[\w.-]+/)?(?:captures/)?[\w.-]+)", path):
             return self._batrang_file(match.group(1), match.group(2))
+        if path == "/api/batrang/bugs":
+            return self._batrang_bugs()
         if path == f"/rapports/{point_po.SORTIE}":  # le point pour le PO s'affiche dans la fenêtre d'Alfred
             return self._send_file(self.server.missions.reports_dir / point_po.SORTIE, "text/html; charset=utf-8",
                                    politique=CSP_RAPPORT)
@@ -456,6 +467,10 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._batrang_propose()
         if path == "/api/batrang":
             return self._batrang_start()
+        if path == "/api/batrang/decision":
+            return self._batrang_decide()
+        if path == "/api/batrang/rejouer":
+            return self._batrang_replay()
         if path == "/api/stabilite":
             return self._start_stability()
         if path == "/api/synthese":
@@ -779,6 +794,148 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "variantes": len(numeros),
                          "say": narration.batrang_start_speech(len(numeros), proposition["source"].title)})
+
+    # Après la chasse : le testeur décide de chaque bug à confirmer. La page n'envoie que le nom d'une chasse et un numéro :
+    # le texte d'une variante est toujours relu sur le disque, puis contrôlé comme le jour où il a été écrit.
+
+    def _dossier_de_chasse(self, nom) -> Path:
+        """Le dossier d'une chasse nommée par la page : un vrai dossier, directement dans rapports/batrang, rien d'autre."""
+        racine = (self.server.missions.reports_dir / batrang.DOSSIER).resolve()
+        if isinstance(nom, str) and batrang.NOM_DE_CHASSE.fullmatch(nom):
+            dossier = (racine / nom).resolve()
+            if dossier.parent == racine and dossier.name == nom and dossier.is_dir():
+                return dossier
+        raise ValueError("Cette chasse est introuvable.")
+
+    def _cas_du_testeur(self) -> dict[str, tuple[TestCase, Path]]:
+        """Les cas du testeur, par titre (le premier fichier, dans l'ordre des noms, pour un titre écrit deux fois)."""
+        cases_dir, trouves = self.server.cases_dir, {}
+        for path in sorted(cases_dir.rglob("*.md")) + sorted(cases_dir.rglob("*.feature")):
+            try:
+                texte = path.read_text(encoding="utf-8")
+                cas = [parse_test_case(texte)] if path.suffix == ".md" else feature_cases(texte)
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue  # ce fichier n'est pas un cas de test
+            for case in cas:
+                trouves.setdefault(case.title, (case, path))
+        return trouves
+
+    @staticmethod
+    def _source(chasse: batrang.Chasse, cas: dict[str, tuple[TestCase, Path]]) -> tuple[TestCase, Path]:
+        """Le cas d'origine d'une chasse, relu dans les cas du testeur : la chasse ne garde ni son texte ni son mot de passe.
+        Jouée sur une autre adresse (champ « Site à tester »), elle y reste : c'est là que le défaut a été vu."""
+        if chasse.cas not in cas:
+            raise ValueError(f"Le cas d'origine, « {chasse.cas} », n'est plus dans vos cas de test : sans lui, je ne peux ni "
+                             "rejouer cette variante ni en faire un cas.")
+        case, path = cas[chasse.cas]
+        return (case if case.url == chasse.url else case.with_url(chasse.url)), path
+
+    def _chasse_pour_la_page(self, chasse: batrang.Chasse, cas: dict[str, tuple[TestCase, Path]]) -> dict:
+        """Une chasse et ses bugs, décidés ou non, pour la fenêtre « Bugs à confirmer »."""
+        adresse = f"/batrang/{chasse.dossier.name}"
+
+        def lien(passage: batrang.Passage, fichier: str) -> str | None:
+            return f"{adresse}/{passage.dossier}/{fichier}" if passage.dossier and fichier else None
+
+        source = cas.get(chasse.cas)
+        return {
+            "chasse": chasse.dossier.name, "cas": chasse.cas, "quand": f"{chasse.debut:%d/%m/%Y à %H:%M}", "demo": chasse.demo,
+            "modele": chasse.modele, "source": source is not None,  # sans le cas d'origine : ni rejeu, ni cas créé
+            "page": f"{adresse}/{batrang.PAGE}",
+            # Où la chasse a été jouée. Ailleurs que sur l'adresse du cas (champ « Site à tester ») : la fenêtre le dit,
+            # parce qu'un rejeu ira à cette adresse et que le cas créé la gardera
+            "url": chasse.url, "autre_site": source is not None and source[0].url != chasse.url,
+            "bugs": [{"numero": p.numero, "titre": p.variante.titre, "technique": p.variante.technique, "idee": p.variante.idee,
+                      "constat": p.constat, "gravite": p.gravite, "etapes": p.variante.etapes, "resultats": p.variante.resultats,
+                      "decision": p.decision, "cas_cree": p.cas_cree, "rejeu": batrang.dernier_rejeu(p), "rejeux": len(p.rejeux),
+                      "rapport": lien(p, p.rapport), "anomalie": lien(p, p.anomalie)}
+                     for p in chasse.passages if p.etat == "bug"],
+        }
+
+    def _batrang_bugs(self):
+        """Les bugs à confirmer, chasse par chasse, et ce que coûte un rejeu (au plus) : la fenêtre l'annonce avant."""
+        chasses, nombre = self.server.bugs_a_decider()
+        cas = self._cas_du_testeur()
+        self._json(200, {"chasses": [self._chasse_pour_la_page(chasse, cas) for chasse in chasses], "a_decider": nombre,
+                         "cout": {"actions": self.server.missions.max_steps, "oracle": oracle.MAX_REGARDS, "diagnostic": 1}})
+
+    def _batrang_decide(self):
+        """Le testeur décide d'un bug : confirmer (il devient un de ses cas de test, et son exécution rejoint ses résultats),
+        fausse piste, ou retour en arrière. Une décision ne joue rien et n'appelle aucun modèle."""
+        try:
+            body = self._body()
+            dossier = self._dossier_de_chasse(body.get("chasse"))
+            decision, numero = body.get("decision"), body.get("numero")
+            if not isinstance(decision, str) or decision not in (batrang.CONFIRME, batrang.FAUSSE_PISTE, ""):
+                raise ValueError("Décision inconnue.")
+            cas = self._cas_du_testeur()
+            if decision == batrang.CONFIRME:
+                chasse = batrang.charger(dossier)
+                batrang.bug_a_decider(chasse, numero)  # d'abord le bug : le cas d'origine ne sert que pour un bug à décider
+                source = self._source(chasse, cas)[0]
+                chasse, chemin, resultat = batrang.confirmer(dossier, numero, source, self.server.cases_dir,
+                                                             self.server.missions.reports_dir)
+                titre = parse_test_case(chemin.read_text(encoding="utf-8")).title
+                reponse = {"cas": {"fichier": chemin.name, "titre": titre,
+                                   "id": chemin.relative_to(self.server.cases_dir).as_posix()},
+                           "resultat": resultat.name if resultat is not None else None,
+                           "say": narration.batrang_confirm_speech(titre, resultat is not None)}
+            else:
+                chasse = batrang.decider(dossier, numero, decision)
+                reponse = {"say": narration.batrang_decision_speech(decision)}
+        except (ValueError, TypeError) as exc:
+            return self._json(400, {"error": str(exc)})
+        except OSError:  # dossier verrouillé, disque plein : rien n'a été écrit à moitié (voir batrang.confirmer)
+            return self._json(500, {"error": "Je n'ai pas pu écrire cette décision : le dossier des rapports ou celui des cas "
+                                             "de test refuse l'écriture. Rien n'a changé."})
+        self._json(200, {**reponse, "chasse": self._chasse_pour_la_page(chasse, cas), "a_decider": self.server.bugs_a_decider()[1]})
+
+    def _scenario_du_rejeu(self, passage: batrang.Passage, source: TestCase, chemin: Path) -> list[dict]:
+        """Démo sans IA : le scénario enregistré pour cette variante, si la démo est encore celle de la chasse."""
+        code = case_code(source.title)
+        fichier = chemin.parent / DEMO_BATRANG.format(code=code) if code else None
+        try:
+            reponse, scenarios = batrang.lire_demo(fichier) if fichier is not None and fichier.is_file() else ("", [])
+            variantes = batrang.lire_variantes(reponse, source, batrang.MAX_VARIANTES)[0] if reponse else []
+        except ValueError:
+            variantes, scenarios = [], []
+        rang = passage.numero - 1
+        # Même numéro, même variante, un scénario par variante : sinon le rejeu jouerait le scénario d'une autre
+        if len(variantes) != len(scenarios) or not 0 <= rang < len(variantes) or variantes[rang] != passage.variante:
+            raise ValueError("Le scénario de cette démo n'est plus là : cette variante ne peut pas être rejouée sans IA.")
+        return scenarios[rang]
+
+    def _batrang_replay(self):
+        """« Rejouer » : la variante d'un bug à confirmer est rejouée seule, fenêtre visible, pour que le testeur voie le
+        défaut. Le résultat est noté dans la chasse d'origine ; il ne décide de rien."""
+        if self.server.essai_en_cours():
+            self._vider()
+            return self._json(409, {"error": self.server.occupe()})
+        try:
+            body = self._body()
+            current = self.server.missions.current
+            if current is not None and not current.finished:
+                raise MissionBusy("Une mission est déjà en cours : attendez sa fin ou arrêtez-la.")
+            chasse = batrang.charger(self._dossier_de_chasse(body.get("chasse")))
+            passage = batrang.bug_a_decider(chasse, body.get("numero"))
+            source, chemin = self._source(chasse, self._cas_du_testeur())
+            variante = batrang.relire(passage.variante, source)  # le texte vient du disque : il repasse le contrôle du terrain
+            options = self._options({**body, "headed": body.get("headed", True)})  # sans précision : la fenêtre est montrée
+            if chasse.demo:
+                provider = ScriptedProvider(self._scenario_du_rejeu(passage, source, chemin))
+            else:
+                name = str(body.get("provider") or "gemini")
+                if name == "scripted":
+                    raise ValueError("Cette chasse a été jouée avec un modèle : choisissez Gemini ou Claude pour rejouer la variante.")
+                provider = self._provider_from(name, None)
+            mission = self.server.missions.start_chasse(source, [variante], [provider], options, [], [passage.numero],
+                                                        rejeu_de={"chasse": chasse.dossier.name, "variante": passage.numero})
+        except MissionBusy as exc:
+            return self._json(409, {"error": str(exc)})
+        except (ValueError, TypeError, ProviderError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "variantes": 1,
+                         "say": narration.batrang_replay_start_speech(passage.numero, chasse.cas, options.headed)})
 
     def _batrang_file(self, folder: str, name: str):
         """Un fichier d'une chasse : sa page, et les rapports, fiches et captures de ses variantes. Rien d'autre."""

@@ -75,6 +75,8 @@ class Serie:
     demande: str = ""  # titre du cas demandé
     # batrang : la chasse (agent.batrang.Chasse) dont chaque mission joue une variante
     chasse: batrang.Chasse | None = None
+    # batrang, pour un rejeu : son résultat a-t-il pu être noté dans la chasse d'origine ? None tant qu'il n'est pas fini
+    rejeu_note: bool | None = None
 
 
 @dataclass
@@ -213,17 +215,20 @@ class MissionManager:
         return first
 
     def start_chasse(self, source: TestCase, variantes: list[batrang.Variante], providers: list[Provider], options: Options,
-                     ecartees: list[str] | None = None, numeros: list[int] | None = None) -> Mission:
+                     ecartees: list[str] | None = None, numeros: list[int] | None = None,
+                     rejeu_de: dict | None = None) -> Mission:
         """Batrang : chaque variante est une mission, suivie en direct comme les autres. Renvoie la première, déjà partie.
 
         Les exécutions vont dans le dossier de la chasse (rapports/batrang/...), à l'écart des résultats du testeur :
         ni mémoire, ni mot de passe rangé dans le fichier .env. providers : un moteur par variante.
+        rejeu_de : le testeur rejoue une variante d'une chasse déjà jouée (voir batrang.Chasse.rejeu_de) ; ce que donne
+        ce rejeu est noté dans la chasse d'origine, où la décision se prend.
         """
         if not variantes or len(providers) != len(variantes):
             raise ValueError("Aucune variante à jouer.")
         with self._lock:
             self._busy()
-            chasse = batrang.ouvrir(source, variantes, providers[0], self.reports_dir, ecartees, numeros)
+            chasse = batrang.ouvrir(source, variantes, providers[0], self.reports_dir, ecartees, numeros, rejeu_de)
             serie = Serie(len(variantes), mode="batrang", demande=source.title, chasse=chasse)
             items = [(batrang.cas_du_passage(source, passage), provider) for passage, provider in zip(chasse.passages, providers)]
             first = self._create(*items[0], options, serie, 1)
@@ -259,9 +264,13 @@ class MissionManager:
                                       note=narration.prerequisite_note(serie.session, serie.prealable, serie.demande, mission.position))
             elif mission.passage is not None:  # Batrang : « Variante 2 sur 3 », pas « Je lance CT-11 V2... »
                 passage, total = mission.passage, mission.serie.total
-                start["serie"]["note"] = narration.variant_note(mission.position, total, f"V{passage.numero} {passage.variante.titre}",
-                                                                passage.variante.technique)
-                say = narration.variant_start_speech(mission.position, total, passage.variante.titre)
+                nom = f"V{passage.numero} {passage.variante.titre}"
+                if mission.serie.chasse.rejeu_de:  # le rejeu d'un bug à confirmer : une seule variante, déjà connue du testeur
+                    start["serie"]["note"] = narration.replay_note(nom, passage.variante.technique)
+                    say = narration.replay_start_speech(passage.variante.titre)
+                else:
+                    start["serie"]["note"] = narration.variant_note(mission.position, total, nom, passage.variante.technique)
+                    say = narration.variant_start_speech(mission.position, total, passage.variante.titre)
             else:
                 say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
         elif mission.chaine:  # le testeur a appliqué une solution : le journal le dit avant la première étape
@@ -355,6 +364,20 @@ class MissionManager:
             return batrang.noter(chasse, mission.passage, result)
         except OSError:
             return True
+        finally:
+            if chasse.rejeu_de:  # un rejeu : ce qu'il a donné est noté dans la chasse d'origine, où le testeur décide
+                mission.serie.rejeu_note = MissionManager._noter_rejeu(chasse)
+
+    @staticmethod
+    def _noter_rejeu(rejeu: batrang.Chasse) -> bool:
+        """Note le rejeu dans la chasse d'origine, sa voisine dans le dossier des chasses. False si elle n'est plus lisible
+        ou plus inscriptible : le rejeu garde sa page, et Alfred le dit."""
+        origine = rejeu.rejeu_de
+        try:
+            batrang.noter_rejeu(rejeu.dossier.parent / origine["chasse"], origine["variante"], rejeu)
+        except (ValueError, OSError):
+            return False
+        return True
 
     @staticmethod
     def _solutions(mission: Mission) -> list[str]:
@@ -393,6 +416,12 @@ class MissionManager:
                 if ecrite:  # pas de lien vers une page qui n'a pas pu être écrite
                     info["batrang"].update(page=f"{adresse}/{batrang.PAGE}", texte=f"{adresse}/batrang.md")
                 info["say"] = narration.batrang_done_speech(phrase, classe, serie.stop.is_set(), ecrite)
+                origine = serie.chasse.rejeu_de
+                if origine:  # un rejeu : la page propose de rouvrir la fenêtre des bugs à confirmer, sur sa chasse d'origine
+                    etat = serie.chasse.passages[0].etat
+                    info["batrang"]["rejeu"] = {"chasse": origine["chasse"], "numero": origine["variante"], "etat": etat,
+                                                "note": bool(serie.rejeu_note)}
+                    info["say"] = narration.batrang_replay_done_speech(etat, mission.stop_event.is_set(), bool(serie.rejeu_note))
             return {"serie": info}
         if serie.mode == "prerequis":  # ni « test suivant », ni bilan de relance : la solution, puis le verdict du cas demandé
             reussi = bool(serie.results) and serie.results[0][1] == "PASS"
@@ -473,7 +502,7 @@ class MissionManager:
         stopped = mission.stop_event.is_set()
         say, chasse = narration.done_speech(result, stopped, mission.proposees), {}
         if mission.passage is not None:  # une variante de Batrang : le mot de la chasse, pas « le test a échoué »
-            passage, mot = mission.passage, batrang.ETATS[mission.passage.etat][0]
+            passage, mot = mission.passage, batrang.mot(mission.serie.chasse, mission.passage)
             chasse = {"batrang": {"numero": passage.numero, "etat": passage.etat, "mot": mot, "constat": passage.constat,
                                   "gravite": passage.gravite}}
             say = narration.variant_done_speech(mot, passage.constat, passage.gravite)

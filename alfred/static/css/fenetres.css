@@ -98,6 +98,25 @@ a.bouton-fichier { text-decoration: none; display: inline-flex; align-items: cen
 .verdict-batrang-mot { margin: 0; font-size: 16px; font-weight: 600; }
 .verdict-batrang-phrase { margin: 0; font-size: 14px; line-height: 1.5; }
 .verdict-batrang-pistes { margin: 0; font-size: 13px; line-height: 1.45; color: var(--brume); }
+/* Après la chasse : la fenêtre des bugs à confirmer, une chasse par bloc, trois boutons par bug */
+#fenetre-bugs { width: min(820px, 94vw); }
+#fenetre-bugs .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
+#fenetre-bugs .reglage-note { margin: 0; }
+#fenetre-bugs .fenetre-corps > .message:empty { display: none; }
+#bugs-moteur-ligne { margin-top: 0; justify-self: start; white-space: nowrap; }
+#bugs-moteur-ligne select { flex: none; width: 180px; }
+.bugs-chasses { display: grid; gap: 22px; }
+.bugs-chasse { display: grid; gap: 8px; justify-items: start; }
+.bugs-chasse h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.bugs-chasse .prop-liste { width: 100%; }
+.bugs-origine { margin: 0; font-size: 13px; color: var(--brume); }
+.bug[data-decision="confirme"] { border-left: 3px solid var(--rouge); }
+.bug[data-decision="fausse_piste"] { border-left: 3px solid var(--trait-fort); }
+.bug-constat, .bug-rejeu, .bug-cout, .bug-etat { margin: 0; font-size: 14px; line-height: 1.5; }
+.bug-rejeu, .bug-cout { font-size: 13px; color: var(--brume); }
+.bug-liens { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.bug-actions, .bug-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.bug-actions[hidden] { display: none; }
 .verdict-variante { font-size: 13.5px; line-height: 1.45; color: var(--ivoire); border-left: 2px solid var(--etat); padding-left: 10px; }
 .tension-tableau { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tension-tableau th, .tension-tableau td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--trait); }

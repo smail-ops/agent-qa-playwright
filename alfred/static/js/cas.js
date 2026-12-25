@@ -157,6 +157,15 @@ export function ouvrirEditeur(texte = "") {
   ajusterMoteur();
 }
 
+// La liste seule : un cas vient d'être créé ailleurs (un bug de Batrang confirmé). Le cas choisi, son adresse modifiée
+// et le cas en cours d'écriture ne bougent pas.
+export async function actualiserListe() {
+  const { cases } = await api("/api/cases");
+  etat.cas = cases;
+  rendreListe();
+  majBoutons();  // les cartes viennent d'être recréées : pendant une mission, elles restent grisées
+}
+
 export async function chargerCas(idAChoisir) {
   const { cases } = await api("/api/cases");
   etat.cas = cases;
