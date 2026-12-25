@@ -41,6 +41,19 @@ a.bouton-fichier { text-decoration: none; display: inline-flex; align-items: cen
 .verdict-stabilite { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--ambre); background: var(--holo-voile); font-size: 14px; line-height: 1.5; }
 .verdict-stabilite[data-verdict="Stable"] { border-color: var(--vert); }
 .verdict-stabilite[data-verdict="Échec constant"] { border-color: var(--rouge); }
+/* Batrang : la fenêtre des variantes, puis le résultat de la chasse au-dessus du verdict de la dernière variante */
+#fenetre-batrang { width: min(760px, 94vw); }
+#fenetre-batrang .fenetre-corps { max-height: calc(86vh - 64px); overflow-y: auto; display: grid; gap: 14px; }
+#fenetre-batrang .reglage-note { margin: 0; }
+.batrang-ecartees { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--brume); }
+.batrang-cout { margin: 0; padding: 10px 12px; border-left: 3px solid var(--holo); background: var(--holo-voile); font-size: 14px; line-height: 1.5; }
+.verdict-batrang { padding: 10px 12px; border-left: 3px solid var(--ambre); background: var(--holo-voile); display: grid; gap: 6px; justify-items: start; }
+.verdict-batrang[data-classe="OK"] { border-color: var(--vert); }
+.verdict-batrang[data-classe="KO"] { border-color: var(--rouge); }
+.verdict-batrang-mot { margin: 0; font-size: 16px; font-weight: 600; }
+.verdict-batrang-phrase { margin: 0; font-size: 14px; line-height: 1.5; }
+.verdict-batrang-pistes { margin: 0; font-size: 13px; line-height: 1.45; color: var(--brume); }
+.verdict-variante { font-size: 13.5px; line-height: 1.45; color: var(--ivoire); border-left: 2px solid var(--etat); padding-left: 10px; }
 .tension-tableau { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tension-tableau th, .tension-tableau td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--trait); }
 .tension-tableau th { color: var(--brume); font-weight: 500; }

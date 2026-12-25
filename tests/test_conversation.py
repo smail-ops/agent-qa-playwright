@@ -85,6 +85,20 @@ def test_actions_refusees(tmp_path):
     assert reply("lancer", tmp_path=tmp_path)["action"] == {"type": "aucune"}
 
 
+def test_demander_batrang_dans_la_conversation(tmp_path):
+    """« Tu peux chercher des bugs sur CT-01 ? » : Alfred demande des variantes à Batrang. Rien ne se joue : le testeur coche ensuite."""
+    sur_un_cas = reply({"type": "batrang", "cas": "ct-1"}, "Je demande des variantes à Batrang.", tmp_path=tmp_path)
+    assert sur_un_cas == {"reponse": "Je demande des variantes à Batrang.",
+                          "action": {"type": "batrang", "cas": "CT-01_connexion_valide.md", "code": "CT-01"}}
+    assert reply({"type": "batrang"}, tmp_path=tmp_path)["action"] == {"type": "batrang"}  # le cas affiché
+    inconnu = reply({"type": "batrang", "cas": "CT-99"}, "Je cherche.", tmp_path=tmp_path)
+    assert inconnu == {"reponse": "Je ne trouve pas le cas CT-99 parmi vos cas de test.", "action": {"type": "aucune"}}
+    # Rien d'autre ne passe : ni variante écrite par le modèle de la conversation, ni nombre, ni lancement direct
+    force = reply({"type": "batrang", "cas": "CT-01", "variantes": [{"titre": "x"}], "choix": [1], "lancer": True, "nombre": 50},
+                  tmp_path=tmp_path)
+    assert force["action"] == {"type": "batrang", "cas": "CT-01_connexion_valide.md", "code": "CT-01"}
+
+
 def test_fichiers_des_resultats_recents(tmp_path):
     """« Ouvre la fiche d'anomalie » : la plus récente ; « le rapport de CT-01 » : celui de ce cas."""
     anomalie = reply({"type": "ouvrir", "fichier": "anomalie"}, tmp_path=tmp_path)["action"]
@@ -192,3 +206,8 @@ def test_alfred_sait_qui_il_est(tmp_path):
     assert "{identite}" not in system and '{"type": "aucune"}' in system  # les exemples JSON des consignes restent intacts
     # Il connaît son second agent : Oracle, qui regarde l'écran, et ce qui l'encadre
     assert "Oracle, l'agent de vision" in system and "Il n'a pas de mains" in system and "la case Oracle" in system
+    # Et son chasseur de bugs : Batrang, ce qu'il fait et ce qui l'encadre
+    assert "Il a un chasseur de bugs : Batrang" in system and '{"type": "batrang"' in system
+    for garde_fou in ("ne pilote pas le navigateur", "ne voit aucun mot de passe", "restent sur le site du cas",
+                      "Rien ne se joue sans l'accord du testeur", "une piste, qu'un testeur confirme"):
+        assert garde_fou in system, garde_fou

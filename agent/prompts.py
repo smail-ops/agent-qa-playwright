@@ -143,7 +143,7 @@ def build_user_message(case: TestCase, steps: list[Step], observation: Observati
     et la page (un site d'entraînement affiche parfois le mot de passe de son compte de test).
     """
     history = "\n".join(describe_step(s) for s in steps) or "(aucune)"
-    hide = Coffre.from_case(case.text).hide  # un mot de passe affiché par la page (site de démonstration) aussi
+    hide = Coffre.du_cas(case).hide  # un mot de passe affiché par la page (site de démonstration) aussi
     return (
         "## Cas de test\n"
         f"{hide(case.text)}\n\n"

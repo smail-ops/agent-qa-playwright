@@ -23,6 +23,9 @@ Routes :
     GET  /rapports/<dossier>/<fichier>  fichiers d'une exécution passée (Alfred les ouvre quand on les lui demande)
     POST /api/synthese                  prépare le point pour le chef de projet (feu vert, orange ou rouge), sans IA
     GET  /rapports/synthese.html        la page de ce point, et sa version texte (synthese.md)
+    POST /api/batrang/variantes         Batrang : une seconde IA écrit des variantes du cas choisi. Rien n'est joué
+    POST /api/batrang                   joue les variantes cochées, une mission par variante
+    GET  /batrang/<chasse>/<fichier>    la page d'une chasse, et les rapports, fiches et captures de ses variantes
 
 Sécurité : Alfred n'écoute que sur 127.0.0.1, refuse les requêtes dont l'en-tête
 Host n'est pas local (protection contre le « DNS rebinding »), refuse les POST
@@ -38,6 +41,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -49,7 +53,7 @@ from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 
-from agent import documentation, synthese
+from agent import batrang, documentation, oracle, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
 from agent.bilan import lire_executions
 from agent.execution import missing_session
@@ -100,6 +104,8 @@ MISSION_FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".md": TEXT, ".
 REPORT_PAGE = "rapport.html"  # la seule page HTML servie dans le dossier d'une exécution (report_html.py)
 POSTMAN_FILES = (".postman_collection.json", ".postman_environment.json")  # les seuls .json servis (pas resultat.json)
 DEMO_PROPOSALS = "propositions_demo.json"  # réponses enregistrées : propositions de la démo sans IA
+DEMO_BATRANG = "scenario_batrang_{code}.json"  # à côté du cas : la chasse de la démo sans IA (variantes écrites d'avance)
+PERIMEES = "Ces variantes ne sont plus d'actualité : demandez-en de nouvelles."
 DEMO_ORIGIN = "http://localhost:8000"
 MAX_SAVED = 10  # propositions enregistrées en une fois
 CSP = (
@@ -223,6 +229,8 @@ class AlfredServer(ServeurDiscret):
         self.proposing = threading.Lock()  # une proposition à la fois : chacune coûte une requête au modèle
         self.talking = threading.Lock()  # une phrase à la fois dans la conversation libre
         self.last_analysis: SiteAnalysis | None = None  # sert à rédiger les cas avec les libellés exacts du site
+        # Batrang : les dernières variantes proposées, relues par le programme. Seules celles-là peuvent être jouées, une fois
+        self.variantes_proposees: dict | None = None
         port = self.server_address[1]
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.allowed_origins = {f"http://{host}" for host in self.allowed_hosts}
@@ -343,6 +351,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._mission_file(match.group(1), unquote(match.group(2)))
         if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/((?:captures/)?[\w.-]+)", path):
             return self._report_file(match.group(1), match.group(2))
+        if match := re.fullmatch(r"/batrang/(\d{8}-\d{6}_[\w.-]+)/((?:V\d+_[\w.-]+/)?(?:captures/)?[\w.-]+)", path):
+            return self._batrang_file(match.group(1), match.group(2))
         if path in ("/rapports/synthese.html", "/rapports/synthese.md", "/rapports/synthese.txt"):  # à côté des rapports
             return self._send_file(self.server.missions.reports_dir / path.rpartition("/")[2],
                                    "text/html; charset=utf-8" if path.endswith(".html") else TEXT)
@@ -388,6 +398,10 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._start_audit()
         if match := re.fullmatch(r"/api/audit/(\d{8}-\d{6}b*)/stop", path):
             return self._stop_smoke(match.group(1), self.server.audit)
+        if path == "/api/batrang/variantes":
+            return self._batrang_propose()
+        if path == "/api/batrang":
+            return self._batrang_start()
         if path == "/api/stabilite":
             return self._start_stability()
         if path == "/api/synthese":
@@ -568,6 +582,107 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "fois": fois})
 
+    # --- Batrang, le chasseur de bugs ----------------------------------------------------
+
+    def _batrang_demo(self, body: dict, case: TestCase) -> tuple[ScriptedProvider, list[list[dict]]]:
+        """La démo sans IA d'une chasse : (la réponse enregistrée, à la place de la seconde IA ; le scénario de chaque variante)."""
+        code = case_code(case.title)
+        chemin = load_case(self.server.cases_dir, str(body["case"]))[1].parent / DEMO_BATRANG.format(code=code) if (
+            body.get("case") and code) else None
+        if chemin is None or not chemin.is_file():
+            raise ValueError("La démo sans IA de Batrang n'existe que pour les cas qui ont une chasse enregistrée, comme CT-90. "
+                             "Pour ce cas, choisissez Gemini ou Claude.")
+        reponse, scenarios = batrang.lire_demo(chemin)
+        if len(batrang.lire_variantes(reponse, case, batrang.MAX_VARIANTES)[0]) != len(scenarios):
+            raise ValueError("démo sans IA illisible (un scénario par variante est attendu)")  # sinon, une variante jouerait le scénario d'une autre
+        return ScriptedProvider([json.loads(reponse)]), scenarios
+
+    def _batrang_propose(self):
+        """Une seconde IA écrit des variantes du cas choisi : une requête, du texte. Rien n'est joué, le testeur choisit d'abord.
+
+        Le programme relit chaque variante (terrain du cas, forme) et garde la liste : seules ces variantes pourront être jouées.
+        """
+        current = self.server.missions.current
+        if (current is not None and not current.finished) or self.server.essai_en_cours():
+            self._vider()
+            return self._json(409, {"error": "Une mission est en cours : attendez sa fin pour demander des variantes."})
+        if not self.server.proposing.acquire(blocking=False):
+            self._vider()
+            return self._json(409, {"error": "Je prépare déjà des propositions : un instant."})
+        try:
+            body = self._body()
+            nombre = batrang.verifier_nombre(body.get("nombre"))
+            case = self._case_from(body)[0]
+            if body.get("url"):  # champ « Site à tester » : même cas, autre adresse. C'est le testeur qui choisit le terrain
+                case = case.with_url(str(body["url"]))
+            name, scenarios = str(body.get("provider") or "gemini"), None
+            if name == "scripted":
+                provider, scenarios = self._batrang_demo(body, case)
+            else:
+                provider = self._provider_from(name, None)
+            parcours = batrang.dernier_parcours(case, self.server.missions.reports_dir)
+            variantes, ecartees = self._from_model(lambda: batrang.proposer(case, provider, nombre, parcours))
+        except ProviderError as exc:
+            return self._json(502, {"error": f"Le modèle n'a pas pu répondre : {exc}"})
+        except (ValueError, TypeError) as exc:
+            return self._json(502 if getattr(exc, "du_modele", False) else 400, {"error": str(exc)})
+        finally:
+            self.server.proposing.release()
+        proposition = {"id": secrets.token_hex(8), "source": case, "variantes": variantes, "ecartees": ecartees,
+                       "provider": name, "scenarios": scenarios}
+        self.server.variantes_proposees = proposition
+        self._json(200, {
+            "proposition": proposition["id"], "cas": case.title, "demo": name == "scripted",
+            "variantes": [{"numero": numero, "titre": v.titre, "technique": v.technique, "idee": v.idee, "etapes": v.etapes,
+                           "resultats": v.resultats} for numero, v in enumerate(variantes, 1)],
+            "ecartees": ecartees,
+            # Par variante, au plus : les actions du pilote, les regards d'Oracle, le diagnostic d'un échec. La page annonce le total
+            "cout": {"actions": self.server.missions.max_steps, "oracle": oracle.MAX_REGARDS, "diagnostic": 1},
+            "say": narration.batrang_proposal_speech(len(variantes), case.title, len(ecartees))})
+
+    def _batrang_start(self):
+        """Joue les variantes cochées, l'une après l'autre. La page n'envoie que des numéros : le texte des variantes est
+        celui que le programme a relu et gardé, jamais celui d'une requête."""
+        if self.server.essai_en_cours():
+            self._vider()
+            return self._json(409, {"error": self.server.occupe()})
+        try:
+            body = self._body()
+            current = self.server.missions.current
+            if current is not None and not current.finished:
+                raise MissionBusy("Une mission est déjà en cours : attendez sa fin ou arrêtez-la.")
+            proposition, cle = self.server.variantes_proposees, body.get("proposition")
+            if proposition is None or not isinstance(cle, str) or not secrets.compare_digest(cle.encode(), proposition["id"].encode()):
+                raise ValueError(PERIMEES)
+            choix = body.get("choix")
+            if not isinstance(choix, list) or not choix:
+                raise ValueError("Cochez au moins une variante.")
+            for numero in choix:
+                if isinstance(numero, bool) or not isinstance(numero, int) or not 1 <= numero <= len(proposition["variantes"]):
+                    raise ValueError(f"Variante inconnue : {numero}.")
+            numeros = sorted(set(choix))
+            options = self._options(body)
+            # Un moteur par variante : celui de la démo avance dans son scénario, et chaque variante a le sien
+            providers = [ScriptedProvider(proposition["scenarios"][numero - 1]) if proposition["scenarios"] is not None
+                         else self._provider_from(proposition["provider"], None) for numero in numeros]
+            mission = self.server.missions.start_chasse(proposition["source"], [proposition["variantes"][n - 1] for n in numeros],
+                                                        providers, options, proposition["ecartees"], numeros)
+            self.server.variantes_proposees = None  # une proposition sert une fois
+        except MissionBusy as exc:
+            return self._json(409, {"error": str(exc)})
+        except (ValueError, TypeError, ProviderError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(201, {"id": mission.id, "events": f"/api/missions/{mission.id}/events", "variantes": len(numeros),
+                         "say": narration.batrang_start_speech(len(numeros), proposition["source"].title)})
+
+    def _batrang_file(self, folder: str, name: str):
+        """Un fichier d'une chasse : sa page, et les rapports, fiches et captures de ses variantes. Rien d'autre."""
+        root = (self.server.missions.reports_dir / batrang.DOSSIER).resolve()
+        path = (root / folder / name).resolve()
+        if not self._servable(path, root, pages=(REPORT_PAGE, batrang.PAGE)):
+            return self._json(404, {"error": "Fichier introuvable."})
+        self._send_file(path, MISSION_FILE_TYPES[path.suffix], politique=CSP_RAPPORT)
+
     def _case_from(self, body: dict) -> tuple[TestCase, Path | None]:
         if body.get("case"):
             case, path = load_case(self.server.cases_dir, str(body["case"]))
@@ -626,13 +741,13 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return  # la page a été fermée
 
     @staticmethod
-    def _servable(path: Path | None, root: Path | None) -> bool:
+    def _servable(path: Path | None, root: Path | None, pages: tuple[str, ...] = (REPORT_PAGE,)) -> bool:
         """Un fichier produit par l'agent, dans le dossier de l'exécution : rapport, captures, tests, collection Postman."""
         if path is None or root is None or not path.is_relative_to(root) or path.suffix not in MISSION_FILE_TYPES:
             return False
         if path.suffix == ".json" and not path.name.endswith(POSTMAN_FILES):
             return False
-        if path.suffix == ".html" and path.name != REPORT_PAGE:  # un fichier joint par un test n'est pas une page d'Alfred
+        if path.suffix == ".html" and path.name not in pages:  # un fichier joint par un test n'est pas une page d'Alfred
             return False
         return path.is_file()
 

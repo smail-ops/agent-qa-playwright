@@ -188,8 +188,9 @@ def _finding(run: RunResult) -> str:
 
 
 def _lower(text: str) -> str:
-    """Après deux-points, une minuscule : « Texte absent » devient « texte absent ». Un sigle (« URL ») reste tel quel."""
-    return text[0].lower() + text[1:] if len(text) > 1 and text[1].islower() else text
+    """Après deux-points, une minuscule : « Texte absent » devient « texte absent », « L'adresse » devient « l'adresse ».
+    Un sigle (« URL ») reste tel quel."""
+    return text[0].lower() + text[1:] if len(text) > 1 and (text[1].islower() or text[1] in "'’") else text
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -305,6 +306,47 @@ def series_done_speech(results: list[tuple[str, str]], total: int, stopped: bool
     if still:
         text += f" Toujours en échec : {_liste(still[:5])}." if len(still) <= 5 else f" {len(still)} échouent encore."
     return _cut(text)
+
+
+# --- Batrang, le chasseur de bugs : une seconde IA écrit des variantes, Alfred les joue ------------
+
+
+def batrang_proposal_speech(count: int, title: str, discarded: int = 0) -> str:
+    """Les variantes sont prêtes. Rien ne se joue tant que le testeur n'a pas coché."""
+    text = (f"J'ai une variante pour {_code(title)}. Rien ne part sans votre accord : cochez-la pour que je la joue." if count == 1
+            else f"J'ai {count} variantes pour {_code(title)}. Rien ne part sans votre accord : cochez celles que je dois jouer.")
+    if discarded:
+        text += (" Le programme en a écarté une : la raison est dans la fenêtre." if discarded == 1
+                 else f" Le programme en a écarté {discarded} : les raisons sont dans la fenêtre.")
+    return text
+
+
+def batrang_start_speech(count: int, title: str) -> str:
+    return (f"Je joue la variante de {_code(title)}." if count == 1
+            else f"Je joue {count} variantes de {_code(title)}, l'une après l'autre.")
+
+
+def variant_note(position: int, total: int, name: str, technique: str = "") -> str:
+    """La ligne du journal au départ d'une variante : « Batrang, variante 2 sur 3 : V4 Mot de passe vide (champ vide). »"""
+    return f"Batrang, variante {position} sur {total} : {name}" + (f" ({technique})" if technique else "") + "."
+
+
+def variant_start_speech(position: int, total: int, title: str) -> str:
+    return _cut(f"Variante {position} sur {total} : {title.rstrip('.')}.")
+
+
+def variant_done_speech(word: str, finding: str, severity: str = "") -> str:
+    """Ce qu'a donné une variante : le mot de la chasse (« Bug à confirmer »), puis ce qui a été constaté."""
+    start = f"{word} : {_lower(_shorten(finding.rstrip('.'), MAX_SPOKEN))}."
+    return _fit(start, f"Gravité {severity}, selon l'IA." if severity else "")
+
+
+def batrang_done_speech(sentence: str, classe: str, stopped: bool, written: bool = True) -> str:
+    """La fin de la chasse : son résultat, et le rappel qu'un défaut trouvé par une variante reste à confirmer."""
+    return " ".join(part for part in ("Chasse arrêtée." if stopped else "Chasse terminée.", sentence,
+                                      "Ce sont des pistes, à confirmer par un testeur." if classe == "KO" else "",
+                                      "La page de la chasse est prête." if written
+                                      else "La page de la chasse n'a pas pu être écrite.") if part)
 
 
 # --- Propositions : user stories et cas de test -------------------------------------------

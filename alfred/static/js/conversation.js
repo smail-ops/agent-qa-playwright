@@ -7,6 +7,7 @@ import { choisirCas, majSite, ouvrirEditeur } from "./cas.js";
 import { arreter, choisirAppareil, lancer, relancerEchecs } from "./mission.js";
 import { ouvrirFichier } from "./fichiers.js";
 import { Propositions } from "./propositions.js";
+import { Batrang } from "./batrang.js";
 
 // Les liens de la documentation officielle cités par Alfred : ils viennent du programme, jamais du modèle.
 function afficherSources(sources) {
@@ -41,7 +42,7 @@ export async function converser(texte) {
     etat.historique.push({ role: "testeur", texte }, { role: "alfred", texte: r.reponse });
     if (!enMission && document.body.dataset.etat === "think") changerEtat(avant);
     // Pour un lancement, Alfred annonce déjà le départ de la mission : la réponse s'affiche sans être lue deux fois
-    annoncer(r.reponse, { important: true, interrompre: true, parler: !["lancer", "relancer_echecs"].includes(r.action.type) });
+    annoncer(r.reponse, { important: true, interrompre: true, parler: !["lancer", "relancer_echecs", "batrang"].includes(r.action.type) });
     afficherSources(r.sources);
     executerAction(r.action);
   } catch (erreur) {
@@ -68,6 +69,15 @@ export function executerAction(action) {
     if (action.navigateur) $("option-navigateur").value = action.navigateur;  // « lance le cas 3 sur Firefox »
     if (action.appareil !== undefined) choisirAppareil(action.appareil);  // « ... sur un iPhone »
     return action.type === "lancer" ? lancer() : undefined;
+  }
+  if (action.type === "batrang") {  // « tu peux chercher des bugs sur CT-11 ? » : les variantes sont demandées, rien n'est joué
+    if (action.cas) {
+      const cas = etat.cas.find((c) => c.id === action.cas);
+      if (!cas) return;
+      if (etat.mission && !etat.mission.fini) return annoncer("Une mission est déjà en cours.", { important: true });
+      choisirCas(cas);
+    }
+    return Batrang.proposer();
   }
   if (action.type === "rediger") {  // le cas dicté s'affiche ; « vas-y » le lance
     ouvrirEditeur(action.markdown);

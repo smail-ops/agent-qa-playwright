@@ -141,6 +141,10 @@
           <button class="bouton-fichier" id="bouton-stabilite" type="button" title="Joue le même cas plusieurs fois pour savoir si le test est fiable">Tester la stabilité</button>
           <label>Passages <select id="stabilite-fois"><option>3</option><option selected>5</option><option>10</option></select></label>
         </div>
+        <div class="ligne-stabilite" id="ligne-batrang" hidden>
+          <button class="bouton-fichier" id="bouton-batrang" type="button" title="Une seconde IA écrit des variantes de ce cas pour chercher un défaut. Rien ne se joue sans votre accord.">Batrang : chasser les bugs</button>
+          <label>Variantes <select id="batrang-nombre"><option>3</option><option selected>5</option><option>8</option></select></label>
+        </div>
         <form class="dialogue" id="dialogue" autocomplete="off">
           <label class="invisible" for="dialogue-texte">Écrire à Alfred</label>
           <input id="dialogue-texte" type="text" maxlength="500" placeholder="Écrivez-moi : pourquoi le dernier test a échoué ?">
@@ -178,6 +182,27 @@
   <pre id="fichier-contenu"></pre>
   <!-- La page du rapport : sans script (sandbox), ses liens s'ouvrent dans un onglet -->
   <iframe id="fichier-page" title="Rapport de la mission" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+</dialog>
+
+<!-- Batrang : les variantes écrites par la seconde IA. Rien ne se joue tant que le testeur n'a pas coché et lancé (batrang.js) -->
+<dialog id="fenetre-batrang" aria-labelledby="batrang-titre">
+  <div class="fenetre-tete">
+    <h2 id="batrang-titre">Batrang</h2>
+    <div><button class="bouton-fichier" id="batrang-fermer" type="button">Fermer</button></div>
+  </div>
+  <div class="fenetre-corps">
+    <p class="reglage-note" id="batrang-origine"></p>
+    <ul class="prop-liste" id="batrang-variantes"></ul>
+    <div id="batrang-ecartees" hidden>
+      <p class="reglage-note">Écartées par le programme :</p>
+      <ul class="batrang-ecartees" id="batrang-ecartees-liste"></ul>
+    </div>
+    <p class="batrang-cout" id="batrang-cout" role="status"></p>
+    <div class="prop-actions">
+      <button class="bouton-principal" id="batrang-lancer" type="button">Lancer la chasse</button>
+      <p class="message" id="batrang-message" role="status"></p>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="fenetre-reglages" aria-labelledby="reglages-titre">

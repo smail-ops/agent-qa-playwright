@@ -31,10 +31,14 @@ export async function ouvrirFichier(nom, url = etat.fichiers[nom], titreCas = ""
   montrer(titre, { texte });
 }
 
+// Une page écrite par Alfred (la chasse de Batrang) : dans la fenêtre, comme le rapport d'une mission
+export function ouvrirPage(titre, page) { montrer(titre, { page }); }
+
 // La fenêtre montre soit un texte (test généré, fiche), soit la page d'un rapport dans son cadre.
 function montrer(titre, { texte = "", page = "" }) {
   const fenetre = $("fenetre-fichier");
   $("fichier-titre").textContent = titre;
+  $("fichier-page").title = titre;
   $("fichier-contenu").textContent = texte;
   $("fichier-contenu").hidden = $("fichier-copier").hidden = Boolean(page);
   $("fichier-copier").textContent = "Copier";

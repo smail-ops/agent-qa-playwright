@@ -63,11 +63,18 @@ class TestCase:
     save_session: str | None = None  # le cas, une fois réussi, enregistre la session sous ce nom
     priorite: str | None = None  # haute, moyenne ou basse : pour la synthèse du chef de projet
     exigence: str | None = None  # l'exigence ou la user story que le cas vérifie
+    # Chasseur de bugs : le cas du testeur dont cette variante est tirée. Son terrain et ses mots de passe font foi,
+    # quoi qu'ait écrit l'IA dans la variante (voir batrang.py, bornes.py et coffre.py).
+    origine: TestCase | None = None
 
     @property
     def slug(self) -> str:
-        """Version du titre utilisable dans un nom de fichier ou de fonction."""
-        return slugify(self.title)
+        """Version du titre utilisable dans un nom de fichier ou de fonction.
+
+        Une variante de Batrang est rangée deux dossiers plus bas qu'un cas du testeur : ses fichiers portent un nom plus
+        court, pour rester sous les 260 caractères de chemin que Windows accepte.
+        """
+        return slugify(self.title, 40 if self.origine is not None else 60)
 
     def attend_un_titre(self, texte: str) -> bool:
         """Le cas parle-t-il de ce texte comme d'un titre, ou du nom d'une page ?

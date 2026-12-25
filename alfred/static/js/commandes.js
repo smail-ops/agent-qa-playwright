@@ -8,6 +8,7 @@ import { arreter, lancer, relancerEchecs, testerStabilite } from "./mission.js";
 import { ouvrirFichier } from "./fichiers.js";
 import { converser } from "./conversation.js";
 import { Synthese } from "./synthese.js";
+import { Batrang } from "./batrang.js";
 
 // --- Commandes vocales ----------------------------------------------------------------
 const NOMBRES = { zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
@@ -32,6 +33,8 @@ export function comprendre(texte) {
   if (/\b(relance|relancer|relances|rejoue|rejouer|refais|refaire|reexecute|reexecuter|repasse|repasser)\b.*\b(echec|echecs|echoue|echoues|echouee|echouees|rate|rates|ratees|ko|fail|failed)\b/.test(t)) {
     return { type: "relancer_echecs" };
   }
+  // « Lance Batrang », « chasse aux bugs » : une seconde IA propose des variantes du cas choisi. Le micro entend « batarang »
+  if (/\b(bat ?a?rang|chasseur de bugs?|(chasse|cherche|trouve) (aux|les|des) (bugs?|defauts?|anomalies?))\b/.test(t)) return { type: "batrang" };
   // « Teste la stabilité », « ce test est-il instable » : le cas choisi, joué plusieurs fois
   if (/\b(stabilite|instable|flaky)\b/.test(t)) return { type: "stabilite" };
   if (/^(vas y|go|c est parti|on y va|allez y|lance|lance le|lance la mission|lance le test|demarre)$/.test(t)) return { type: "lancer_courant" };
@@ -69,6 +72,7 @@ export function executer(commande, texte = "") {
   if (commande.type === "arreter") return arreter();
   if (commande.type === "relancer_echecs") return relancerEchecs();
   if (commande.type === "stabilite") return testerStabilite();
+  if (commande.type === "batrang") return Batrang.proposer();
   if (commande.type === "synthese") return Synthese.preparer();
   if (commande.type === "lancer_courant") return lancer();
   if (commande.type === "lancer") {

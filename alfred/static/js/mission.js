@@ -9,7 +9,7 @@ import { suivre } from "./journal.js";
 
 // --- Missions -----------------------------------------------------------------------
 // Réglages communs à une mission et à la relance des tests en échec
-function reglagesMission() {
+export function reglagesMission() {
   return { provider: etat.moteur, headed: $("option-fenetre").checked, pause: parseFloat($("option-pause").value) || 0,
            memoire: !$("option-sans-memoire").checked, vision: $("option-vision").checked, oracle: $("option-oracle").checked,
            navigateur: $("option-navigateur").value, appareil: $("option-appareil").value };

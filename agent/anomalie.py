@@ -54,6 +54,12 @@ DIAGNOSIS_PROMPT = """Tu es un testeur logiciel expérimenté. Un test automatis
 N'invente aucun fait. Écris en français."""
 
 
+# Ajouté pour une variante de Batrang, le chasseur de bugs : ses résultats attendus viennent d'une IA, pas du testeur
+VARIANTE_PROMPT = """
+Exception : ce cas est une variante écrite par une IA (Batrang), pas par le testeur. Ses résultats attendus sont des hypothèses : ils ne font pas foi. Si le résultat attendu de la variante n'est pas ce que ferait une application correcte (une règle que rien n'annonce, un message inventé), réponds "test". Si l'application réagit mal à ce que la variante a fait, réponds "bug".
+"""
+
+
 def needs_analysis(run: RunResult) -> bool:
     """Fiche d'anomalie pour un échec, ou pour un blocage qui ne vient ni d'un arrêt demandé, ni du modèle,
     ni d'une session à enregistrer d'abord : ces exécutions sont à relancer, il n'y a pas d'anomalie à décrire."""
@@ -255,7 +261,8 @@ def diagnose(run: RunResult, provider: Provider) -> tuple[dict | None, str]:
         return None, "démo sans IA : pas de diagnostic du modèle"
     lecture = read_documentation(run)  # erreur technique : la documentation officielle, lue par le programme
     try:
-        raw = provider.complete(DIAGNOSIS_PROMPT, build_diagnosis_request(run, lecture), _failure_capture(run), 4000)
+        consigne = DIAGNOSIS_PROMPT + (VARIANTE_PROMPT if getattr(run.case, "origine", None) is not None else "")
+        raw = provider.complete(consigne, build_diagnosis_request(run, lecture), _failure_capture(run), 4000)
         run.model_calls += 1
         diagnosis = parse_diagnosis(raw)
         # Les liens viennent des extraits fournis par le programme : le modèle ne peut citer que ceux-là

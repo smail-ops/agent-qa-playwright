@@ -4,7 +4,7 @@ import { $, element, etat, VERDICTS } from "./outils.js";
 import { annoncer, Parole, salutation } from "./voix.js";
 import { Cadran, changerEtat } from "./cadran.js";
 import { majBoutons } from "./moteur.js";
-import { ouvrirFichier } from "./fichiers.js";
+import { ouvrirFichier, ouvrirPage } from "./fichiers.js";
 
 function reinitialiserJournal() {
   $("etapes").replaceChildren();
@@ -84,9 +84,35 @@ function suivant(d) {
     bilan.dataset.verdict = d.serie.stabilite.verdict;
     $("verdict").prepend(bilan);
   }
+  if (d.serie && d.serie.batrang) {
+    $("verdict").prepend(resultatChasse(d.serie.batrang));
+    if (d.type === "done") cadranDeChasse(d.serie.batrang);  // après une panne, le cadran reste sur « Erreur »
+  }
   if (!d.serie || !d.serie.suivante) return;
   clearTimeout(etat.suivante);
   etat.suivante = setTimeout(() => suivre(d.serie.suivante), recent(d) ? 3000 : 0);
+}
+
+// Batrang : après la dernière variante, le résultat de la chasse et sa page, au-dessus du verdict de cette variante
+function resultatChasse(chasse) {
+  const bloc = element("div", "verdict-batrang");
+  bloc.dataset.classe = chasse.classe;
+  const lire = element("button", "bouton-fichier", "Lire la chasse");
+  lire.type = "button";
+  lire.hidden = !chasse.page;  // disque plein, dossier verrouillé : la page n'a pas pu être écrite
+  lire.addEventListener("click", () => ouvrirPage("Batrang : la chasse aux bugs", chasse.page));
+  bloc.append(element("p", "verdict-batrang-mot", "Batrang : résultat de la chasse"), element("p", "verdict-batrang-phrase", chasse.phrase));
+  if (chasse.classe === "KO") bloc.append(element("p", "verdict-batrang-pistes", "Ce sont des pistes, à confirmer par un testeur."));
+  bloc.append(lire, element("p", "verdict-dossier", chasse.dossier));  // pour retrouver la page plus tard, dans le dossier des rapports
+  return bloc;
+}
+
+// Le cadran dit le résultat de la chasse : sans cela, il afficherait « Réussi » quand la dernière variante n'a rien trouvé
+function cadranDeChasse(chasse) {
+  changerEtat({ KO: "fail", OK: "pass" }[chasse.classe] || "bloque");
+  $("cadran-mot").textContent = "CHASSE";
+  $("cadran-compteur").textContent = chasse.mot;
+  $("cadran").setAttribute("aria-label", `Alfred : chasse terminée, ${chasse.mot.charAt(0).toLowerCase()}${chasse.mot.slice(1)}`);
 }
 
 // Quota par minute atteint : l'agent patiente le temps indiqué par l'API, avec un compte à rebours.
@@ -249,6 +275,10 @@ function surFin(d) {
   verdict.append(element("p", "verdict-mot", mot), element("p", "verdict-resume", d.summary || "Aucune conclusion."),
                  element("p", "verdict-chiffres", chiffres.join(", ")));
   if (d.memory) verdict.append(element("p", "detail-memoire", d.memory));
+  if (d.batrang) {  // une variante de Batrang : ce qu'elle vaut pour la chasse, à côté du verdict du programme
+    const gravite = d.batrang.gravite ? ` (gravité ${d.batrang.gravite}, selon l'IA)` : "";
+    verdict.append(element("p", "verdict-variante", `Pour la chasse : ${d.batrang.mot.charAt(0).toLowerCase()}${d.batrang.mot.slice(1)}${gravite}.`));
+  }
   if (d.diagnosis) verdict.append(element("p", "verdict-diagnostic",
     `Avis de l'IA : ${d.diagnosis.nature.toLowerCase()}, gravité ${d.diagnosis.gravite.toLowerCase()}. ${d.diagnosis.titre}`));
   const fichiers = element("div", "verdict-fichiers");

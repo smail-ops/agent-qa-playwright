@@ -59,6 +59,7 @@ class Bornes:
 
     @classmethod
     def du_cas(cls, case: TestCase) -> Bornes:
+        case = getattr(case, "origine", None) or case  # une variante écrite par une IA : le terrain du cas du testeur
         written = [case.url] + [url.rstrip(".,;:!?*_") for url in _WRITTEN.findall(case.text)]
         return cls({site(url) for url in written if url})
 

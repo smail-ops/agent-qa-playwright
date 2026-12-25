@@ -9,7 +9,8 @@ peut tout relire depuis le début.
 Une série enchaîne plusieurs missions, l'une après l'autre : c'est la relance
 des tests en échec (« relance les tests en échec »). Le verdict de chaque
 mission donne l'identifiant de la suivante, que la page suit à son tour. Le test de
-stabilité est une série aussi : le même cas, joué plusieurs fois.
+stabilité est une série aussi : le même cas, joué plusieurs fois. Une chasse de
+Batrang aussi : chaque variante est une mission, rangée dans le dossier de la chasse.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from agent import batrang
 from agent.anomalie import GRAVITES, NATURES
 from agent.execution import memory_for, new_out_dir, run_case
 from agent.memoire import Memory
@@ -64,12 +66,14 @@ class Serie:
     total: int
     stop: threading.Event = field(default_factory=threading.Event)
     results: list[tuple[str, str]] = field(default_factory=list)  # (cas, statut) de chaque mission terminée
-    mode: str = "relance"  # relance, stabilite ou prerequis
+    mode: str = "relance"  # relance, stabilite, prerequis ou batrang
     passages: list[dict] = field(default_factory=list)  # test de stabilité : ce qu'a donné chaque passage
     # prerequis : le cas demandé reprend une session qui manque ; le cas qui l'enregistre est joué d'abord
     session: str = ""
     prealable: str = ""  # titre du cas joué d'abord
     demande: str = ""  # titre du cas demandé
+    # batrang : la chasse (agent.batrang.Chasse) dont chaque mission joue une variante
+    chasse: batrang.Chasse | None = None
 
 
 @dataclass
@@ -88,8 +92,10 @@ class Options:
 class Mission:
     def __init__(self, case: TestCase, provider: Provider, out_dir: Path, headed: bool, pause_s: float, max_steps: int,
                  memory: Memory | None = None, vision: bool = False, navigateur: str = "chromium",
-                 appareil: str | None = None, serie: Serie | None = None, position: int = 0, oracle: bool = True):
-        self.id = out_dir.name
+                 appareil: str | None = None, serie: Serie | None = None, position: int = 0, oracle: bool = True,
+                 identifiant: str | None = None):
+        self.id = identifiant or out_dir.name  # une variante de Batrang porte le nom de sa chasse : deux chasses, deux « V1 »
+        self.passage: batrang.Passage | None = None  # la variante de Batrang que joue cette mission
         self.oracle = oracle  # Oracle peut regarder l'écran pour une vérification visuelle
         self.case = case
         self.provider = provider
@@ -158,9 +164,17 @@ class MissionManager:
                 position: int = 0) -> Mission:
         """Une mission prête à partir, son dossier réservé ; elle devient la mission en cours (verrou pris)."""
         memory = memory_for(provider, self.memory_dir) if options.use_memory else None
-        mission = Mission(case, provider, new_out_dir(self.reports_dir, case), options.headed, options.pause_s,
+        chasse = serie.chasse if serie is not None else None
+        passage, identifiant = None, None
+        if chasse is not None:  # une variante : dans le dossier de sa chasse, sans mémoire (elle se joue une fois, avec le modèle)
+            passage, memory = chasse.passages[position - 1], None
+            out_dir, identifiant = batrang.partir(chasse, passage), f"{chasse.dossier.name}.V{passage.numero}"
+        else:
+            out_dir = new_out_dir(self.reports_dir, case)
+        mission = Mission(case, provider, out_dir, options.headed, options.pause_s,
                           self.max_steps, memory, options.vision, options.navigateur, options.appareil, serie, position,
-                          oracle=options.oracle)
+                          oracle=options.oracle, identifiant=identifiant)
+        mission.passage = passage
         mission.out_dir.mkdir(parents=True)  # réserve le nom du dossier
         self.missions[mission.id] = mission
         self.current = mission
@@ -193,6 +207,24 @@ class MissionManager:
                          daemon=True).start()
         return first
 
+    def start_chasse(self, source: TestCase, variantes: list[batrang.Variante], providers: list[Provider], options: Options,
+                     ecartees: list[str] | None = None, numeros: list[int] | None = None) -> Mission:
+        """Batrang : chaque variante est une mission, suivie en direct comme les autres. Renvoie la première, déjà partie.
+
+        Les exécutions vont dans le dossier de la chasse (rapports/batrang/...), à l'écart des résultats du testeur :
+        ni mémoire, ni mot de passe rangé dans le fichier .env. providers : un moteur par variante.
+        """
+        if not variantes or len(providers) != len(variantes):
+            raise ValueError("Aucune variante à jouer.")
+        with self._lock:
+            self._busy()
+            chasse = batrang.ouvrir(source, variantes, providers[0], self.reports_dir, ecartees, numeros)
+            serie = Serie(len(variantes), mode="batrang", demande=source.title, chasse=chasse)
+            items = [(batrang.cas_du_passage(source, passage), provider) for passage, provider in zip(chasse.passages, providers)]
+            first = self._create(*items[0], options, serie, 1)
+        threading.Thread(target=self._run_series, args=(first, items, options), name=f"batrang-{first.id}", daemon=True).start()
+        return first
+
     def _run_series(self, mission: Mission, items: list[tuple[TestCase, Provider]], options: Options) -> None:
         serie, index = mission.serie, 0
 
@@ -220,6 +252,11 @@ class MissionManager:
                 serie = mission.serie
                 start["serie"].update(session=serie.session, pour=serie.demande,
                                       note=narration.prerequisite_note(serie.session, serie.prealable, serie.demande, mission.position))
+            elif mission.passage is not None:  # Batrang : « Variante 2 sur 3 », pas « Je lance CT-11 V2... »
+                passage, total = mission.passage, mission.serie.total
+                start["serie"]["note"] = narration.variant_note(mission.position, total, f"V{passage.numero} {passage.variante.titre}",
+                                                                passage.variante.technique)
+                say = narration.variant_start_speech(mission.position, total, passage.variante.titre)
             else:
                 say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
         mission.emit(
@@ -249,7 +286,7 @@ class MissionManager:
                 stop_event=mission.stop_event,
                 memory=mission.memory,
                 vision=mission.vision,
-                env_path=self.env_path,
+                env_path=None if mission.passage is not None else self.env_path,  # une variante n'écrit rien dans le .env
                 navigateur=mission.navigateur,
                 appareil=mission.appareil,
                 sessions_dir=self.sessions_dir,
@@ -263,6 +300,9 @@ class MissionManager:
                 mission.serie.passages.append({"statut": "ERREUR", "utile": False, "duree_s": 0, "lieu": message[:160], "repare": False})
                 if mission.serie.mode == "stabilite":  # navigateur absent... : les passages suivants échoueraient aussi
                     mission.serie.stop.set()
+                if mission.passage is not None:  # Batrang : la variante n'a rien prouvé, les suivantes échoueraient aussi
+                    self._noter(mission, message=message)
+                    mission.serie.stop.set()
             following_mission = following() if following is not None else None
             info = self._series_info(mission, following_mission)
             say = "La mission n'a pas pu se dérouler. Le détail est affiché à l'écran."
@@ -275,6 +315,9 @@ class MissionManager:
                     mission.serie.stop.set()  # inutile d'insister : le passage suivant s'arrêterait au même point
                 if mission.serie.mode == "prerequis" and mission.position == 1 and result.status != "PASS":
                     mission.serie.stop.set()  # la session n'est pas enregistrée : le cas demandé se bloquerait au même endroit
+                # Batrang : le résultat va dans la page de la chasse ; quota épuisé, arrêt demandé : les suivantes ne partent pas
+                if mission.passage is not None and self._noter(mission, result):
+                    mission.serie.stop.set()
             following_mission = following() if following is not None else None
             done = self._done(mission, result)
             info = self._series_info(mission, following_mission)
@@ -284,6 +327,22 @@ class MissionManager:
         finally:
             mission.finish()
         return following_mission
+
+    @staticmethod
+    def _noter(mission: Mission, result: RunResult | None = None, message: str = "") -> bool:
+        """Batrang : range dans la page de la chasse ce qu'a donné la variante (result), ou pourquoi elle n'a pas pu se jouer.
+
+        Renvoie True s'il est inutile de lancer les variantes suivantes. Page impossible à écrire (disque plein, dossier
+        verrouillé) : la chasse s'arrête là, mais le verdict de la variante est quand même annoncé.
+        """
+        chasse = mission.serie.chasse
+        try:
+            if result is None:
+                batrang.en_panne(chasse, mission.passage, message)
+                return True
+            return batrang.noter(chasse, mission.passage, result)
+        except OSError:
+            return True
 
     @staticmethod
     def _solutions(mission: Mission) -> list[str]:
@@ -302,6 +361,18 @@ class MissionManager:
         info = {"position": mission.position, "total": serie.total, "suivante": following.id if following else None}
         if serie.mode != "relance":
             info["mode"] = serie.mode
+        if serie.mode == "batrang":  # entre deux variantes, rien de plus à dire ; après la dernière, le résultat de la chasse
+            info["say"] = ""
+            if following is None:
+                classe, mot, phrase = batrang.conclure(serie.chasse)
+                adresse = f"/batrang/{serie.chasse.dossier.name}"
+                info["batrang"] = {"classe": classe, "mot": mot, "phrase": phrase, "demo": serie.chasse.demo,
+                                   "dossier": serie.chasse.dossier.as_posix()}
+                ecrite = (serie.chasse.dossier / batrang.PAGE).is_file()
+                if ecrite:  # pas de lien vers une page qui n'a pas pu être écrite
+                    info["batrang"].update(page=f"{adresse}/{batrang.PAGE}", texte=f"{adresse}/batrang.md")
+                info["say"] = narration.batrang_done_speech(phrase, classe, serie.stop.is_set(), ecrite)
+            return {"serie": info}
         if serie.mode == "prerequis":  # ni « test suivant », ni bilan de relance : la solution, puis le verdict du cas demandé
             reussi = bool(serie.results) and serie.results[0][1] == "PASS"
             info["say"] = narration.prerequisite_next_speech(serie.session, serie.prealable, serie.demande, mission.position,
@@ -378,7 +449,14 @@ class MissionManager:
             diagnosis = {"nature": NATURES[result.diagnosis["nature"]], "gravite": GRAVITES[result.diagnosis["gravite"]],
                          "titre": result.diagnosis["titre"]}
         stopped = mission.stop_event.is_set()
+        say, chasse = narration.done_speech(result, stopped), {}
+        if mission.passage is not None:  # une variante de Batrang : le mot de la chasse, pas « le test a échoué »
+            passage, mot = mission.passage, batrang.ETATS[mission.passage.etat][0]
+            chasse = {"batrang": {"numero": passage.numero, "etat": passage.etat, "mot": mot, "constat": passage.constat,
+                                  "gravite": passage.gravite}}
+            say = narration.variant_done_speech(mot, passage.constat, passage.gravite)
         return {
+            **chasse,
             "status": result.status,
             "summary": result.summary,
             "duration_s": round(result.duration_s, 1),
@@ -391,5 +469,5 @@ class MissionManager:
             "folder": mission.out_dir.as_posix(),
             "files": {name: mission.url(path.name) for name, path in files.items() if path is not None},
             "stopped": stopped,
-            "say": narration.done_speech(result, stopped),
+            "say": say,
         }

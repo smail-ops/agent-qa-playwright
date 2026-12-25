@@ -100,11 +100,21 @@ class Coffre:
     secrets: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def from_case(cls, case_text: str) -> Coffre:
+    def from_case(cls, case_text: str, *autres: str) -> Coffre:
+        """autres : d'autres textes dont les mots de passe restent cachés aussi (le cas d'origine d'une variante)."""
         values = _values(case_text)
+        for texte in autres:
+            values += [value for value in _values(texte) if value not in values]
         if len(values) == 1:
             return cls({PLACEHOLDER: values[0]})
         return cls({f"[mot de passe {index}]": value for index, value in enumerate(values, 1)})
+
+    @classmethod
+    def du_cas(cls, case) -> Coffre:
+        """Les mots de passe d'un cas de test. Pour une variante du chasseur de bugs, ceux du cas d'origine aussi :
+        elle peut les reprendre sur une ligne qui ne parle pas de mot de passe, et ils restent cachés quand même."""
+        origine = getattr(case, "origine", None)
+        return cls.from_case(case.text, *([origine.text] if origine is not None else []))
 
     def hide(self, text: str) -> str:
         """Le texte, avec un repère à la place de chaque mot de passe (le plus long d'abord)."""

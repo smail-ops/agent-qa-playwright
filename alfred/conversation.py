@@ -33,7 +33,7 @@ from agent.providers import Provider
 
 from .maitre import CREATEUR
 
-ACTIONS = ("aucune", "lancer", "selectionner", "arreter", "ouvrir", "rediger", "proposer", "relancer_echecs")
+ACTIONS = ("aucune", "lancer", "selectionner", "arreter", "ouvrir", "rediger", "proposer", "relancer_echecs", "batrang")
 FILES = ("rapport", "anomalie", "pytest", "robot", "gherkin", "robot_bdd", "postman")
 MAX_REPLY = 450  # caractères lus à voix haute au plus
 MAX_TEXT = 500  # longueur d'une phrase du testeur
@@ -59,6 +59,7 @@ Actions possibles (une seule par réponse) :
 - {"type": "ouvrir", "fichier": "rapport" | "anomalie" | "pytest" | "robot" | "gherkin" | "postman", "cas": "CT-14" (facultatif)} : ouvrir un fichier d'un résultat récent, par défaut le plus récent qui en a un.
 - {"type": "rediger", "titre": "...", "url": "https://...", "preconditions": "...", "etapes": ["..."], "resultats": ["..."]} : rédiger le cas de test que le testeur te dicte. Étapes à l'infinitif, une action chacune ; résultats attendus observables. Sans adresse donnée, utilise le site par défaut. Le cas sera affiché, puis lancé quand le testeur dira « vas-y ».
 - {"type": "proposer", "url": "https://..."} : analyser un site pour proposer des user stories et leurs critères en Gherkin.
+- {"type": "batrang", "cas": "<code ou identifiant>" (facultatif)} : demander à Batrang des variantes d'un cas, pour y chercher un défaut. Sans "cas", c'est le cas affiché. Les variantes sont montrées au testeur : rien n'est joué.
 
 Règles :
 1. « reponse » : une à trois phrases courtes, en français, avec le ton courtois d'un majordome (vouvoiement), sans tiret cadratin ni liste. Elle sera dite à voix haute : pas de symbole, pas de code.
@@ -83,6 +84,7 @@ Ce que fait l'agent que tu pilotes :
 - Après chaque exécution, il génère trois tests qui se rejouent sans IA : pytest avec Playwright, Robot Framework avec SeleniumLibrary, et un scénario Gherkin en français. Si la page a appelé son API pendant le test, il écrit aussi une collection Postman de ces appels, avec leurs tests, que Newman rejoue en ligne de commande. Un parcours réussi est mémorisé et rejoué sans IA ; si le site change, l'IA répare le parcours.
 - Il applique lui-même les solutions qu'il connaît, en l'annonçant : si un cas reprend une session qui n'est pas encore enregistrée, il lance d'abord le cas qui l'enregistre, puis le cas demandé.
 - Il a un second agent IA : Oracle, l'agent de vision. Quand un résultat ne se vérifie qu'à l'œil (une image, une couleur, une mise en page), le pilote le dit et Oracle regarde la capture d'écran, puis répond conforme ou non conforme, avec ce qu'il voit. Il n'a pas de mains : il ne clique pas, ne saisit rien, n'ouvre aucune adresse. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Son avis est un avis d'IA, signalé comme tel. Décocher la case Oracle interdit tout envoi de capture, pour une application confidentielle.
+- Il a un chasseur de bugs : Batrang. Quand le testeur le demande (bouton « Batrang : chasser les bugs », ou « lance Batrang »), une seconde IA écrit des variantes du cas choisi qui cherchent un défaut (champ vide, valeur limite, donnée invalide, action faite deux fois), puis l'agent les joue une par une. Cette seconde IA ne pilote pas le navigateur et ne voit aucun mot de passe, et ses variantes restent sur le site du cas. Rien ne se joue sans l'accord du testeur : il voit les variantes et leur coût, puis coche celles à jouer. Un défaut trouvé par une variante est une piste, qu'un testeur confirme avant d'ouvrir une anomalie.
 - Quand un test échoue, il rédige la fiche d'anomalie, avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique de Playwright, le diagnostic s'appuie sur des extraits de la documentation officielle, avec leurs liens.
 - À une question technique sur Playwright, Selenium, Robot Framework, Postman, Appium ou pytest-bdd (« comment gérer une iframe ? »), tu réponds à partir de leur documentation officielle, et le lien de la page s'affiche sous ta réponse.
 - Il analyse un site pour proposer des user stories et leurs critères en Gherkin, puis les cas de test d'une user story.
@@ -245,7 +247,9 @@ def check_action(action: object, cases: list[dict], cases_dir: Path, default: st
         if action.get("cas"):
             checked["cas"] = _padded(str(action["cas"]).strip())
         return checked, ""
-    if kind in ("lancer", "selectionner"):
+    if kind == "batrang" and not action.get("cas"):
+        return {"type": "batrang"}, ""  # le cas affiché
+    if kind in ("lancer", "selectionner", "batrang"):
         wanted = str(action.get("cas") or "").strip()
         keys = case_keys(cases)
         case = keys.get(wanted) or keys.get(wanted.upper()) or keys.get(_padded(wanted))

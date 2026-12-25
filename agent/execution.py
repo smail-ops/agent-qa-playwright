@@ -84,7 +84,7 @@ def run_case(
     stop_event: threading.Event | None = None,
     memory: Memory | None = None,
     vision: bool = False,
-    env_path: str | Path = ".env",
+    env_path: str | Path | None = ".env",
     navigateur: str = "chromium",
     appareil: str | None = None,
     sessions_dir: str | Path = SESSIONS,
@@ -95,6 +95,7 @@ def run_case(
     """Lance le navigateur, exécute le cas de test, puis écrit le rapport et les tests générés.
 
     Les mots de passe que les tests générés devront taper sont rangés dans le fichier .env (env_path).
+    env_path None : rien n'y est rangé (une variante de Batrang, écrite par une IA, n'écrit pas dans ce fichier).
     navigateur : chromium, firefox ou webkit ; appareil : un téléphone ou une tablette émulés (voir navigateur.py).
     La session reprise (ligne « Session : ») est chargée avant d'ouvrir la page ; celle à enregistrer
     (« Enregistrer la session : ») est écrite dans sessions_dir si le test réussit.
@@ -139,7 +140,7 @@ def run_case(
                     result.session_saved = None
         finally:
             browser.close()
-    result.secrets = store_secrets(result, env_path)
+    result.secrets = store_secrets(result, env_path) if env_path is not None else {}
     write_script(result)
     write_robot(result)
     write_gherkin(result)

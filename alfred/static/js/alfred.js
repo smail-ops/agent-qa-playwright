@@ -14,6 +14,7 @@ import { Smoke } from "./smoke.js";
 import { Audit } from "./audit.js";
 import { Tension } from "./tension.js";
 import { Synthese } from "./synthese.js";
+import { Batrang } from "./batrang.js";
 import { Propositions } from "./propositions.js";
 import { majBoutonVoix, majRole, Reglages } from "./reglages.js";
 import { Adresses } from "./adresses.js";
@@ -38,6 +39,9 @@ function brancher() {
   $("smoke-lancer").addEventListener("click", () => Smoke.lancer());
   $("smoke-arreter").addEventListener("click", () => Smoke.arreter());
   $("bouton-stabilite").addEventListener("click", testerStabilite);
+  $("bouton-batrang").addEventListener("click", () => Batrang.proposer());
+  $("batrang-fermer").addEventListener("click", () => Batrang.fenetre().close());
+  $("batrang-lancer").addEventListener("click", () => Batrang.lancer());
   $("bouton-audit").addEventListener("click", () => Audit.ouvrir());
   $("audit-fermer").addEventListener("click", () => Audit.fenetre().close());
   $("audit-lancer").addEventListener("click", () => Audit.lancer());
@@ -212,5 +216,5 @@ async function demarrer() {
 }
 
 // Utilisé par les tests de l'interface
-window.Alfred = { comprendre, etat, Propositions, Smoke, Audit, Tension, Synthese, Modele, Adresses, converser, executerAction };
+window.Alfred = { comprendre, executer, etat, Propositions, Smoke, Audit, Tension, Synthese, Batrang, Modele, Adresses, converser, executerAction };
 demarrer();

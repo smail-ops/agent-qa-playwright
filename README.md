@@ -17,6 +17,7 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir ce qui a changé depuis hier | **Audit** : vitesse, API, accessibilité, pannes, aspect des pages | non |
 | Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
+| Chercher les bugs autour d'un cas | **Batrang** : une seconde IA écrit des variantes (champ vide, valeur limite...), l'agent les joue | oui |
 | Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter | non |
 | Partir d'une page blanche | **Proposer** : il lit le site et écrit les user stories et les cas de test | oui |
 
@@ -49,6 +50,8 @@ py -m venv .venv
 ```
 
 Alfred s'ouvre dans ton navigateur. Choisis **CT-00**, puis **Démo sans IA**, et lance la mission.
+
+Envie de le voir trouver un bug ? Choisis **CT-90**, garde **Démo sans IA**, et clique sur **Batrang : chasser les bugs**. Trois variantes se jouent sur le site de démo, et la première trouve un vrai défaut : la commande passe sans code postal.
 
 Pour tester un vrai site avec l'IA, copie `.env.example` en `.env` et colle ta clé Gemini (gratuite) ou Claude (payante). Bloqué ? Le [pas à pas est dans le guide](docs/GUIDE.md#installation-windows).
 

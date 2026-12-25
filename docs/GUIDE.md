@@ -23,6 +23,7 @@ Tout le détail est ici. Pour l'essentiel, le [README](../README.md) suffit.
 - [Smoke test d'un site](#smoke-test-dun-site)
 - [Audit d'un site](#audit-dun-site)
 - [Test de stabilité d'un cas](#test-de-stabilité-dun-cas)
+- [Batrang, le chasseur de bugs](#batrang-le-chasseur-de-bugs)
 - [Test de tension](#test-de-tension)
 - [Le point pour le chef de projet](#le-point-pour-le-chef-de-projet)
 - [Import dans Squash TM](#import-dans-squash-tm)
@@ -858,6 +859,57 @@ Un test qui échoue une fois sur cinq sans raison fait douter de toute la campag
 
 Après un premier passage réussi, les suivants rejouent le parcours mémorisé, sans appel au modèle. Un passage en échec peut demander un diagnostic au modèle.
 
+## Batrang, le chasseur de bugs
+
+Ton cas de test décrit le parcours qui doit marcher. Batrang cherche ce qui casse autour : un champ vide, une valeur limite, une donnée invalide, une action faite deux fois, un ordre inversé.
+
+```
+cas du testeur --(1 appel)--> variantes qui cherchent un défaut --(l'agent, une par une)--> bugs à confirmer
+```
+
+1. Une seconde IA lit ton cas (et sa dernière exécution, pour les vrais libellés de l'application) et écrit des variantes : 5 par défaut, 8 au plus.
+2. Le programme les relit une par une et écarte celles qui sont mal formées ou qui sortent du terrain du cas.
+3. Tu vois les variantes et leur coût. Rien ne se joue sans ton accord.
+4. L'agent joue chaque variante comme un cas ordinaire, et le programme vérifie.
+
+**Ce sont des pistes, pas des certitudes.** Une variante est écrite par une IA : un testeur rejoue le parcours et confirme le défaut avant d'ouvrir une anomalie. Le résultat range donc les variantes en quatre groupes : bug à confirmer, variante à revoir (l'IA met la variante en cause, pas l'application), rien trouvé, sans réponse.
+
+### Dans Alfred
+
+Choisis un cas, puis clique sur « Batrang : chasser les bugs », sous « Lancer la mission » (ou dis « lance Batrang »). La liste à côté règle le nombre de variantes : 3, 5 ou 8.
+
+- Une fenêtre montre les variantes : ce que chacune cherche, ses étapes, ses résultats attendus, et celles que le programme a écartées.
+- Le coût est annoncé avant de lancer : le plafond d'appels au modèle pour les variantes cochées. Par variante, 20 actions, 5 regards d'Oracle (s'il est permis) et 1 diagnostic en cas d'échec.
+- Décoche ce que tu ne veux pas jouer, puis « Lancer la chasse ». Chaque variante est une mission, suivie en direct comme les autres. « Arrêter » arrête aussi les variantes suivantes.
+- À la fin, le cadran affiche le résultat de la chasse, et « Lire la chasse » ouvre sa page dans la fenêtre d'Alfred.
+
+Pour essayer sans clé d'API : choisis CT-90 avec « Démo sans IA ». Trois variantes écrites d'avance se jouent sur le site de démo. La première trouve un vrai défaut de ce site : la commande est enregistrée sans code postal.
+
+### En ligne de commande
+
+```bash
+python -m agent.batrang cas_de_test/CT-11_commande_complete.md
+python -m agent.batrang cas_de_test/CT-11_commande_complete.md --variantes 3 --oui
+python -m agent.batrang cas_de_test/demo/CT-90_demo_tri_et_commande.md --provider scripted --scenario cas_de_test/demo/scenario_batrang_CT-90.json
+```
+
+La commande affiche les variantes et leur coût, demande « Jouer ces 5 variantes ? », puis donne le résultat de chacune et l'adresse de la page de la chasse. `--oui` saute la question, pour une chaîne de livraison. `--sans-oracle` interdit tout envoi de capture. La troisième ligne est la démo sans IA : lance d'abord Alfred, qui sert le site de démo. Code de sortie : 0 aucun défaut trouvé, 1 au moins un bug à confirmer, 2 rien de sûr, 3 la chasse n'a pas pu se faire.
+
+### Les garde-fous, tenus par le code
+
+- **La seconde IA n'a pas la main sur le navigateur.** Elle reçoit un texte et rend du texte.
+- **Une variante reste sur le terrain du cas d'origine**, même si elle écrit une autre adresse : le terrain est lu dans ton cas, jamais dans la variante.
+- **Elle ne voit aucun mot de passe** : elle reçoit le repère « [mot de passe] », que le programme remplace au moment de jouer. Le modèle qui joue ne le voit pas non plus, et il n'est écrit dans aucun fichier de la chasse.
+- **Rien ne se joue sans accord.** Alfred ne joue que les variantes que le programme a relues et que tu viens de cocher. La page n'envoie que leurs numéros.
+- **Ce que tu lis est ce qui sera joué.** Le programme retire des variantes les caractères invisibles (sens d'écriture inversé, caractères sans largeur, commandes de terminal).
+- **Le nombre de variantes est plafonné**, et chacune a la limite d'actions d'un cas ordinaire.
+- **Une chasse n'écrit rien dans ton fichier `.env`.** Le test généré d'une variante lit le mot de passe du cas dans la variable qu'une exécution normale du cas y a rangée.
+- **Rien d'irréversible** n'est demandé à la seconde IA : pas de suppression de compte, pas de changement de mot de passe, pas de paiement. C'est une consigne, pas une garantie : lance Batrang sur un environnement de test.
+
+Une chasse est rangée à part, dans `rapports/batrang/<date>_<cas>/` : `batrang.html` (la page), `batrang.md`, `batrang.json`, et un dossier par variante avec son rapport, ses captures, sa fiche d'anomalie et, si elle a réussi, ses tests générés (un cas négatif prêt à adopter). Ces exécutions ne comptent ni dans le point pour le chef de projet, ni dans l'historique d'un cas, et aucune n'est mémorisée.
+
+Pour un cas du testeur, le résultat attendu fait foi. Pour une variante, non : son résultat attendu est l'hypothèse d'une IA, et le diagnostic a le droit de dire que c'est la variante qui se trompe.
+
 ## Test de tension
 
 Le bouton « Test de tension » répond à une question : combien d'utilisateurs simultanés le site supporte-t-il ? Alfred simule des visiteurs qui ouvrent des pages l'une après l'autre, avec environ une seconde de lecture entre deux pages. Leur nombre monte par paliers : 1, 5, 10, 25, 50, puis 100 au maximum. Aucune IA, donc zéro token.
@@ -1012,6 +1064,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/memoire.py` | mémoire des parcours réussis et rejeu sans IA |
 | `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
+| `agent/batrang.py` | Batrang, le chasseur de bugs : variantes écrites par une seconde IA, relues par le programme, jouées par l'agent ; page de la chasse et commande |
 | `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous |
 | `agent/documentation.py` | recherche dans la documentation officielle de Playwright, Selenium, Robot Framework, Postman, Appium et pytest-bdd : pages choisies, lecture, extraits, sources citées |
 | `agent/execution.py` | exécution complète d'un cas de test, commune à la ligne de commande et à Alfred |

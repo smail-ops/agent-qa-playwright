@@ -409,7 +409,7 @@ class Agent:
         # la mémoire et les tests générés, eux, gardent {unique} (case reste le cas tel qu'il est écrit).
         self.unique = valeur_unique() if contient(case.text) or contient(case.url) else None
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
-        self.case, self.coffre = model_case, Coffre.from_case(model_case.text)
+        self.case, self.coffre = model_case, Coffre.du_cas(model_case)
         self.bornes = Bornes.du_cas(model_case)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
         watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
