@@ -107,8 +107,9 @@ Le PO a sa page à lui, sans la partie technique : la décision, la part des cas
 - Aucune vérification ? Pas de « réussi ».
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
+- Dans la conversation, une adresse que tu n'as pas donnée n'est ni lancée ni analysée : Alfred te la montre et attend ton accord.
 - Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle. Tu peux revoir chaque capture qu'il a reçue.
-- Plus de 1 400 tests automatiques vérifient Alfred lui-même.
+- Plus de 1 500 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 
