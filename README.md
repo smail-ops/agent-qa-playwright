@@ -19,13 +19,15 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
 | Chercher les bugs autour d'un cas | **Batrang** : une seconde IA écrit des variantes (champ vide, valeur limite...), l'agent les joue | oui |
 | Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter | non |
-| Partir d'une page blanche | **Proposer** : il lit le site et écrit les user stories et les cas de test | oui |
+| Partir d'une page blanche | **Proposer** : il lit le site, Oracle regarde ses pages, et il écrit les user stories et les cas de test | oui |
 
 Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
 
 Il règle ses problèmes lui-même. Un résultat qui ne se vérifie qu'à l'œil (une image cassée, une couleur) ? Il le fait regarder par **Oracle**, son second agent IA, au lieu de s'arrêter sur « je ne vois pas l'écran ». Un cas qui reprend une session pas encore enregistrée ? Il lance d'abord le cas qui l'enregistre.
 
-Et quand un test se bloque (trop d'actions, quota épuisé, réseau coupé, clic qui échoue), il dit ce qui a coincé et **propose une solution**. Tu cliques sur « Appliquer », il relance avec le bon réglage.
+Et quand un test se bloque (trop d'actions, quota épuisé, réseau coupé, clic qui échoue), il dit ce qui a coincé et **propose une solution**. Tu cliques sur « Appliquer », il relance avec le bon réglage. Si le site ne s'ouvre pas, il s'arrête tout de suite, sans appeler l'IA, et te dit quoi vérifier.
+
+Une mise à jour installée ? Alfred l'annonce, et le bouton « Redémarrer » la charge sans passer par le terminal.
 
 ## Essaie-le en 5 minutes, sans clé d'API
 
@@ -103,8 +105,8 @@ Sur plusieurs jours, la même page montre la tendance, les cas dont le verdict c
 - Aucune vérification ? Pas de « réussi ».
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
-- Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle.
-- Plus de 800 tests automatiques vérifient Alfred lui-même.
+- Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle. Tu peux revoir chaque capture qu'il a reçue.
+- Plus de 1 200 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 

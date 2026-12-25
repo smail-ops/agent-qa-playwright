@@ -104,7 +104,7 @@ Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
 - **Bandeau de cookies accepté sans IA** : seul le bouton qui accepte un bandeau de cookies est cliqué par le programme. Un bouton « Accepter » hors d'un tel bandeau ne l'est jamais, et un cas de test qui porte sur le bandeau (le refuser, vérifier qu'il s'affiche) le laisse au modèle.
 - **Publicités bloquées** : les requêtes des régies publicitaires (Google, Amazon, Criteo, Taboola...) sont bloquées, pour l'agent comme pour les tests générés. Une publicité plein écran couvrirait la page sans rien dire du site testé. Le rapport compte les requêtes bloquées.
 - **Fenêtres JavaScript tracées** : une fenêtre d'alerte ou de confirmation reçoit OK, sauf consigne contraire du modèle (action `dialog`), et son message est noté dans le rapport. Les tests générés lui font la même réponse, après avoir vérifié son message.
-- **Oracle encadré** : l'agent de vision n'a pas de mains et ne reçoit que la capture, données personnelles cachées, avec la phrase à vérifier. Son avis (`check_visual`) est marqué comme un avis dans le rapport, n'est pas rejoué par les tests générés (il y figure comme « à automatiser ») et un parcours qui en dépend n'est pas mémorisé. Voir [Oracle](#oracle).
+- **Oracle encadré** : l'agent de vision n'a pas de mains et ne reçoit que la capture, données personnelles cachées, avec la phrase à vérifier (ou la capture seule, quand il regarde une page pendant l'analyse d'un site). Son avis (`check_visual`) est marqué comme un avis dans le rapport, n'est pas rejoué par les tests générés (il y figure comme « à automatiser ») et un parcours qui en dépend n'est pas mémorisé. Voir [Oracle](#oracle).
 - **Conversation contrôlée** : quand on parle librement à Alfred, le modèle ne peut que proposer une action d'une liste fermée (lancer, afficher, arrêter, ouvrir un fichier, rédiger un cas, analyser un site). Le programme vérifie que le cas existe et que l'adresse est valide, et la réponse lue à voix haute ne contient jamais un mot de passe.
 - **Sources contrôlées** : pour une question sur Playwright, Selenium, Robot Framework, Postman, Appium ou pytest-bdd, ou pour une erreur technique, le programme lit lui-même des pages officielles, choisies dans une liste fermée, et n'envoie au modèle que des extraits numérotés. Les liens affichés sont ceux des extraits que le modèle a cités : il ne peut ni inventer une source, ni citer une page qu'il n'a pas reçue, et une adresse écrite dans sa réponse est retirée.
 - **Propositions relues** : les user stories et les cas proposés par l'IA sont contrôlés (format, mots-clés Gherkin, étapes, résultats attendus), rien n'est enregistré sans l'accord du testeur, et le mot de passe du compte de test n'est jamais envoyé au modèle.
@@ -297,6 +297,8 @@ Les champs d'adresse (smoke test, audit, test de tension, propositions, « Site 
 python -m alfred
 ```
 
+`python -m alfred` lance d'abord un veilleur, qui lance Alfred et le relance quand la page le demande (bouton « Redémarrer »). Si le veilleur disparaît (fenêtre fermée), Alfred s'arrête aussi : rien ne reste à tourner derrière. Un seul veilleur par lancement : un Alfred lancé par un veilleur n'en lance jamais d'autre.
+
 Tu peux aussi double-cliquer sur `Alfred.command` (Mac) ou sur `Alfred.bat` (Windows), à la racine du projet. La page s'ouvre toute seule sur http://127.0.0.1:8765. Alfred sert aussi le site de démo : les cas de démo (CT-00 et CT-90 à CT-98) fonctionnent avec le moteur « Démo sans IA », sans clé d'API.
 
 ### Alfred en application Mac
@@ -318,12 +320,13 @@ Copiée ailleurs (dans Applications, par exemple), l'application retrouve le pro
 - **La mémoire** : un cas déjà réussi affiche « Parcours en mémoire ». La mission suivante le rejoue sans IA (les étapes rejouées portent la mention « Mémoire »), et Alfred annonce s'il doit réparer le parcours. La case « Ignorer la mémoire » refait tout avec l'IA.
 - **L'analyse des échecs** : quand un test échoue, Alfred annonce le diagnostic de l'IA (bug de l'application, problème du test ou de l'environnement) et le bouton « Fiche d'anomalie » ouvre la fiche mise en forme ; « Copier le texte » donne son Markdown, pour un ticket.
 - **Écrire un cas de test** directement dans la page, le lancer, puis l'enregistrer dans `cas_de_test/`.
-- **Proposer des user stories et des tests** : Alfred analyse un site et propose des user stories (critères en Gherkin), ou rédige les cas de test d'une user story, tapée ou dictée. Voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test).
-- **Oracle** : la case « Oracle », cochée au départ, laisse l'agent de vision regarder l'écran quand un résultat se vérifie à l'œil. Décochée, aucune capture ne part à l'IA, et Alfred s'en souvient. C'est le seul réglage qui touche à l'écran.
+- **Proposer des user stories et des tests** : Alfred analyse un site, Oracle en regarde les pages, et il propose des user stories (critères en Gherkin), ou rédige les cas de test d'une user story, tapée ou dictée. Voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test).
+- **Oracle** : la case « Oracle », cochée au départ, laisse l'agent de vision regarder l'écran quand un résultat se vérifie à l'œil. Décochée, aucune capture ne part à l'IA, et Alfred s'en souvient. Les deux cases qui touchent à l'écran portent son nom : celle des missions, et celle de l'analyse d'un site.
 - **Le navigateur et l'appareil** : deux listes choisissent le navigateur (Chromium, Firefox, WebKit) et le téléphone ou la tablette à émuler. Alfred s'en souvient d'une visite à l'autre, et une phrase libre peut les choisir : « lance le cas 3 sur Firefox », « lance-le sur un iPhone ».
 - **Relancer les tests en échec** : « relance les tests en échec » relance, l'un après l'autre, chaque cas dont la dernière exécution n'a pas réussi, puis Alfred annonce le bilan de la série. « Arrête » interrompt la série.
 - **La reconnaissance du maître** : au démarrage, Alfred se présente et salue son maître à voix haute, avec la voix du Mac. Sous Windows, il le fait à ton premier clic dans la page, avec la voix du navigateur. Au premier lancement sur un ordinateur, il demande ton prénom et l'enregistre dans le `.env` de cet ordinateur (`ALFRED_MAITRE`) : chaque installation connaît son maître. `--silencieux` coupe la salutation, `ALFRED_VOIX` choisit la voix.
-- **Réglages** : changer le prénom, et la voix utilisée dans la page.
+- **Mise à jour et redémarrage** : quand une mise à jour est installée pendant qu'Alfred tourne, un bandeau l'annonce et le bouton « Redémarrer » la charge, sans retaper la commande. La page revient toute seule. Pas de redémarrage pendant une mission.
+- **Réglages** : changer le prénom et la voix utilisée dans la page, lire la version d'Alfred, et le redémarrer.
 
 ### Parler librement à Alfred
 
@@ -445,7 +448,7 @@ Les tests générés font de même : `storage_state` dans le test pytest, les mo
 
 L'agent peut aussi préparer les tests. Dans Alfred, le bouton « Proposer des user stories et des tests » ouvre deux parcours :
 
-1. **À partir d'un site** : Alfred ouvre l'adresse, parcourt quelques pages du même site (5 au plus) et relève les titres, les champs, les listes, les boutons, les liens et le texte visible. Ce relevé est fait par le programme, sans IA. Le modèle le reçoit ensuite, en texte, sans capture d'écran, et propose de 3 à 6 **user stories** (« En tant que..., je veux..., afin de... »), classées par priorité, chacune avec ses **critères d'acceptation en Gherkin**. Une seule requête au modèle.
+1. **À partir d'un site** : Alfred ouvre l'adresse, parcourt quelques pages du même site (5 au plus) et relève les titres, les champs, les listes, les boutons, les liens et le texte visible. Ce relevé est fait par le programme, sans IA. Oracle regarde ensuite chaque page, une requête par page, et dit ce qui se voit et que le relevé ne dit pas : images, mise en page, états visibles. Le modèle qui rédige reçoit le tout en texte, sans capture d'écran, et propose de 3 à 6 **user stories** (« En tant que..., je veux..., afin de... »), classées par priorité, chacune avec ses **critères d'acceptation en Gherkin**. Une requête pour rédiger.
 2. **À partir d'une user story** (proposée par Alfred, tapée ou dictée) : le modèle rédige de 2 à 5 **cas de test** au format des fichiers CT, le cas nominal d'abord, puis les cas d'erreur et les limites. Une requête de plus.
 
 On coche les propositions à garder. Une user story devient un fichier `cas_de_test/US-xx_....feature`, dont chaque scénario se lance comme un cas de test. Un cas devient `cas_de_test/CT-xx_....md`, avec le prochain numéro libre.
@@ -454,7 +457,14 @@ On coche les propositions à garder. Une user story devient un fichier `cas_de_t
 
 Pendant l'analyse, rien n'est modifié sur le site : seuls les liens du même site sont suivis, jamais ceux qui pourraient déconnecter, supprimer ou payer, et aucun bouton n'est cliqué. Pour voir les pages réservées aux utilisateurs, on peut donner un **compte de test** : Alfred remplit le formulaire de connexion de la première page. Le mot de passe sert uniquement à cette connexion : il n'est ni envoyé au modèle, ni affiché, ni enregistré. Comme le modèle ne le connaît pas, il écrit `<mot de passe>` dans ses propositions (à compléter dans le fichier), sauf si le site l'affiche en clair, comme SauceDemo.
 
-Le moteur « Démo sans IA » rejoue des réponses enregistrées pour le site de démo local : de quoi essayer sans clé d'API.
+**Oracle pendant l'analyse.** La case « Oracle regarde les pages », cochée au départ, envoie à Oracle la capture de chaque page analysée : une requête de plus par page (5 au plus), environ 1 300 tokens d'image chacune. Il en tire quelques constats (« trois cartes produit sur une ligne, chacune avec une photo »), qui rejoignent le relevé : les user stories peuvent alors proposer des critères qui se vérifient à l'œil.
+
+- Les garde-fous sont ceux d'un test : Oracle n'a pas de mains, il ne reçoit que la capture, et les données personnelles comme le mot de passe du compte de test y sont sous un rectangle noir.
+- Sous le bilan, « Ce qu'Oracle a vu » liste ses constats page par page, avec la capture exacte qu'il a reçue : ce qui part à l'IA reste vérifiable.
+- Case décochée (application confidentielle), aucune capture n'est prise : l'analyse se fait sur le texte des pages. Alfred s'en souvient.
+- Si Oracle ne répond pas (quota, réseau), l'analyse continue en texte, et le dit.
+
+Le moteur « Démo sans IA » rejoue des réponses enregistrées pour le site de démo local : de quoi essayer sans clé d'API. Il ne regarde pas les pages.
 
 En ligne de commande, les propositions sont écrites dans un dossier `propositions/` (exclu de Git), à relire avant de les déplacer dans `cas_de_test/` :
 
@@ -463,7 +473,7 @@ python -m agent.propositions https://www.saucedemo.com/ --identifiant standard_u
 python -m agent.propositions https://www.saucedemo.com/ --user-story "En tant que client, je veux trier les produits par prix, afin de trouver le moins cher."
 ```
 
-Avec `--identifiant`, le mot de passe est demandé sans s'afficher à l'écran (il n'apparaît pas non plus dans l'historique du terminal).
+Avec `--identifiant`, le mot de passe est demandé sans s'afficher à l'écran (il n'apparaît pas non plus dans l'historique du terminal). `--sans-oracle` interdit à Oracle de regarder les pages : aucune capture ne part à l'IA.
 
 ## Oracle
 
@@ -479,7 +489,7 @@ Les garde-fous d'Oracle sont tenus par le code, pas par une consigne :
 - **Il n'a pas de mains.** De sa réponse, le programme ne garde que deux champs, « conforme » et « constat ». Il ne clique pas, ne saisit rien, n'ouvre aucune adresse.
 - **Il ne reçoit que la capture et la phrase à vérifier** : ni le cas de test, ni l'historique, ni un mot de passe.
 - **Sur la capture**, les données personnelles que le texte envoyé au modèle masque (e-mails, téléphones, cartes, IBAN, noms et adresses, mots de passe du cas) sont sous un rectangle noir, sauf celles que le cas de test donne lui-même.
-- **Cinq regards au plus par test.**
+- **Cinq regards au plus par test**, et un par page pendant l'analyse d'un site (cinq pages au plus).
 - **Un réglage l'interdit** : la case « Oracle » d'Alfred décochée, ou `--sans-oracle`. Aucune capture ne part alors à l'IA, et un résultat qui ne se vérifie qu'à l'œil laisse le test « Bloqué », en le disant. C'est le réglage d'une application confidentielle.
 
 Oracle reçoit la page entière quand elle tient dans une capture lisible (3 200 pixels de haut au plus), sinon ce qui est à l'écran. S'il ne peut pas trancher, le pilote fait défiler la page et redemande.
@@ -494,7 +504,7 @@ CLAUDE_ORACLE_MODEL=claude-sonnet-5-6
 
 Haiku pilote, Sonnet regarde : un seul appel par regard, donc un petit surcoût pour un œil plus sûr. `GEMINI_ORACLE_MODEL` fait de même avec Gemini. Sans ce réglage, Oracle est le modèle du pilote. Dans Alfred, la liste « Oracle », sous celle du modèle, écrit cette ligne pour toi.
 
-**Oracle est le seul œil.** Le pilote ne reçoit jamais de capture d'écran, et l'analyse d'un site n'en envoie pas non plus : « Oracle interdit » veut donc dire, sans exception, qu'aucune capture ne part à l'IA. L'ancienne option `--vision` et le réglage `AGENT_VISION` n'existent plus : une commande qui les porte encore se lance, et le dit.
+**Oracle est le seul œil.** Le pilote ne reçoit jamais de capture d'écran, et le modèle qui rédige les user stories non plus : pendant l'analyse d'un site, c'est encore Oracle qui regarde les pages (voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test)). « Oracle interdit » veut donc dire, sans exception, qu'aucune capture ne part à l'IA. L'ancienne option `--vision` et le réglage `AGENT_VISION` n'existent plus : une commande qui les porte encore se lance, et le dit.
 
 Le cas **CT-16** montre l'intérêt d'un regard : avec l'utilisateur `problem_user`, SauceDemo affiche la même photo pour tous les produits, un défaut invisible dans le texte de la page.
 
@@ -818,6 +828,7 @@ Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** 
 
 | Pépin | Ce qu'Alfred propose | Bouton « Appliquer » |
 |---|---|---|
+| Le site ne s'ouvre pas : connexion refusée, nom introuvable, pas de connexion, délai dépassé, certificat refusé | ce qui règle vraiment le problème : démarrer l'application ou corriger le port, vérifier l'adresse ou connecter le VPN, vérifier la connexion. Jamais de pause ni d'autre moteur : le modèle n'y est pour rien | seulement « relancer », après un délai dépassé |
 | Nombre maximal d'actions atteint | relancer avec le double (80 au plus) | oui |
 | Quota du jour épuisé, ou demande déclinée par le modèle | relancer avec l'autre moteur, s'il a une clé | oui |
 | Quota par minute resté dépassé malgré les pauses | relancer : l'agent patiente de nouveau si le quota le demande | oui |
@@ -830,6 +841,8 @@ Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** 
 | PASS conclu sans aucune vérification | relancer ; ou écrire un résultat attendu, si le cas n'en a pas | selon le cas |
 | Session introuvable | lancer d'abord le cas qui l'enregistre. Alfred le fait seul quand il le trouve (voir [Données uniques et sessions](#données-uniques-et-sessions)) | non |
 | Navigateur absent | la commande `python -m playwright install` qui l'installe | non, à copier |
+
+**Quand le site ne s'ouvre pas**, l'agent s'arrête à la première étape, sans appeler l'IA : il ne joue ni le parcours en mémoire ni la suite du cas sur une page vide. Le test est « Bloqué », et marqué à relancer : ce n'est pas un verdict sur l'application. Pas de fiche d'anomalie, et le point pour le chef de projet ne le compte ni comme un échec ni comme un changement de verdict.
 
 Pour le reste, l'encadré reprend le conseil du diagnostic de l'IA, déjà rédigé pour la fiche d'anomalie, avec l'étiquette « Avis de l'IA ». Cela ne coûte aucun appel de plus. Et quand rien n'est reconnu et qu'il n'y a pas d'avis, Alfred propose au moins de relancer en montrant la fenêtre du navigateur, pour voir où l'agent bute.
 
@@ -1098,7 +1111,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/__main__.py` | ligne de commande |
 | `agent/testcase.py` | lecture du cas de test en Markdown |
 | `agent/user_stories.py` | user stories, fichiers Gherkin (.feature) et leurs scénarios lancés comme des cas de test |
-| `agent/analyse.py` | analyse d'un site sans IA : pages, champs, boutons, liens, connexion avec un compte de test |
+| `agent/analyse.py` | analyse d'un site sans IA : pages, champs, boutons, liens, connexion avec un compte de test, et la capture masquée de chaque page pour Oracle |
 | `agent/propositions.py` | user stories et cas de test proposés par le modèle, contrôle et enregistrement |
 | `agent/browser.py` | observation de la page et exécution des actions et des vérifications Playwright |
 | `agent/actions.py` | liste des actions possibles et validation de la réponse JSON du modèle |
@@ -1116,8 +1129,9 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
 | `agent/batrang.py` | Batrang, le chasseur de bugs : variantes écrites par une seconde IA, relues par le programme, jouées par l'agent ; page de la chasse et commande |
-| `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous |
+| `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous, et son regard sur les pages pendant l'analyse d'un site |
 | `agent/solutions.py` | solutions en cas de pépin : les pépins reconnus par le programme, ce qu'il propose pour chacun, la commande qui l'applique |
+| `agent/site.py` | le site ne s'ouvre pas : la panne reconnue à l'ouverture, sans IA (connexion refusée, nom introuvable, délai, certificat) |
 | `agent/documentation.py` | recherche dans la documentation officielle de Playwright, Selenium, Robot Framework, Postman, Appium et pytest-bdd : pages choisies, lecture, extraits, sources citées |
 | `agent/execution.py` | exécution complète d'un cas de test, commune à la ligne de commande et à Alfred |
 | `agent/report.py` | rapport Markdown |
@@ -1150,13 +1164,14 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `cas_de_test/terrain/` | campagne terrain : 20 cas sur cinq sites, et `campagne.md`, leurs verdicts attendus |
 | `cas_de_test/jamais_vus/` | campagne « jamais vus » : 10 cas sur 10 sites inconnus, et `campagne_jamais_vus.md`, leurs verdicts attendus |
 | `cas_de_test/non_regression/` | cas qui ont révélé un défaut, rejoués pour vérifier qu'il ne revient pas |
-| `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections |
+| `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections, mise à jour installée |
+| `alfred/relance.py` | le veilleur : il lance Alfred et le relance quand la page demande un redémarrage |
 | `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
 | `alfred/narration.py` | phrases affichées et prononcées par Alfred |
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
 | `alfred/static/index.html` | la structure de la page et de ses fenêtres |
 | `alfred/static/css/` | l'apparence, en trois feuilles : la page, le poste d'Alfred, les fenêtres |
-| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js` (la fenêtre des fichiers générés), `couleurs.js` (les couleurs du code qu'elle affiche), `commandes.js`, `conversation.js`, `reglages.js`, `adresses.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`, `batrang.js`) |
+| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js` (la fenêtre des fichiers générés), `couleurs.js` (les couleurs du code qu'elle affiche), `commandes.js`, `conversation.js`, `reglages.js`, `adresses.js`, `redemarrage.js` (mise à jour installée, redémarrage), et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`, `batrang.js`) |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
 | `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
@@ -1168,6 +1183,8 @@ Pour un test qui se bloque, Alfred propose lui-même la solution, sous le verdic
 | Message | Solution |
 |---|---|
 | `Clé GEMINI_API_KEY absente` | le fichier `.env` manque ou la clé n'est pas collée après `GEMINI_API_KEY=` |
+| `Une mise à jour d'Alfred est installée` | les fichiers d'Alfred ont changé depuis son démarrage : clique sur « Redémarrer », la page revient toute seule. Sans ce bouton (Alfred lancé sans son veilleur), ferme-le puis relance-le |
+| `Alfred n'est pas revenu` | le redémarrage n'a pas abouti : regarde la fenêtre du terminal, puis relance Alfred à la main |
 | `Erreur API 404` | le modèle a été retiré : indique un modèle disponible dans `GEMINI_MODEL`, par exemple `gemini-3.8-flash` (liste sur Google AI Studio) |
 | `La réponse du modèle est inutilisable` | le modèle a répondu dans un format inattendu (cela arrive avec les petits modèles) : relance la proposition, ou change de modèle |
 | `Erreur API 429` ou `quota du jour épuisé` | quota de l'offre gratuite atteint. Quand Google indique un délai, l'agent patiente tout seul (3 fois au plus). Si c'est le quota du jour, il s'arrête et donne l'heure de renouvellement : en attendant, change de modèle avec `GEMINI_MODEL` dans `.env`, rejoue les cas déjà en mémoire ou utilise la démo sans IA |
@@ -1234,6 +1251,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.15** : Oracle regarde les pages pendant l'analyse d'un site, et ses constats rejoignent le relevé (voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test)). Un site qui ne s'ouvre pas arrête le test tout de suite, avec la solution qui convient. Et Alfred se redémarre depuis sa page pour charger une mise à jour.
 
 **Nouveau en version 0.14** : les solutions en cas de pépin. À la fin d'une mission bloquée ou en échec, Alfred dit ce qui a coincé et ce qu'il propose, avec un bouton « Appliquer » quand un réglage de la relance suffit (voir [Les solutions en cas de pépin](#les-solutions-en-cas-de-pépin)).
 
