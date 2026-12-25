@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 
+from agent import fichier_env
 from agent.oracle import MODELES as CLES_ORACLE  # CLAUDE_ORACLE_MODEL, GEMINI_ORACLE_MODEL
 
 CLES = {"claude": "CLAUDE_MODEL", "gemini": "GEMINI_MODEL"}
@@ -47,12 +48,9 @@ def enregistrer(moteur: str, modele: str, env_path: Path, role: str = "pilote") 
     comme_le_pilote = role == "oracle" and not modele
     if not comme_le_pilote and not NOM.fullmatch(modele):
         raise ValueError("Nom de modèle invalide : lettres minuscules, chiffres, points et tirets.")
-    lignes = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-    lignes = [ligne for ligne in lignes if not ligne.startswith(f"{cle}=")]
+    fichier_env.definir(env_path, cle, None if comme_le_pilote else modele)  # sous verrou, d'un seul geste
     if comme_le_pilote:
         os.environ.pop(cle, None)
     else:
-        lignes.append(f"{cle}={modele}")
         os.environ[cle] = modele
-    env_path.write_text("\n".join(lignes) + "\n", encoding="utf-8")
     return modele

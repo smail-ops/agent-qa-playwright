@@ -21,6 +21,8 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from agent import fichier_env
+
 ENV_KEY = "ALFRED_MAITRE"
 CREATEUR = "Smail Zaich"  # auteur du projet (voir le fichier LICENSE)
 VOICE_KEY = "ALFRED_VOIX"  # nom d'une voix du Mac, ou « off » pour la couper
@@ -49,10 +51,7 @@ def enregistrer(nom: str, env_path: Path) -> str:
     nom = " ".join(str(nom).split())
     if not NAME_PATTERN.fullmatch(nom):
         raise ValueError("Indiquez un prénom de 1 à 40 lettres (espaces, apostrophes et traits d'union acceptés).")
-    lignes = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-    lignes = [ligne for ligne in lignes if not ligne.startswith(f"{ENV_KEY}=")]
-    lignes.append(f"{ENV_KEY}={nom}")
-    env_path.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    fichier_env.definir(env_path, ENV_KEY, nom)  # sous verrou, d'un seul geste : aucune autre ligne ne se perd
     os.environ[ENV_KEY] = nom
     return nom
 

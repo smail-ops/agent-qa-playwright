@@ -13,12 +13,15 @@ Un même mot de passe sur un même site garde le même nom d'un cas de test à l
 
 from __future__ import annotations
 
+import io
 import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+from . import fichier_env
 
 if TYPE_CHECKING:
     from .actions import Action
@@ -154,13 +157,13 @@ def site_name(url: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "_", host.upper()).strip("_") or "SITE"
 
 
-def _read_env(env_path: Path) -> dict[str, str]:
-    """Les variables MOT_DE_PASSE_* du fichier .env, comme les lit python-dotenv."""
+def _variables(texte: str) -> dict[str, str]:
+    """Les variables MOT_DE_PASSE_* du contenu d'un fichier .env, comme les lit python-dotenv."""
     try:
         from dotenv import dotenv_values
 
-        values = dotenv_values(env_path, interpolate=False) if env_path.exists() else {}
-    except (OSError, ImportError):
+        values = dotenv_values(stream=io.StringIO(texte), interpolate=False) if texte else {}
+    except ImportError:
         values = {}
     return {name: value for name, value in values.items() if name.startswith(ENV_PREFIX) and value is not None}
 
@@ -176,32 +179,39 @@ def store(url: str, coffre: Coffre, placeholders: list[str], env_path: Path | st
 
     Renvoie repère -> nom de la variable. Un mot de passe déjà rangé pour ce site garde son nom.
     """
-    env_path = Path(env_path)
-    existing = _read_env(env_path)
     base = ENV_PREFIX + site_name(url)
-    names, added = {}, []
-    for placeholder in placeholders:
-        value = coffre.secrets.get(placeholder)
-        if value is None:
-            continue
-        name = next((key for key, known in existing.items() if known == value and (key == base or key.startswith(base + "_"))),
-                    None)
-        if name is None:
-            name, index = base, 2
-            while name in existing:
-                name, index = f"{base}_{index}", index + 1
-            existing[name] = value
-            added.append(_env_line(name, value))
-        names[placeholder] = name
-        os.environ.setdefault(name, value)  # les tests générés peuvent tourner tout de suite
-    if added:
-        try:
-            before = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
-            header = "" if ENV_PREFIX in before else "# Mots de passe de test, lus par les tests générés (jamais écrits dans les tests)\n"
-            separator = "" if not before or before.endswith("\n") else "\n"
-            env_path.write_text(before + separator + header + "\n".join(added) + "\n", encoding="utf-8")
-        except OSError:
-            pass  # dossier protégé : les tests générés demanderont la variable
+    names: dict[str, str] = {}
+
+    def ranger(before: str) -> str:
+        """Le contenu du .env avec les mots de passe qui manquent. Les noms se choisissent ici, sous le verrou du
+        fichier : deux missions qui finissent ensemble ne prennent pas le même."""
+        existing, added = _variables(before), []
+        names.clear()
+        for placeholder in placeholders:
+            value = coffre.secrets.get(placeholder)
+            if value is None:
+                continue
+            name = next((key for key, known in existing.items()
+                         if known == value and (key == base or key.startswith(base + "_"))), None)
+            if name is None:
+                name, index = base, 2
+                while name in existing:
+                    name, index = f"{base}_{index}", index + 1
+                existing[name] = value
+                added.append(_env_line(name, value))
+            names[placeholder] = name
+            os.environ.setdefault(name, value)  # les tests générés peuvent tourner tout de suite
+        if not added:
+            return before
+        header = "" if ENV_PREFIX in before else "# Mots de passe de test, lus par les tests générés (jamais écrits dans les tests)\n"
+        separator = "" if not before or before.endswith("\n") else "\n"
+        return before + separator + header + "\n".join(added) + "\n"
+
+    try:
+        fichier_env.changer(Path(env_path), ranger)
+    except OSError:  # dossier protégé, fichier illisible : les tests générés demanderont la variable
+        if not names:
+            ranger("")
     return names
 
 
