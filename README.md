@@ -110,7 +110,7 @@ Le PO a sa page à lui, sans la partie technique : la décision, la part des cas
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
 - Dans la conversation, une adresse que tu n'as pas donnée n'est ni lancée ni analysée : Alfred te la montre et attend ton accord.
 - Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle. Tu peux revoir chaque capture qu'il a reçue.
-- Plus de 1 600 tests automatiques vérifient Alfred lui-même.
+- Plus de 1 700 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 
@@ -146,6 +146,8 @@ Les cas ratés venaient d'Alfred : des boutons qu'il ne voyait pas, une longue p
 [Le détail, cas par cas](docs/GUIDE.md#la-campagne--jamais-vus-).
 
 Ces mesures datent d'avant la version 0.19, qui exige une preuve pour chaque résultat attendu. Elles sont à refaire avec cette règle.
+
+« 0 réussi à tort » ne repose ici que sur six cas dont la bonne réponse est un échec : c'est peu. Une troisième campagne, [« pièges »](cas_de_test/pieges/campagne_pieges.md), en ajoute quinze, sur un site de démo où les défauts sont semés exprès. Elle n'a pas encore été mesurée avec un modèle.
 
 ## Ses limites
 

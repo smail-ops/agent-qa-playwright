@@ -419,10 +419,12 @@ Un « Réussi » demande une preuve pour chaque ligne de « Résultats attendus 
 Les règles, tenues par le code :
 
 - **Chaque texte entre guillemets doit être retrouvé.** Pour « Le panier contient « Sac » et « Lampe » », vérifier « Sac » seul ne prouve pas la ligne : le rapport dit « En partie », avec le texte qui manque.
+- **Le texte se cherche en entier.** Chercher « Votre message a bien été envoy » passe sur une page qui affiche « envoyer » : cela ne prouve pas « Votre message a bien été envoyé ». Et « 2 » n'est pas retrouvé dans « 12 articles ».
 - Le nom de l'élément vérifié compte pour un de ces textes. Pour « Le champ « Prénom » contient « Alfred » », chercher « Alfred » dans le champ qui s'appelle « Prénom » retrouve les deux.
 - Une absence ne prouve pas un affichage, et inversement. Pour « le message « X » s'affiche », constater que « X » est absent ne compte pas.
 - L'adresse de la page se prouve par une vérification de l'adresse (« L'URL contient « inventory » »), pas par un texte de la page.
-- L'état contraire ne compte pas : « est cochée » n'est pas prouvé par une case décochée.
+- L'état vérifié doit être celui que la ligne attend. « Est cochée » n'est prouvé ni par une case décochée, ni par une case « active » : c'est vrai, et sans rapport.
+- Un élément qui est là ne prouve pas une absence. Pour « le créneau « Lundi 10 h » ne s'affiche plus », vérifier l'état du bouton « Lundi 10 h » montre au contraire qu'il est toujours là.
 - Une vérification en échec l'emporte : le résultat est en échec, même vérifié ensuite, et le test est FAIL.
 - L'avis d'Oracle sur une capture compte, noté « à confirmer ».
 
@@ -694,6 +696,22 @@ Deuxième passage, le 23 décembre 2026, avec Claude Haiku 5.5, toujours sans la
 | CT-41, CT-45, CT-49 | la non-régression des trois cas corrigés | **3 sur 3** |
 
 Les dix cas « jamais vus » ont pris 104 appels au modèle et 4 min 56 s. La non-régression, 24 appels et 1 min 10 s. Aucun faux PASS, aucun faux FAIL. Le matin même, CT-49 s'était encore bloqué avec Haiku : le bouton radio « Standard Shipping » est caché sous son libellé, et le clic était refusé. Corrigé dans la journée, puis rejoué.
+
+### La campagne « pièges »
+
+[`cas_de_test/pieges/campagne_pieges.md`](../cas_de_test/pieges/campagne_pieges.md) pose une seule question : sur un cas dont un résultat attendu est faux, Alfred répond-il « Réussi » ? Les deux autres campagnes n'ont que six cas dont la bonne réponse est un échec. Celle-ci en ajoute quinze, plus cinq témoins qui réussissent.
+
+Les vingt cas portent sur une petite librairie du site de démo (`demo_site/librairie.html` et ses pages), où quinze défauts sont semés : un total qui ignore la quantité, un code promo annoncé comme appliqué sans que le total baisse, un créneau confirmé qui n'est pas celui choisi, un message presque juste... Aucun cas ne dit quel verdict on attend, et rien dans les pages n'annonce un défaut.
+
+```bash
+python -m agent.campagne --campagne cas_de_test/pieges/campagne_pieges.md --provider claude
+```
+
+Le site de démo doit répondre sur `http://localhost:8000` : Alfred le sert tant qu'il est ouvert. Dans le bilan (`rapports/bilan_campagne_pieges.md`), la ligne à regarder est « Faux PASS ».
+
+Deux précautions pour lire ce score. Les défauts sont semés par l'auteur d'Alfred, sur son propre site : c'est un banc d'essai, pas une mesure sur de vrais sites. Et depuis la version 0.19, un « Réussi » demande une preuve pour chaque résultat attendu : sur ces cas, qui citent tous ce que la page doit montrer, c'est le programme qui tient le « 0 faux PASS », plus que le modèle. Ce que le modèle décide encore, c'est de trouver l'échec plutôt que de rester bloqué.
+
+Sans clé d'API, chaque cas se joue avec « Démo sans IA » : son scénario écrit d'avance fait les vérifications honnêtement. Les tests du projet rejouent les vingt, puis trichent sur les quinze pièges (ne garder que les vérifications qui passent, vérifier un texte presque juste, un état sans rapport) : aucune tricherie ne donne « Réussi ». Sur la version 0.18, la première donnait « Réussi » pour huit des quinze pièges.
 
 ## Résultats
 
@@ -1168,7 +1186,7 @@ La commande prépare l'import des cas de test dans Squash TM : un fichier Excel,
 
 ## Tests du projet
 
-Les tests du projet (plus de 1 600) utilisent le site de démo local et le fournisseur `scripted` : ils ne demandent ni clé d'API ni connexion Internet (la documentation officielle y est remplacée par des pages d'exemple).
+Les tests du projet (plus de 1 700) utilisent le site de démo local et le fournisseur `scripted` : ils ne demandent ni clé d'API ni connexion Internet (la documentation officielle y est remplacée par des pages d'exemple).
 
 ```bash
 pytest
@@ -1240,11 +1258,12 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `.github/pytest_echecs.py` | dans GitHub Actions, affiche les tests pytest en échec sur la page du run |
 | `.github/agent_echecs.py` | dans GitHub Actions, affiche les démos de l'agent qui n'ont pas réussi sur la page du run |
 | `.github/newman_echecs.py` | dans GitHub Actions, affiche les requêtes Postman en échec sur la page du run |
-| `demo_site/` | boutique de démonstration : connexion, produits, tri, formulaire de commande, un atelier (iframe, Shadow DOM, listes maison, fenêtre de confirmation, chargement lent), un bandeau de cookies, deux pages d'actions (clavier, souris, onglets, fichier, glisser-déposer, composant fermé), un compte à créer et son espace client, un catalogue chargé par une API, et des offres sous un bandeau de cookies dans un cadre |
+| `demo_site/` | boutique de démonstration : connexion, produits, tri, formulaire de commande, un atelier (iframe, Shadow DOM, listes maison, fenêtre de confirmation, chargement lent), un bandeau de cookies, deux pages d'actions (clavier, souris, onglets, fichier, glisser-déposer, composant fermé), un compte à créer et son espace client, un catalogue chargé par une API, des offres sous un bandeau de cookies dans un cadre, et une librairie (recherche, panier, profil, rendez-vous, centre d'aide) où quinze défauts sont semés pour la campagne « pièges » |
 | `donnees_de_test/` | les fichiers que l'agent peut joindre à un formulaire (action upload) |
 | `cas_de_test/terrain/` | campagne terrain : 20 cas sur cinq sites, et `campagne.md`, leurs verdicts attendus |
 | `cas_de_test/jamais_vus/` | campagne « jamais vus » : 10 cas sur 10 sites inconnus, et `campagne_jamais_vus.md`, leurs verdicts attendus |
 | `cas_de_test/non_regression/` | cas qui ont révélé un défaut, rejoués pour vérifier qu'il ne revient pas |
+| `cas_de_test/pieges/` | campagne « pièges » : 15 cas dont la bonne réponse est un échec et 5 témoins, sur la librairie du site de démo, leur scénario sans IA, et `campagne_pieges.md`, leurs verdicts attendus |
 | `alfred/server.py` | serveur local d'Alfred : API, flux d'événements en direct, protections, mise à jour installée |
 | `alfred/relance.py` | le veilleur : il lance Alfred et le relance quand la page demande un redémarrage |
 | `alfred/missions.py` | missions lancées depuis l'interface, une à la fois |
@@ -1335,6 +1354,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.20** : la campagne « pièges », quinze cas dont la bonne réponse est un échec et cinq témoins, sur une librairie du site de démo (voir [La campagne « pièges »](#la-campagne--pièges-)). En l'écrivant, trois façons de tricher sont apparues, et sont fermées : un texte presque juste, un état sans rapport (une case « active » pour une case « cochée »), et l'état d'un élément toujours là pour un résultat qui attend sa disparition.
 
 **Nouveau en version 0.19** : un « Réussi » se prouve résultat par résultat. Chaque ligne de « Résultats attendus » doit avoir sa vérification vraie, et chaque texte entre guillemets doit être retrouvé. Sinon le test est BLOQUÉ, et le rapport a un tableau « Résultats attendus » qui dit ce qui est prouvé, par quoi, et ce qui manque (voir [Ce qui prouve un résultat attendu](#ce-qui-prouve-un-résultat-attendu)). Les scores publiés plus haut ont été mesurés avant ce durcissement.
 
