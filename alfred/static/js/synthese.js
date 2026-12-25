@@ -1,6 +1,6 @@
 // La fenêtre du point pour le chef de projet.
 
-import { ouvrirFichier } from "./fichiers.js";
+import { ouvrirPage } from "./fichiers.js";
 import { $, api, element, etat, memoire } from "./outils.js";
 import { annoncer, Parole } from "./voix.js";
 
@@ -55,16 +55,36 @@ export const Synthese = {
     // Ce que le PO doit trancher : la page constate, lui décide
     $("synthese-questions").replaceChildren(...point.questions.map((question) => element("li", "", question)));
     $("synthese-questions-titre").hidden = $("synthese-questions").hidden = !point.questions.length;
-    const lien = element("a", "bouton-fichier", "Ouvrir la page");
-    lien.href = point.fichiers.page;
-    lien.target = "_blank";
-    lien.rel = "noopener";
-    // Le message s'ouvre ici, avec son bouton Copier : le point prêt à coller dans un mail
-    const message = element("button", "bouton-fichier", "Message à envoyer");
-    message.type = "button";
-    message.addEventListener("click", () => ouvrirFichier("message", point.fichiers.message));
-    $("synthese-liens").replaceChildren(lien, message);
+    // Le point pour le PO s'ouvre ici, en page : la décision, les chiffres, la tendance, les captures. Son bouton
+    // « Copier le texte » donne le message à coller dans un mail.
+    const po = element("button", "bouton-fichier", "Point pour le PO");
+    po.type = "button";
+    po.addEventListener("click", () => ouvrirPage("Point pour le PO", point.fichiers.po, point.fichiers.message));
+    const pdf = element("button", "bouton-fichier", "PDF à joindre");
+    pdf.type = "button";
+    pdf.addEventListener("click", () => this.pdf(pdf));
+    const complete = element("a", "bouton-fichier", "Page complète");  // tous les cas un par un, et le détail technique
+    complete.href = point.fichiers.page;
+    complete.target = "_blank";
+    complete.rel = "noopener";
+    $("synthese-liens").replaceChildren(po, pdf, complete);
     Parole.dire(`${point.libelle}. ${point.phrase}`, { important: true });
     annoncer(`Point de recette : ${point.libelle.toLowerCase()}. ${point.phrase}`, { parler: false });
+  },
+  // Le point pour le PO en PDF : Alfred l'écrit à la demande (un navigateur sans fenêtre l'imprime), puis il se télécharge
+  async pdf(bouton) {
+    bouton.disabled = true;
+    this.message("Je prépare le PDF…");
+    try {
+      const fichier = await api("/api/synthese/pdf", { method: "POST", corps: {} });
+      const lien = element("a");
+      lien.href = fichier.pdf;
+      lien.download = fichier.nom;
+      document.body.append(lien);
+      lien.click();
+      lien.remove();
+      this.message(`PDF prêt : ${fichier.nom}. Relisez-le avant de l'envoyer : il contient les captures.`);
+    } catch (erreur) { this.message(erreur.message, "alerte"); }
+    finally { bouton.disabled = false; }
   },
 };

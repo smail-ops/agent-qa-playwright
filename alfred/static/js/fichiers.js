@@ -35,7 +35,6 @@ const FICHIERS = {
     lancer: "À rejouer avec Newman (il faut Node.js), depuis le dossier du projet :",
     commande: (chemin) => `npx newman run "${chemin}" -e "${environnement(chemin)}"`,
   },
-  message: { titre: "Message pour le PO" },  // le point de recette en texte, à coller dans un mail
 };
 
 let aCopier = "";  // ce que donne le bouton « Copier » : le texte du fichier affiché, ou celui de la page (son Markdown)
@@ -70,8 +69,9 @@ export async function ouvrirFichier(nom, url = etat.fichiers[nom], titreCas = ""
   montrerTexte(nom, titre, url, texte);
 }
 
-// Une page écrite par Alfred (la chasse de Batrang) : dans la fenêtre, comme le rapport d'une mission
-export function ouvrirPage(titre, page) { montrerPage(titre, page); }
+// Une page écrite par Alfred (la chasse de Batrang, le point pour le PO) : dans la fenêtre, comme le rapport d'une mission.
+// texte : l'adresse de sa version en texte, s'il y en a une, pour le bouton « Copier le texte ».
+export function ouvrirPage(titre, page, texte = "") { montrerPage(titre, page, texte); }
 
 // Avant chaque affichage : la fenêtre ne garde rien du fichier précédent.
 function vider() {

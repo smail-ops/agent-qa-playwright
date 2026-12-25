@@ -25,6 +25,8 @@ Routes :
     GET  /rapports/<dossier>/<fichier>  fichiers d'une exécution passée (Alfred les ouvre quand on les lui demande)
     POST /api/synthese                  prépare le point pour le chef de projet (feu vert, orange ou rouge), sans IA
     GET  /rapports/synthese.html        la page de ce point, et sa version texte (synthese.md)
+    GET  /rapports/point_po.html        le point pour le PO : la décision, les chiffres, la tendance et les captures
+    POST /api/synthese/pdf              écrit ce point en PDF (point_po.pdf), à joindre à un mail
     POST /api/batrang/variantes         Batrang : une seconde IA écrit des variantes du cas choisi. Rien n'est joué
     POST /api/batrang                   joue les variantes cochées, une mission par variante
     GET  /batrang/<chasse>/<fichier>    la page d'une chasse, et les rapports, fiches et captures de ses variantes
@@ -57,7 +59,7 @@ from urllib.parse import unquote, urlsplit
 from playwright.sync_api import Error as PlaywrightError
 
 import agent
-from agent import batrang, documentation, oracle, synthese
+from agent import batrang, documentation, oracle, point_po, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
 from agent.bilan import lire_executions
 from agent.execution import missing_session
@@ -244,6 +246,7 @@ class AlfredServer(ServeurDiscret):
         self.memory = Memory(self.missions.memory_dir)
         self.proposing = threading.Lock()  # une proposition à la fois : chacune coûte une requête au modèle
         self.talking = threading.Lock()  # une phrase à la fois dans la conversation libre
+        self.impression = threading.Lock()  # un PDF à la fois : chacun lance un navigateur
         self.last_analysis: SiteAnalysis | None = None  # sert à rédiger les cas avec les libellés exacts du site
         # Batrang : les dernières variantes proposées, relues par le programme. Seules celles-là peuvent être jouées, une fois
         self.variantes_proposees: dict | None = None
@@ -399,6 +402,11 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._report_file(match.group(1), match.group(2))
         if match := re.fullmatch(r"/batrang/(\d{8}-\d{6}_[\w.-]+)/((?:V\d+_[\w.-]+/)?(?:captures/)?[\w.-]+)", path):
             return self._batrang_file(match.group(1), match.group(2))
+        if path == f"/rapports/{point_po.SORTIE}":  # le point pour le PO s'affiche dans la fenêtre d'Alfred
+            return self._send_file(self.server.missions.reports_dir / point_po.SORTIE, "text/html; charset=utf-8",
+                                   politique=CSP_RAPPORT)
+        if path == f"/rapports/{point_po.PDF}":
+            return self._send_file(self.server.missions.reports_dir / point_po.PDF, "application/pdf", telechargement=True)
         if path in ("/rapports/synthese.html", "/rapports/synthese.md", "/rapports/synthese.txt"):  # à côté des rapports
             return self._send_file(self.server.missions.reports_dir / path.rpartition("/")[2],
                                    "text/html; charset=utf-8" if path.endswith(".html") else TEXT)
@@ -452,6 +460,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._start_stability()
         if path == "/api/synthese":
             return self._synthese()
+        if path == "/api/synthese/pdf":
+            return self._synthese_pdf()
         if match := re.fullmatch(rf"/api/missions/({MISSION_ID})/stop", path):
             return self._stop_mission(match.group(1))
         if path == "/api/propositions/stories":
@@ -895,13 +905,34 @@ class AlfredHandler(BaseHTTPRequestHandler):
                  "questions": []}  # ce que le PO doit trancher
         if bilan.niveau != synthese.AUCUN:
             point["questions"] = synthese.questions(bilan.lignes)
+            titre = str(body.get("titre") or "").strip()[:120]
             try:
-                synthese.ecrire(bilan, rapports / synthese.SORTIE, rapports=rapports, titre=str(body.get("titre") or "").strip()[:120])
+                synthese.ecrire(bilan, rapports / synthese.SORTIE, rapports=rapports, titre=titre)
+                point_po.ecrire(bilan, rapports / point_po.SORTIE, rapports=rapports, titre=titre)
+                (rapports / point_po.PDF).unlink(missing_ok=True)  # le PDF du point précédent ne part pas avec celui-ci
             except OSError as exc:
                 return self._json(500, {"error": f"Impossible d'écrire la page ({exc})."})
             point["fichiers"] = {"page": "/rapports/synthese.html", "texte": "/rapports/synthese.md",
-                                 "message": "/rapports/synthese.txt"}  # message : le point à coller dans un mail
+                                 "message": "/rapports/synthese.txt",  # message : le point à coller dans un mail
+                                 "po": f"/rapports/{point_po.SORTIE}"}  # le point pour le PO, en page
         self._json(200, point)
+
+    def _synthese_pdf(self):
+        """Le point pour le PO en PDF, à joindre à un mail : la page déjà préparée, imprimée par un navigateur sans fenêtre."""
+        self._vider()
+        rapports = self.server.missions.reports_dir
+        if not (rapports / point_po.SORTIE).is_file():
+            return self._json(409, {"error": "Préparez d'abord le point : le PDF est fait à partir de lui."})
+        if not self._prendre(self.server.impression):
+            return self._json(409, {"error": "Je prépare déjà le PDF : un instant."})
+        try:
+            point_po.pdf(rapports / point_po.SORTIE, rapports / point_po.PDF)
+        except Exception as exc:  # navigateur absent, impression impossible, disque plein : Alfred le dit et continue
+            ligne = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
+            return self._json(502, {"error": f"Le navigateur n'a pas pu écrire le PDF : {ligne}"})
+        finally:
+            self._rendre()
+        self._json(200, {"pdf": f"/rapports/{point_po.PDF}", "nom": point_po.PDF})
 
     # --- Cas de test -------------------------------------------------------------
 

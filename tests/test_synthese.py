@@ -827,13 +827,14 @@ def test_interface_point_pour_le_chef_de_projet(alfred, pw_page):  # noqa: F811
         "anomalie connue ?", "1 cas non testé : CT-03 Paiement. On livre sans lui, ou on attend son passage ?"])
     expect(pw_page.locator("#synthese-questions-titre")).to_have_text("Questions pour le PO")
     liens = pw_page.locator("#synthese-liens > *")
-    expect(liens).to_have_text(["Ouvrir la page", "Message à envoyer"])
-    assert request(alfred, "GET", liens.first.get_attribute("href"))[0] == 200
-    # Le message s'ouvre dans Alfred, prêt à copier : pas de Markdown brut dans un onglet
-    liens.nth(1).click()
-    expect(pw_page.locator("#fichier-titre")).to_have_text("Message pour le PO")
-    expect(pw_page.locator("#fichier-contenu")).to_contain_text("QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure")
-    assert "**" not in pw_page.locator("#fichier-contenu").inner_text() and pw_page.locator("#fichier-copier").is_visible()
+    expect(liens).to_have_text(["Point pour le PO", "PDF à joindre", "Page complète"])
+    assert request(alfred, "GET", liens.nth(2).get_attribute("href"))[0] == 200
+    # Le point pour le PO s'ouvre dans Alfred, en page (tests/test_point_po.py) ; son texte reste à un clic, pour un mail
+    liens.first.click()
+    expect(pw_page.locator("#fichier-titre")).to_have_text("Point pour le PO")
+    expect(pw_page.frame_locator("#fichier-page").locator("h1")).to_have_text("Point de recette : Boutique v1.2")
+    expect(pw_page.locator("#fichier-contenu")).to_be_hidden()  # pas de texte brut
+    expect(pw_page.locator("#fichier-copier")).to_have_text("Copier le texte")
     pw_page.click("#fichier-fermer")
     expect(pw_page.locator("#fenetre-synthese")).to_be_visible()  # la fenêtre du point est restée ouverte dessous
     pw_page.select_option("#synthese-dossier", "demo")

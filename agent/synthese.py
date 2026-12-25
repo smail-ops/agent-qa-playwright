@@ -489,7 +489,14 @@ def _plusieurs(lignes: list[Ligne]) -> str:
     return ", ".join(titres) + (f" et {reste} autre{'s' if reste > 1 else ''}" if reste else "")
 
 
-def questions(lignes: list[Ligne]) -> list[str]:
+class Question(NamedTuple):
+    """Une question pour le PO, et les cas dont elle parle (aucun pour une question générale)."""
+
+    texte: str
+    lignes: tuple = ()
+
+
+def questions_detaillees(lignes: list[Ligne]) -> list[Question]:
     """Ce que le PO doit trancher, par des règles fixes : une question par point ouvert, ce qui bloque d'abord.
 
     La page constate, le PO décide : une anomalie connue peut partir en livraison, un cas non testé peut attendre.
@@ -501,36 +508,44 @@ def questions(lignes: list[Ligne]) -> list[str]:
             continue
         constat = _constat(ligne).rstrip(".")
         if ligne.motif in ("bloquante", "majeure"):
-            une_par_une.append(f"{ligne.titre} : {MOTIFS[ligne.motif][0]} « {constat} ».{_depuis_le(ligne)} "
-                               "On corrige avant de livrer, ou on livre avec cette anomalie connue ?")
+            texte = (f"{ligne.titre} : {MOTIFS[ligne.motif][0]} « {constat} ».{_depuis_le(ligne)} "
+                     "On corrige avant de livrer, ou on livre avec cette anomalie connue ?")
         elif ligne.motif == "inconnue":
-            une_par_une.append(f"{ligne.titre} : échec pas encore analysé (« {constat} »).{_depuis_le(ligne)} "
-                               "Qui l'analyse avant la décision ?")
+            texte = (f"{ligne.titre} : échec pas encore analysé (« {constat} »).{_depuis_le(ligne)} "
+                     "Qui l'analyse avant la décision ?")
         else:  # un cas de priorité haute qui n'est pas réussi : non testé, pas joué, anomalie mineure...
-            une_par_une.append(f"{ligne.titre}, de priorité haute, n'est pas réussi (« {constat} »).{_depuis_le(ligne)} "
-                               "La livraison peut-elle partir sans ce cas ?")
-    une_par_une += [f"{ligne.titre} : anomalie mineure « {_constat(ligne).rstrip('.')} ».{_depuis_le(ligne)} "
-                    "Acceptable pour cette livraison ?" for ligne in lignes if ligne.etat == MINEUR]
-    une_par_une += [f"{ligne.titre} est réussi, mais son verdict a changé {changements(ligne)} fois sur ses {PASSAGES} derniers "
-                    "passages. Se fie-t-on à ce résultat ?" for ligne in instables(lignes) if ligne.etat == REUSSI]
+            texte = (f"{ligne.titre}, de priorité haute, n'est pas réussi (« {constat} »).{_depuis_le(ligne)} "
+                     "La livraison peut-elle partir sans ce cas ?")
+        une_par_une.append(Question(texte, (ligne,)))
+    une_par_une += [Question(f"{ligne.titre} : anomalie mineure « {_constat(ligne).rstrip('.')} ».{_depuis_le(ligne)} "
+                             "Acceptable pour cette livraison ?", (ligne,)) for ligne in lignes if ligne.etat == MINEUR]
+    une_par_une += [Question(f"{ligne.titre} est réussi, mais son verdict a changé {changements(ligne)} fois sur ses {PASSAGES} "
+                             "derniers passages. Se fie-t-on à ce résultat ?", (ligne,))
+                    for ligne in instables(lignes) if ligne.etat == REUSSI]
     reste = len(une_par_une) - QUESTIONS
     posees = une_par_une[:QUESTIONS]
     if reste > 0:
-        posees.append(f"Et {reste} autre{'s' if reste > 1 else ''} point{'s' if reste > 1 else ''} du même genre : "
-                      "voir les tableaux de la page.")
+        posees.append(Question(f"Et {reste} autre{'s' if reste > 1 else ''} point{'s' if reste > 1 else ''} du même genre : "
+                               "voir les tableaux de la page."))
     a_verifier = [ligne for ligne in lignes if ligne.etat == A_VERIFIER]
     if a_verifier:
-        posees.append(f"{_compte(len(a_verifier), ('échec', 'échecs'))} à vérifier par le testeur : {_plusieurs(a_verifier)}. "
-                      "Attend-on son avis avant de décider ?")
+        posees.append(Question(f"{_compte(len(a_verifier), ('échec', 'échecs'))} à vérifier par le testeur : "
+                               f"{_plusieurs(a_verifier)}. Attend-on son avis avant de décider ?", tuple(a_verifier)))
     non_testes = [ligne for ligne in lignes if ligne.etat in (NON_TESTE, A_RELANCER, PAS_JOUE)]
     if non_testes:
         seul = len(non_testes) == 1
-        posees.append(f"{_compte(len(non_testes), ('cas non testé', 'cas non testés'))} : {_plusieurs(non_testes)}. "
-                      f"On livre sans {'lui' if seul else 'eux'}, ou on attend {'son' if seul else 'leur'} passage ?")
+        posees.append(Question(f"{_compte(len(non_testes), ('cas non testé', 'cas non testés'))} : {_plusieurs(non_testes)}. "
+                               f"On livre sans {'lui' if seul else 'eux'}, ou on attend {'son' if seul else 'leur'} passage ?",
+                               tuple(non_testes)))
     if not posees and lignes:  # tout est réussi : reste ce que la page ne peut pas savoir
-        posees.append("Le cas joué est réussi. Couvre-t-il tout ce qui part dans cette livraison ?" if len(lignes) == 1
-                      else f"Les {len(lignes)} cas joués sont réussis. Couvrent-ils tout ce qui part dans cette livraison ?")
+        posees.append(Question("Le cas joué est réussi. Couvre-t-il tout ce qui part dans cette livraison ?" if len(lignes) == 1
+                               else f"Les {len(lignes)} cas joués sont réussis. Couvrent-ils tout ce qui part dans cette livraison ?"))
     return posees
+
+
+def questions(lignes: list[Ligne]) -> list[str]:
+    """Les questions pour le PO, en texte."""
+    return [question.texte for question in questions_detaillees(lignes)]
 
 
 def blocs(bilan: Synthese, *, titre: str = "", liens: str = "") -> list[tuple]:
@@ -903,16 +918,20 @@ def cas_du_dossier(dossier: Path) -> list[TestCase]:
     return list({cle(cas.title): cas for cas in reversed(trouves)}.values())[::-1]  # un titre en double : le premier
 
 
+def chemin_des_rapports(rapports: Path, sortie: Path) -> str:
+    """Le dossier des rapports vu depuis une page : vide si elle y est rangée, sinon « ../rapports/ »."""
+    try:
+        relatif = Path(os.path.relpath(Path(rapports).resolve(), Path(sortie).resolve().parent)).as_posix()
+        return "" if relatif == "." else f"{relatif}/"
+    except ValueError:  # sous Windows, un autre lecteur : pas de chemin relatif
+        return Path(rapports).resolve().as_uri() + "/"
+
+
 def ecrire(bilan: Synthese, sortie: Path, *, rapports: Path, titre: str = "") -> tuple[Path, Path, Path]:
     """Écrit la page HTML et, à côté, sa version Markdown et le message à envoyer. Renvoie les trois chemins.
 
     Les liens de la page mènent aux rapports depuis l'endroit où elle est rangée."""
-    try:
-        relatif = Path(os.path.relpath(rapports.resolve(), sortie.resolve().parent)).as_posix()
-        liens = "" if relatif == "." else f"{relatif}/"
-    except ValueError:  # sous Windows, un autre lecteur : pas de chemin relatif
-        liens = rapports.resolve().as_uri() + "/"
-    page = blocs(bilan, titre=titre, liens=liens)
+    page = blocs(bilan, titre=titre, liens=chemin_des_rapports(rapports, sortie))
     texte, message = sortie.with_suffix(".md"), sortie.with_suffix(".txt")
     sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text(rendu_html(page), encoding="utf-8")
@@ -952,6 +971,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--titre", default="", help="nom de la recette, repris en tête de page : \"Boutique v1.2\"")
     parser.add_argument("--rapports", default=str(RAPPORTS), help="dossier des rapports (rapports par défaut)")
     parser.add_argument("--sortie", help=f"fichier de la page ({SORTIE} dans le dossier des rapports par défaut)")
+    parser.add_argument("--pdf", action="store_true", help="écrire aussi le point pour le PO en PDF, à joindre à un mail")
     args = parser.parse_args(argv)
 
     rapports = Path(args.rapports)
@@ -970,14 +990,25 @@ def main(argv: list[str] | None = None) -> int:
     if bilan.niveau == AUCUN:
         print(f"Erreur : {bilan.phrase} Lance d'abord des cas de test, ou élargis la période avec --depuis.", file=sys.stderr)
         return 3
+    from . import point_po  # ici : point_po.py se sert de ce module
+
     try:
         page, texte, message = ecrire(bilan, Path(args.sortie) if args.sortie else rapports / SORTIE, rapports=rapports,
                                       titre=args.titre.strip())
+        # Le point pour le PO, à côté de la page complète : la décision, les chiffres, la tendance et les captures
+        po = point_po.ecrire(bilan, page.with_name(point_po.SORTIE), rapports=rapports, titre=args.titre.strip(), complete=page.name)
     except OSError as exc:
         print(f"Erreur : impossible d'écrire la page ({exc}).", file=sys.stderr)
         return 3
     _dire("\n".join(resume(bilan, args.titre.strip())))
-    _dire(f"\nPage  : {page}\nTexte : {texte}\nMessage : {message}")
+    _dire(f"\nPage  : {page}\nTexte : {texte}\nMessage : {message}\nPoint pour le PO : {po}")
+    if args.pdf:
+        try:
+            _dire(f"PDF à joindre : {point_po.pdf(po, po.with_name(point_po.PDF))}")
+        except Exception as exc:  # navigateur absent ou impression impossible : la page, elle, est écrite
+            ligne = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            print(f"Erreur : le PDF n'a pas pu être écrit ({ligne}).", file=sys.stderr)
+            return 3
     return CODES[bilan.niveau]
 
 
