@@ -191,7 +191,10 @@ def test_tests_generes_sans_mot_de_passe(connexion, pw_browser, tmp_path, monkey
         assert "secret_sauce" not in journal.read_text(encoding="utf-8")  # pas même dans le journal de Robot
 
 
-def test_variable_absente(connexion, monkeypatch):
+def test_variable_absente(connexion, monkeypatch, tmp_path):
+    """Sans la variable, le test généré dit laquelle ajouter. Le test généré lit le fichier .env du dossier où il est lancé :
+    ce test-ci se place donc dans un dossier vide, pour ne pas dépendre du .env de l'ordinateur."""
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("MOT_DE_PASSE_127_0_0_1", raising=False)
     namespace = {}
     exec(compile(generate_script(connexion), "test_genere.py", "exec"), namespace)
