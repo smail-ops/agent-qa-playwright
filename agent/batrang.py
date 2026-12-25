@@ -321,7 +321,8 @@ def noter(chasse: Chasse, passage: Passage, result) -> bool:
     passage.statut, passage.appels, passage.duree_s = result.status, result.model_calls, round(result.duration_s, 1)
     passage.etat, passage.constat, passage.gravite = classer(result)
     passage.rapport = result.html_path.name if result.html_path else ""
-    passage.anomalie = result.anomaly_path.name if result.anomaly_path else ""
+    fiche = result.anomaly_html_path or result.anomaly_path  # la fiche en page, comme le rapport
+    passage.anomalie = fiche.name if fiche else ""
     ecrire(chasse)
     return result.interruption in _ARRETS
 

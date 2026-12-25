@@ -315,7 +315,7 @@ Copiée ailleurs (dans Applications, par exemple), l'application retrouve le pro
 - **Parler à Alfred** : au micro ou dans le champ « Écrivez-moi ». Voir [Parler librement à Alfred](#parler-librement-à-alfred).
 - **Le site à tester** : le champ sous le titre du cas remplace son adresse le temps d'une mission (autre site, recette, adresse IP). Le fichier du cas ne change pas.
 - **La mémoire** : un cas déjà réussi affiche « Parcours en mémoire ». La mission suivante le rejoue sans IA (les étapes rejouées portent la mention « Mémoire »), et Alfred annonce s'il doit réparer le parcours. La case « Ignorer la mémoire » refait tout avec l'IA.
-- **L'analyse des échecs** : quand un test échoue, Alfred annonce le diagnostic de l'IA (bug de l'application, problème du test ou de l'environnement) et le bouton « Fiche d'anomalie » ouvre la fiche prête à copier.
+- **L'analyse des échecs** : quand un test échoue, Alfred annonce le diagnostic de l'IA (bug de l'application, problème du test ou de l'environnement) et le bouton « Fiche d'anomalie » ouvre la fiche mise en forme ; « Copier le texte » donne son Markdown, pour un ticket.
 - **Écrire un cas de test** directement dans la page, le lancer, puis l'enregistrer dans `cas_de_test/`.
 - **Proposer des user stories et des tests** : Alfred analyse un site et propose des user stories (critères en Gherkin), ou rédige les cas de test d'une user story, tapée ou dictée. Voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test).
 - **Oracle et la vision** : la case « Oracle », cochée au départ, laisse l'agent de vision regarder l'écran quand un résultat se vérifie à l'œil. Décochée, aucune capture ne part à l'IA, et Alfred s'en souvient. La case « Vision » envoie la capture de la page au pilote, à chaque tour.
@@ -668,10 +668,18 @@ Chaque exécution crée un dossier `rapports/<date>_<cas_de_test>/` contenant :
 | `<cas_de_test>.feature` | le scénario Gherkin en français |
 | `<cas_de_test>_bdd.robot` | le même scénario Gherkin, exécutable avec Robot Framework |
 | `<cas_de_test>.postman_collection.json` | la collection Postman des appels d'API de la page, avec son environnement (`.postman_environment.json`), seulement si la page en a fait |
-| `anomalie.md` | la fiche d'anomalie, seulement si le test échoue ou reste bloqué |
+| `anomalie.html` | la fiche d'anomalie à lire et à partager, seulement si le test échoue ou reste bloqué |
+| `anomalie.md` | la même fiche en Markdown, à coller dans un ticket |
 | `resultat.json` | le même bilan, lisible par un programme : statut, vérifications en échec, diagnostic, fichiers produits, et chaque étape avec son résultat et son temps (lecture de la page, réponse du modèle, action) |
 
-Dans Alfred, « Lire le rapport » affiche `rapport.html` dans la fenêtre, mis en forme, que la demande vienne d'un clic, d'une phrase ou de la voix. « Ouvrir en grand » l'ouvre dans un onglet, pour l'imprimer ou l'enregistrer en PDF. Une capture ou un fichier cliqué dans le rapport s'ouvre aussi dans un onglet.
+Dans Alfred, « Lire le rapport » affiche `rapport.html` dans la fenêtre, mis en forme, que la demande vienne d'un clic, d'une phrase ou de la voix. « Fiche d'anomalie » fait de même avec `anomalie.html`. « Ouvrir en grand » ouvre la page dans un onglet, pour l'imprimer ou l'enregistrer en PDF. « Copier le texte » donne son Markdown, pour un ticket ou un mail. Une capture ou un fichier cliqué dans la page s'ouvre aussi dans un onglet.
+
+Les autres boutons (Test pytest, Test Robot, Scénario Gherkin, Gherkin pour Robot, Collection Postman) ouvrent le fichier dans la même fenêtre :
+
+- une phrase dit à quoi il sert ;
+- la commande qui le lance est écrite avec le vrai chemin du fichier, et « Copier la commande » la met dans le presse-papiers. Elle se lance depuis le dossier du projet, là où se trouve le fichier `.env` des mots de passe de test ;
+- le texte est numéroté et en couleurs, sans être modifié : « Copier » et « Télécharger » donnent le fichier tel qu'il est sur le disque ;
+- pour une collection Postman, la fenêtre liste les appels (méthode, adresse, ce que chacun vérifie) et donne aussi l'environnement, que Postman importe avec la collection.
 
 Le surlignage jaune d'une capture est ajouté par Alfred sur l'image seulement : le site testé ne l'affiche pas, et la page n'en garde rien. Sans lui, un texte vérifié tout en bas d'une longue page n'apparaissait pas sur la capture, qui ne prouvait donc rien.
 
@@ -783,7 +791,7 @@ Le parcours est lié au texte exact du cas de test et à son adresse : modifier 
 
 ## La fiche d'anomalie
 
-Quand un test échoue (ou reste bloqué), l'agent rédige `anomalie.md`, prête à reporter dans Jira, Mantis ou Squash TM :
+Quand un test échoue (ou reste bloqué), l'agent rédige la fiche d'anomalie, prête à reporter dans Jira, Mantis ou Squash TM. Elle existe en deux formes : `anomalie.html`, la page à lire et à partager, et `anomalie.md`, le texte à coller dans un ticket. Elle contient :
 
 - un titre, la gravité et la nature proposées ;
 - l'environnement : site testé, version de Chromium, système ;
@@ -1104,7 +1112,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
 | `alfred/static/index.html` | la structure de la page et de ses fenêtres |
 | `alfred/static/css/` | l'apparence, en trois feuilles : la page, le poste d'Alfred, les fenêtres |
-| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js`, `commandes.js`, `conversation.js`, `reglages.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`) |
+| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js` (la fenêtre des fichiers générés), `couleurs.js` (les couleurs du code qu'elle affiche), `commandes.js`, `conversation.js`, `reglages.js`, `adresses.js`, et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`, `batrang.js`) |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
 | `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |

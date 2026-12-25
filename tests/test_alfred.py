@@ -392,8 +392,10 @@ def test_interface_bouton_accueil(alfred, pw_page):
     expect(pw_page.locator(".verdict-mot")).to_be_visible(timeout=30_000)
     expect(pw_page.locator("#bouton-accueil")).to_be_enabled()
 
+    assert pw_page.evaluate("window.Alfred.etat.dossier").endswith("_ct_00_demo_locale_connexion_et_panier")
     pw_page.click("#bouton-accueil")
     _ecran_au_depart(pw_page, salutation)
+    assert pw_page.evaluate("[window.Alfred.etat.dossier, Object.keys(window.Alfred.etat.fichiers).length]") == ["", 0]
     expect(pw_page.locator('.carte-cas[aria-pressed="true"]')).to_contain_text("CT-00")  # le cas choisi reste choisi
     expect(pw_page.locator("#bouton-lancer")).to_be_enabled()
 
@@ -469,7 +471,7 @@ def test_interface_lire_le_rapport_affiche_la_page_dans_alfred(alfred, pw_page):
     expect(pw_page.locator("#fenetre-fichier")).to_be_visible()
     expect(pw_page.locator("#fichier-titre")).to_have_text("Rapport de la mission")
     expect(pw_page.locator("#fichier-contenu")).to_be_hidden()  # pas de texte brut
-    expect(pw_page.locator("#fichier-copier")).to_be_hidden()
+    expect(pw_page.locator("#fichier-copier")).to_have_text("Copier le texte")  # le Markdown du rapport, pour un ticket ou un mail
     rapport = pw_page.frame_locator("#fichier-page")
     expect(rapport.locator("h1")).to_have_text("Rapport de mission : CT-00 Démo locale : connexion et panier")
     expect(rapport.locator(".verdict")).to_have_text("Réussi")
@@ -913,6 +915,11 @@ def test_fiche_d_anomalie_annoncee(alfred, monkeypatch):
                           "D'après mon analyse, il s'agit probablement d'un bug de l'application. La fiche d'anomalie est prête.")
     status, fiche = request(alfred, "GET", fin["files"]["anomalie"])
     assert status == 200 and fiche.decode().startswith("# Fiche d'anomalie : Le texte attendu manque")
+    # La fiche a aussi sa page, qui s'affiche dans la fenêtre d'Alfred comme le rapport
+    status, page = request(alfred, "GET", fin["files"]["anomalie_html"])
+    assert status == 200 and fin["files"]["anomalie_html"].endswith("/anomalie.html")
+    assert "<h1>Fiche d&#x27;anomalie : Le texte attendu manque</h1>" in page.decode()
+    assert "frame-ancestors 'self'" in politique(alfred, fin["files"]["anomalie_html"])
 
 
 # --- Propositions : user stories et cas de test ---------------------------------------------
@@ -1182,6 +1189,11 @@ def test_fichiers_des_executions_passees(alfred):
     dossier.mkdir(parents=True)
     (dossier / "anomalie.md").write_text("# Fiche d'anomalie : test\n", encoding="utf-8")
     (dossier / "resultat.json").write_text("{}", encoding="utf-8")
+    for page in ("anomalie.html", "rapport.html", "autre.html", "batrang.html"):
+        (dossier / page).write_text("<!DOCTYPE html><p>page</p>", encoding="utf-8")
+    # Les deux pages écrites par l'agent, et aucune autre : un fichier joint par un test n'est pas une page d'Alfred
+    assert [request(alfred, "GET", f"/rapports/20261017-234105_ct_14/{page}")[0]
+            for page in ("anomalie.html", "rapport.html", "autre.html", "batrang.html")] == [200, 200, 404, 404]
     status, data = request(alfred, "GET", "/rapports/20261017-234105_ct_14/anomalie.md")
     assert status == 200 and data.decode().startswith("# Fiche d'anomalie")
     assert request(alfred, "GET", "/rapports/20261017-234105_ct_14/resultat.json")[0] == 404  # type de fichier non servi

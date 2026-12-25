@@ -150,7 +150,7 @@ def test_batrang_joue_les_variantes_cochees_comme_des_missions(chasseur):
     assert status == 200 and "Batrang, chasse aux bugs : CT-90" in page and "démo sans IA" in page
     assert "frame-ancestors 'self'" in politique(chasseur, bilan["page"])
     liens = re.findall(r'href="([^"]+)"', page)
-    assert {"V1_commande_sans_code_postal/rapport.html", "V1_commande_sans_code_postal/anomalie.md",
+    assert {"V1_commande_sans_code_postal/rapport.html", "V1_commande_sans_code_postal/anomalie.html",
             "V3_connexion_sans_mot_de_passe/rapport.html"} <= set(liens)
     base = bilan["page"].rsplit("/", 1)[0]
     status, rapport = request(chasseur, "GET", f"{base}/V1_commande_sans_code_postal/rapport.html")
@@ -159,6 +159,8 @@ def test_batrang_joue_les_variantes_cochees_comme_des_missions(chasseur):
     status, image = request(chasseur, "GET", f"{base}/V1_commande_sans_code_postal/{capture}")
     assert status == 200 and image[:4] == b"\x89PNG"
     assert request(chasseur, "GET", f"{base}/V1_commande_sans_code_postal/anomalie.md")[0] == 200
+    status, fiche = request(chasseur, "GET", f"{base}/V1_commande_sans_code_postal/anomalie.html")
+    assert status == 200 and "<h1>Fiche d&#x27;anomalie : " in fiche.decode() and 'href="rapport.html"' in fiche.decode()
     assert request(chasseur, "GET", f"{base}/batrang.md")[0] == 200
 
     # À l'écart : ni dans les résultats du testeur, ni dans la mémoire, ni dans le fichier .env. Aucun mot de passe écrit.
@@ -528,7 +530,8 @@ def test_interface_batrang(chasseur, pw_page):
     resultat.locator('.bouton-fichier:has-text("Lire la chasse")').click()
     expect(pw_page.locator("#fenetre-fichier")).to_be_visible()
     expect(pw_page.locator("#fichier-titre")).to_have_text("Batrang : la chasse aux bugs")
-    expect(pw_page.locator("#fichier-contenu")).to_be_hidden()
+    for cache in ("#fichier-contenu", "#fichier-copier", "#fichier-telecharger", "#fichier-usage"):  # une page, sans texte à copier
+        expect(pw_page.locator(cache)).to_be_hidden()
     chasse = pw_page.frame_locator("#fichier-page")
     expect(chasse.locator("h1")).to_have_text("Batrang, chasse aux bugs : CT-90 Démo locale : tri, panier et commande")
     expect(chasse.locator(".verdict")).to_have_text("1 bug à confirmer")

@@ -12,7 +12,7 @@ export const NOMS_MOTEURS = { gemini: "Gemini", claude: "Claude", scripted: "Dé
 
 export const etat = {
   statut: null, cas: [], selection: null, moteur: "scripted", pauseTouchee: false,
-  mission: null, source: null, fichiers: {}, debut: 0, chrono: null, maxEtapes: 20,
+  mission: null, source: null, fichiers: {}, dossier: "", debut: 0, chrono: null, maxEtapes: 20,
   etatAvantEcoute: "pret", reflexion: null,
   historique: [], conversant: false,  // conversation libre : les derniers échanges, envoyés avec chaque phrase
 };

@@ -9,7 +9,7 @@ import { arreter, choisirAppareil, lancer, testerStabilite } from "./mission.js"
 import { accueil, suivre } from "./journal.js";
 import { comprendre, executer } from "./commandes.js";
 import { converser, executerAction } from "./conversation.js";
-import { viderPage } from "./fichiers.js";
+import { copier, texteDuFichier, viderPage } from "./fichiers.js";
 import { Smoke } from "./smoke.js";
 import { Audit } from "./audit.js";
 import { Tension } from "./tension.js";
@@ -101,10 +101,8 @@ function brancher() {
   $("fichier-fermer").addEventListener("click", () => $("fenetre-fichier").close());
   // Bouton Fermer comme touche Échap. L'événement arrive un instant après : si la fenêtre a déjà rouvert, on ne vide rien
   $("fenetre-fichier").addEventListener("close", () => { if (!$("fenetre-fichier").open) viderPage(); });
-  $("fichier-copier").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("fichier-contenu").textContent); $("fichier-copier").textContent = "Copié"; }
-    catch { $("fichier-copier").textContent = "Copie impossible"; }
-  });
+  $("fichier-copier").addEventListener("click", () => copier($("fichier-copier"), texteDuFichier()));
+  $("fichier-commande-copier").addEventListener("click", () => copier($("fichier-commande-copier"), $("fichier-commande-texte").textContent));
   for (const radio of document.querySelectorAll('input[name="moteur"]')) radio.addEventListener("change", () => ajusterMoteur(radio.value));
   $("option-pause").addEventListener("input", () => { etat.pauseTouchee = true; });
   // Navigateur et appareil : gardés d'une visite à l'autre, sur cet ordinateur

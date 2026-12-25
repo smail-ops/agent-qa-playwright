@@ -110,6 +110,20 @@ def test_fichiers_des_resultats_recents(tmp_path):
     assert absent == {"reponse": "Je n'ai pas encore le scénario Gherkin à vous montrer.", "action": {"type": "aucune"}}
 
 
+def test_la_fiche_d_anomalie_ouverte_est_sa_page_quand_elle_existe():
+    """« Ouvre la fiche d'anomalie » : sa page mise en forme. Une exécution d'avant cette page n'a que son texte."""
+    from alfred.conversation import locate_file
+
+    recent = {"titre": "CT-20 Formulaire", "statut": "FAIL", "dossier": "20261225-020000_ct_20",
+              "fichiers": {"rapport": "rapport.md", "rapport_html": "rapport.html", "anomalie": "anomalie.md", "anomalie_html": "anomalie.html"}}
+    action, _ = locate_file({"type": "ouvrir", "fichier": "anomalie"}, [recent, *RESULTATS])
+    assert action == {"type": "ouvrir", "fichier": "anomalie", "url": "/rapports/20261225-020000_ct_20/anomalie.html", "titre": "CT-20 Formulaire"}
+    ancien, _ = locate_file({"type": "ouvrir", "fichier": "anomalie", "cas": "CT-14"}, [recent, *RESULTATS])
+    assert ancien["url"] == "/rapports/20261017-234105_ct_14/anomalie.md"
+    pytest_, _ = locate_file({"type": "ouvrir", "fichier": "pytest"}, [{**recent, "fichiers": {"pytest": "test_x.py", "pytest_html": "piege.html"}}])
+    assert pytest_["url"].endswith("/test_x.py")  # seuls le rapport et la fiche ont une page
+
+
 def test_le_rapport_ouvert_est_sa_page_quand_elle_existe():
     """« Ouvre le rapport de CT-02 » : la page mise en forme. Une exécution d'avant cette page n'a que son Markdown."""
     from alfred.conversation import locate_file

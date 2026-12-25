@@ -13,12 +13,51 @@ dialog::backdrop { background: rgba(2, 7, 12, .72); }
 .fenetre-corps { padding: 18px; }
 dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 64px); font: 13px/1.55 var(--code); white-space: pre; }
 #fenetre-reglages { width: min(460px, 94vw); }
-/* Le rapport d'une mission : sa page, en grand, dans la fenêtre */
+/* La fenêtre d'un fichier : le titre et le mode d'emploi restent en vue, le texte défile dessous et lui seul cède de la place */
+#fenetre-fichier { width: min(1100px, 96vw); max-height: 92vh; }
+#fenetre-fichier[open] { display: flex; flex-direction: column; }
+#fenetre-fichier .fenetre-tete, #fichier-usage, #fichier-appels { flex: none; }
+#fenetre-fichier .fenetre-tete div { flex-wrap: wrap; justify-content: flex-end; }
+a.bouton-fichier { text-decoration: none; display: inline-flex; align-items: center; color: inherit; }
+/* Le rapport d'une mission, la fiche d'anomalie : leur page, en grand, dans la fenêtre */
 #fenetre-fichier.page { width: min(1180px, 96vw); height: 92vh; max-height: 92vh; }
-#fenetre-fichier.page[open] { display: flex; flex-direction: column; }
 #fichier-page { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--abysse); }
-#fichier-page[hidden], #fichier-onglet[hidden], #fichier-copier[hidden], #fichier-contenu[hidden] { display: none; }
-a.bouton-fichier { text-decoration: none; display: inline-flex; align-items: center; }
+/* À quoi sert le fichier, et la commande qui le lance */
+#fichier-usage { display: grid; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--trait); font-size: 14px; line-height: 1.5; }
+#fichier-commande { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }  /* fenêtre étroite : le bouton passe dessous */
+#fichier-commande code {
+  flex: 1 1 420px; min-width: 0; padding: 8px 10px; background: var(--abysse); border: 1px solid var(--trait); border-radius: 3px;
+  font: 13px/1.5 var(--code); white-space: pre-wrap; word-break: break-all; user-select: all;
+}
+#fichier-commande .bouton-fichier { white-space: nowrap; }
+#fichier-chemin { font: 12px/1.5 var(--code); color: var(--brume); overflow-wrap: anywhere; }
+#fichier-plus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--brume); }
+/* Collection Postman : la liste des appels */
+#fichier-appels { padding: 10px 18px; border-bottom: 1px solid var(--trait); max-height: 38vh; overflow-y: auto; font-size: 13px; line-height: 1.5; }
+#fichier-appels summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+#fichier-appels ul { list-style: none; margin: 8px 0 2px; padding: 0; display: grid; gap: 8px; }
+#fichier-appels li { display: grid; grid-template-columns: 4.5em 1fr; gap: 0 10px; }
+.appel-methode { font: 600 12px/1.65 var(--code); color: var(--holo); }
+.appel-nom { font: 13px/1.5 var(--code); overflow-wrap: anywhere; }
+.appel-note, .appel-verifications { grid-column: 2; color: var(--brume); overflow-wrap: anywhere; }
+/* Le texte : un fichier à lire revient à la ligne ; du code garde ses lignes, numérotées et en couleurs (couleurs.js) */
+#fichier-contenu { flex: 1; min-height: 5.5em; max-height: none; }
+#fichier-contenu:not([data-langage]) { white-space: pre-wrap; overflow-wrap: anywhere; }
+#fichier-contenu[data-langage] { counter-reset: ligne; padding-left: 0; tab-size: 4; }
+/* Le numéro est dessiné à côté de la ligne : il ne se sélectionne pas et ne se copie pas */
+#fichier-contenu .ligne::before {
+  counter-increment: ligne; content: counter(ligne);
+  display: inline-block; width: calc(var(--chiffres, 3) * 1ch); padding: 0 12px 0 14px; margin-right: 14px;
+  text-align: right; color: var(--brume); border-right: 1px solid var(--trait); user-select: none; -webkit-user-select: none;
+}
+.c-cle { color: var(--holo); }
+.c-txt { color: #A8E6C3; }
+.c-com { color: var(--brume); font-style: italic; }
+.c-var { color: #F5C97A; }
+.c-sec { color: var(--ivoire); font-weight: 700; }
+.c-nom { color: var(--glace); font-weight: 700; }
+.c-dec { color: #C9A7F5; }
+.c-dim { color: var(--brume); }
 
 /* Propositions d'Alfred : user stories et cas de test proposés par l'IA, à relire avant de les garder */
 #fenetre-propositions { width: min(880px, 94vw); }

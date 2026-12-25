@@ -175,11 +175,30 @@
     <h2 id="fichier-titre"></h2>
     <div>
       <a class="bouton-fichier" id="fichier-onglet" target="_blank" rel="noopener" hidden>Ouvrir en grand</a>
+      <a class="bouton-fichier" id="fichier-telecharger" download hidden>Télécharger</a>
       <button class="bouton-fichier" id="fichier-copier" type="button">Copier</button>
-      <button class="bouton-fichier" id="fichier-fermer" type="button">Fermer</button>
+      <button class="bouton-fichier" id="fichier-fermer" type="button" autofocus>Fermer</button>
     </div>
   </div>
-  <pre id="fichier-contenu"></pre>
+  <!-- À quoi sert le fichier, et la commande qui le lance -->
+  <div id="fichier-usage" hidden>
+    <p id="fichier-usage-phrase"></p>
+    <div id="fichier-commande" hidden>
+      <code id="fichier-commande-texte"></code>
+      <button class="bouton-fichier" id="fichier-commande-copier" type="button">Copier la commande</button>
+    </div>
+    <p id="fichier-chemin" hidden></p>
+    <p id="fichier-plus" hidden>
+      <span id="fichier-plus-texte"></span>
+      <a class="bouton-fichier" id="fichier-environnement" download>Télécharger l'environnement</a>
+    </p>
+  </div>
+  <!-- Collection Postman : la liste des appels, lisible sans déchiffrer le JSON -->
+  <details id="fichier-appels" open hidden>
+    <summary id="fichier-appels-resume"></summary>
+    <ul id="fichier-appels-liste"></ul>
+  </details>
+  <pre id="fichier-contenu" tabindex="0"></pre>
   <!-- La page du rapport : sans script (sandbox), ses liens s'ouvrent dans un onglet -->
   <iframe id="fichier-page" title="Rapport de la mission" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
 </dialog>

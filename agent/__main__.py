@@ -167,7 +167,7 @@ def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, vi
     print(f"Appels IA   : {calls}" + (" (parcours enregistré en mémoire)" if result.memory_saved else ""))
     if result.anomaly_path is not None:
         avis = f" (avis de l'IA : {NATURES[result.diagnosis['nature']].lower()})" if result.diagnosis else ""
-        print(f"Anomalie    : {result.anomaly_path}{avis}")
+        print(f"Anomalie    : {result.anomaly_html_path} (à ouvrir dans un navigateur ; en Markdown : {result.anomaly_path.name}){avis}")
     return EXIT_CODES.get(result.status, 2)
 
 

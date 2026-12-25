@@ -13,6 +13,7 @@ function reinitialiserJournal() {
   $("journal-vide").hidden = true;
   $("vision").hidden = true;
   etat.fichiers = {};
+  etat.dossier = "";
   Cadran.vider();
   Cadran.compteur(0);
 }
@@ -265,6 +266,7 @@ function surFin(d) {
   const [cle, mot] = VERDICTS[d.status] || ["bloque", d.status];
   changerEtat(cle);
   etat.fichiers = d.files;
+  etat.dossier = d.folder || "";  // où sont les fichiers sur le disque : la fenêtre d'un fichier en tire sa commande
   $("chrono").textContent = `${String(d.duration_s).replace(".", ",")} s`;
   const verdict = $("verdict");
   verdict.replaceChildren();

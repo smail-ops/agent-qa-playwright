@@ -92,6 +92,7 @@ class RunResult:
     vision: bool = False  # le modèle recevait aussi la capture d'écran de la page
     browser: str = ""  # navigateur utilisé, repris dans la fiche d'anomalie
     anomaly_path: Path | None = None  # fiche d'anomalie (test en échec ou bloqué)
+    anomaly_html_path: Path | None = None  # la même fiche en page, à lire dans Alfred ou dans un navigateur
     diagnosis: dict | None = None  # analyse de l'échec par le modèle : nature, gravité, explication
     closed_shadow: bool = False  # la page avait des composants web fermés, ouverts pour le test
     coffre: Coffre | None = None  # mots de passe du cas : les étapes ne gardent que leur repère

@@ -243,7 +243,8 @@ def test_rapport_html_d_un_echec(demo_url, tmp_path):
     assert 'class="etat e-ko">Échec' in page and "1 sur 1" not in page
     cartes = {html.unescape(libelle): valeur for valeur, libelle in re.findall(r'<div class="carte"><b>([^<]+)</b>([^<]+)</div>', page)}
     assert cartes["Vérifications réussies"] == "0 sur 1" and cartes["Appels à l'IA"] == "aucun (démo sans IA)"
-    assert f'href="{run.anomaly_path.name}"' in page and "<h3>Analyse de l'échec</h3>" in page
+    # Le rapport en page mène à la fiche en page (anomalie.html), pas au texte brut
+    assert 'href="anomalie.html"' in page and run.anomaly_html_path.is_file() and "<h3>Analyse de l'échec</h3>" in page
 
 
 def test_rapport_html_ne_laisse_passer_aucune_balise(pw_page, demo_url, tmp_path):

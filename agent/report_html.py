@@ -170,7 +170,8 @@ def build_report_html(run: RunResult) -> str:
             nature, gravite = NATURES[run.diagnosis["nature"]], GRAVITES[run.diagnosis["gravite"]].lower()
             corps.append(f"<li>Nature probable, selon l'IA : <b>{e(nature)}</b>, gravité {e(gravite)}.</li>"
                          f"<li>{e(cache(run.diagnosis['explication']))}</li>")
-        corps.append(f'<li><a href="{e(run.anomaly_path.name)}">Fiche d\'anomalie</a> : étapes pour reproduire, résultat '
+        fiche = run.anomaly_html_path or run.anomaly_path  # la fiche en page, comme ce rapport
+        corps.append(f'<li><a href="{e(fiche.name)}">Fiche d\'anomalie</a> : étapes pour reproduire, résultat '
                      "obtenu et attendu, capture.</li></ul>")
 
     corps += ["<h2>2. En chiffres</h2>", f'<div class="indicateurs">{html_cartes}</div>', historique(run),

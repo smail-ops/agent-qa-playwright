@@ -252,7 +252,9 @@ def test_chasse_sur_la_demo(demo_url, tmp_path):
     assert [p.dossier for p in chasse.passages] == ["V1_mot_de_passe_vide", "V2_identifiant_en_majuscules", "V3_lien_de_mot_de_passe_oublie"]
     for passage in chasse.passages:
         assert (dossier / passage.dossier / passage.rapport).is_file() and passage.rapport == "rapport.html"
-    assert bug.anomalie and (dossier / bug.dossier / bug.anomalie).is_file() and chasse.passages[0].anomalie == ""
+    assert bug.anomalie == "anomalie.html" and (dossier / bug.dossier / bug.anomalie).is_file() and chasse.passages[0].anomalie == ""
+    assert (dossier / bug.dossier / "anomalie.md").is_file()  # la fiche en texte reste à côté, pour un ticket
+    assert "[fiche d'anomalie](V2_identifiant_en_majuscules/anomalie.html)" in (dossier / "batrang.md").read_text(encoding="utf-8")
 
 
 def test_chasse_ne_laisse_aucun_mot_de_passe_dans_ses_fichiers(demo_url, tmp_path):

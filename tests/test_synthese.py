@@ -39,6 +39,19 @@ def test_le_point_de_recette_mene_a_la_page_du_rapport(tmp_path):
     assert '<a href="20261224-091000_ct-06/rapport.md">rapport</a>' in page
 
 
+def test_le_point_de_recette_mene_a_la_page_de_la_fiche_d_anomalie(tmp_path):
+    """Un PO qui clique sur « fiche d'anomalie » arrive sur la fiche mise en forme ; une exécution d'avant garde son Markdown."""
+    ecrire(tmp_path / "20261225-090000_ct-05", titre="CT-05 Aide", statut="FAIL",
+           fichiers={"rapport": "rapport.md", "rapport_html": "rapport.html", "anomalie": "anomalie.md", "anomalie_html": "anomalie.html"})
+    ecrire(tmp_path / "20261225-091000_ct-06", titre="CT-06 Contact", statut="FAIL",
+           fichiers={"rapport": "rapport.md", "rapport_html": "rapport.html", "anomalie": "anomalie.md"})
+    passages = lire_executions(tmp_path, code_obligatoire=False)
+    assert [execution.anomalie for execution in passages] == ["anomalie.html", "anomalie.md"]
+    page = synthese.rendu_html(synthese.blocs(synthetiser(passages)))
+    assert '<a href="20261225-090000_ct-05/anomalie.html">fiche d\'anomalie</a>' in page
+    assert '<a href="20261225-091000_ct-06/anomalie.md">fiche d\'anomalie</a>' in page
+
+
 # --- Les règles ----------------------------------------------------------------------------------
 
 from agent import synthese  # noqa: E402

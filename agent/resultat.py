@@ -56,6 +56,7 @@ def summary(run: RunResult) -> dict:
     files = {
         "rapport": run.report_path, "rapport_html": run.html_path, "pytest": run.script_path, "robot": run.robot_path,
         "gherkin": run.feature_path, "robot_bdd": run.bdd_path, "anomalie": run.anomaly_path,
+        "anomalie_html": run.anomaly_html_path,
         "postman": run.postman_path, "postman_environnement": run.postman_env_path,
     }
     return {

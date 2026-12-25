@@ -442,6 +442,7 @@ class MissionManager:
             "gherkin": result.feature_path,
             "robot_bdd": result.bdd_path,
             "anomalie": result.anomaly_path,
+            "anomalie_html": result.anomaly_html_path,  # la fiche en page : c'est elle qu'ouvre « Fiche d'anomalie »
             "postman": result.postman_path,  # appels d'API de la page, s'il y en a eu
         }
         diagnosis = None

@@ -197,7 +197,7 @@ class Execution:
     url: str = ""
     priorite: str = ""  # haute, moyenne ou basse, si le cas le dit
     exigence: str = ""  # l'exigence ou la user story que le cas vérifie
-    anomalie: str = ""  # nom de la fiche d'anomalie dans le dossier du rapport, s'il y en a une
+    anomalie: str = ""  # la fiche d'anomalie dans le dossier du rapport, s'il y en a une : sa page (anomalie.html), sinon son Markdown
     page: str = ""  # nom de la page du rapport (rapport.html), pour les exécutions qui en ont une
 
     @property
@@ -263,7 +263,7 @@ def execution_depuis(data: object, dossier: str, code_obligatoire: bool = True) 
         url=str(data.get("url") or ""),
         priorite=str(data.get("priorite") or ""),
         exigence=" ".join(str(data.get("exigence") or "").split()),
-        anomalie=str(fichiers.get("anomalie") or "") if isinstance(fichiers, dict) else "",
+        anomalie=str(fichiers.get("anomalie_html") or fichiers.get("anomalie") or "") if isinstance(fichiers, dict) else "",
         page=str(fichiers.get("rapport_html") or "") if isinstance(fichiers, dict) else "",
     )
 

@@ -322,8 +322,9 @@ def locate_file(action: dict, results: list[dict]) -> tuple[dict, str]:
         if code and not result["titre"].upper().startswith(code.upper()):
             continue
         files = result.get("fichiers") or {}
-        # Le rapport a sa page, mise en forme ; les exécutions d'avant n'ont que le Markdown
-        name = (files.get("rapport_html") if action["fichier"] == "rapport" else None) or files.get(action["fichier"])
+        # Le rapport et la fiche d'anomalie ont leur page, mise en forme ; les exécutions d'avant n'ont que le Markdown
+        page = files.get(f"{action['fichier']}_html") if action["fichier"] in ("rapport", "anomalie") else None
+        name = page or files.get(action["fichier"])
         if name and result.get("dossier"):
             return {"type": "ouvrir", "fichier": action["fichier"], "url": f"/rapports/{result['dossier']}/{name}",
                     "titre": result["titre"]}, ""

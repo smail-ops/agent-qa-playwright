@@ -101,7 +101,9 @@ MAX_PAUSE = 30.0  # secondes
 TEXT = "text/plain; charset=utf-8"
 MISSION_FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".md": TEXT, ".py": TEXT, ".robot": TEXT, ".feature": TEXT,
                       ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8"}
-REPORT_PAGE = "rapport.html"  # la seule page HTML servie dans le dossier d'une exécution (report_html.py)
+REPORT_PAGE = "rapport.html"  # la page du rapport d'une exécution (report_html.py)
+# Les seules pages HTML servies dans le dossier d'une exécution : le rapport et la fiche d'anomalie, écrits par l'agent
+PAGES = (REPORT_PAGE, "anomalie.html")
 POSTMAN_FILES = (".postman_collection.json", ".postman_environment.json")  # les seuls .json servis (pas resultat.json)
 DEMO_PROPOSALS = "propositions_demo.json"  # réponses enregistrées : propositions de la démo sans IA
 DEMO_BATRANG = "scenario_batrang_{code}.json"  # à côté du cas : la chasse de la démo sans IA (variantes écrites d'avance)
@@ -310,6 +312,7 @@ class AlfredServer(ServeurDiscret):
             "providers": providers_status(),
             "mission": current.summary() if current else None,
             "max_steps": self.missions.max_steps,
+            "dossier_rapports": self.missions.reports_dir.as_posix(),  # pour écrire la commande qui lance un fichier généré
             "modeles": modeles.SUGGESTIONS,
             "smoke": self.smoke.current.resume() if self.smoke.current else None,
             "tension": self.tension.current.resume() if self.tension.current else None,
@@ -679,7 +682,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         """Un fichier d'une chasse : sa page, et les rapports, fiches et captures de ses variantes. Rien d'autre."""
         root = (self.server.missions.reports_dir / batrang.DOSSIER).resolve()
         path = (root / folder / name).resolve()
-        if not self._servable(path, root, pages=(REPORT_PAGE, batrang.PAGE)):
+        if not self._servable(path, root, pages=(*PAGES, batrang.PAGE)):
             return self._json(404, {"error": "Fichier introuvable."})
         self._send_file(path, MISSION_FILE_TYPES[path.suffix], politique=CSP_RAPPORT)
 
@@ -741,7 +744,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return  # la page a été fermée
 
     @staticmethod
-    def _servable(path: Path | None, root: Path | None, pages: tuple[str, ...] = (REPORT_PAGE,)) -> bool:
+    def _servable(path: Path | None, root: Path | None, pages: tuple[str, ...] = PAGES) -> bool:
         """Un fichier produit par l'agent, dans le dossier de l'exécution : rapport, captures, tests, collection Postman."""
         if path is None or root is None or not path.is_relative_to(root) or path.suffix not in MISSION_FILE_TYPES:
             return False

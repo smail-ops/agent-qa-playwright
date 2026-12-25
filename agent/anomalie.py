@@ -278,54 +278,64 @@ def _cell(text: object) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ").strip() or " "
 
 
-def build_anomaly(run: RunResult, diagnosis: dict | None, missing: str = "") -> str:
-    """La fiche d'anomalie en Markdown."""
+def _contenu(run: RunResult, diagnosis: dict | None, missing: str = "") -> dict:
+    """Le contenu de la fiche, indépendant de sa forme : le texte (anomalie.md) et la page (anomalie.html) disent la même chose."""
     failing = run.steps[_failure_index(run)] if run.steps else None
     failed_checks = [step.result.detail for step in run.steps if step.result.check is False]
-    kind = "Fiche d'anomalie" if run.status == "FAIL" else "Analyse du blocage"
-    title = diagnosis["titre"] if diagnosis else (failed_checks[0] if failed_checks else run.summary)
-    nature = f"{NATURES[diagnosis['nature']]} (avis de l'IA)" if diagnosis else "À qualifier"
-    gravite = GRAVITES[diagnosis["gravite"]] if diagnosis else "À qualifier"
-    environment = ", ".join([run.browser or "Chromium (Playwright)", "fenêtre 1280 × 800", _system()])
-    page = run.final_page
+    obtenu = list(failed_checks) or ([failing.result.detail] if failing is not None else [])
+    if run.final_page is not None:
+        obtenu.append(f"Page affichée à la fin : {run.final_page.url} (titre : « {run.final_page.title} »)")
+    case_text = run.coffre.hide(run.case.text) if run.coffre is not None else run.case.text  # sans mot de passe
+    pieces = [(label, path.name, "il rejoue le parcours et reproduit l'échec")
+              for path, label in ((run.script_path, "Test pytest"), (run.robot_path, "Test Robot Framework")) if path is not None]
+    if run.feature_path is not None:
+        pieces.append(("Scénario Gherkin", run.feature_path.name, "le parcours en langage métier, à joindre au ticket"))
+    return {
+        "genre": "Fiche d'anomalie" if run.status == "FAIL" else "Analyse du blocage",
+        "titre": diagnosis["titre"] if diagnosis else (failed_checks[0] if failed_checks else run.summary),
+        "nature": NATURES[diagnosis["nature"]] if diagnosis else "",  # "" : à qualifier
+        "gravite": GRAVITES[diagnosis["gravite"]] if diagnosis else "",
+        "environnement": ", ".join([run.browser or "Chromium (Playwright)", "fenêtre 1280 × 800", _system()]),
+        "resume": run.summary or "Aucune conclusion.",
+        "etapes": reproduction_steps(run) or ["Ouvrir " + run.case.url],
+        "obtenu": obtenu,
+        "attendu": expected_results(case_text) or ["Voir le cas de test ci-dessous."],
+        "capture": (failing.number, failing.screenshot) if failing is not None and failing.screenshot else None,
+        "pieces": pieces,
+        "cas": case_text,
+    }
 
+
+def build_anomaly(run: RunResult, diagnosis: dict | None, missing: str = "") -> str:
+    """La fiche d'anomalie en Markdown : à coller dans un ticket."""
+    fiche = _contenu(run, diagnosis, missing)
+    nature = f"{fiche['nature']} (avis de l'IA)" if fiche["nature"] else "À qualifier"
     lines = [
-        f"# {kind} : {title}",
+        f"# {fiche['genre']} : {fiche['titre']}",
         "",
         "| | |",
         "|---|---|",
         f"| Cas de test | {_cell(run.case.title)} |",
         f"| Statut du test | {'❌ FAIL' if run.status == 'FAIL' else '⚠️ BLOQUÉ'} |",
-        f"| Gravité proposée | {gravite} |",
+        f"| Gravité proposée | {fiche['gravite'] or 'À qualifier'} |",
         f"| Nature probable | {nature} |",
         f"| Date | {run.started_at:%d/%m/%Y %H:%M} |",
         f"| Site testé | {_cell(run.case.url)} |",
-        f"| Environnement | {_cell(environment)} |",
+        f"| Environnement | {_cell(fiche['environnement'])} |",
         "",
         "## Résumé",
         "",
-        run.summary or "Aucune conclusion.",
+        fiche["resume"],
         "",
         "## Étapes pour reproduire",
         "",
     ]
-    steps = reproduction_steps(run)
-    lines += [f"{number}. {line}" for number, line in enumerate(steps, 1)] or ["1. Ouvrir " + run.case.url]
-
-    lines += ["", "## Résultat obtenu", ""]
-    if failed_checks:
-        lines += [f"- {detail}" for detail in failed_checks]
-    elif failing is not None:
-        lines.append(f"- {failing.result.detail}")
-    if page is not None:
-        lines.append(f"- Page affichée à la fin : {page.url} (titre : « {page.title} »)")
-
-    lines += ["", "## Résultat attendu", ""]
-    case_text = run.coffre.hide(run.case.text) if run.coffre is not None else run.case.text  # sans mot de passe
-    lines += [f"- {line}" for line in expected_results(case_text)] or ["- Voir le cas de test ci-dessous."]
-
-    if failing is not None and failing.screenshot:
-        lines += ["", "## Capture au moment de l'échec", "", f"![Étape {failing.number}]({failing.screenshot})"]
+    lines += [f"{number}. {line}" for number, line in enumerate(fiche["etapes"], 1)]
+    lines += ["", "## Résultat obtenu", ""] + [f"- {line}" for line in fiche["obtenu"]]
+    lines += ["", "## Résultat attendu", ""] + [f"- {line}" for line in fiche["attendu"]]
+    if fiche["capture"]:
+        numero, capture = fiche["capture"]
+        lines += ["", "## Capture au moment de l'échec", "", f"![Étape {numero}]({capture})"]
 
     lines += ["", "## Diagnostic proposé par l'IA", ""]
     if diagnosis:
@@ -340,21 +350,86 @@ def build_anomaly(run: RunResult, diagnosis: dict | None, missing: str = "") -> 
         if diagnosis.get("sources"):
             lines += ["**Dans la documentation officielle :**", ""]
             lines += [f"- [{source['titre']}]({source['url']})" for source in diagnosis["sources"]] + [""]
-        lines.append("_Diagnostic proposé par le modèle à partir des faits ci-dessus : à confirmer par un testeur._")
+        lines.append(_A_CONFIRMER_MD)
     else:
         lines.append(f"Pas de diagnostic : {missing or 'non demandé'}.")
 
     lines += ["", "## Pièces jointes", "", "- [Rapport complet de l'exécution](rapport.md)"]
-    for path, label in ((run.script_path, "Test pytest"), (run.robot_path, "Test Robot Framework")):
-        if path is not None:
-            lines.append(f"- [{label}]({path.name}) : il rejoue le parcours et reproduit l'échec")
-    if run.feature_path is not None:
-        lines.append(f"- [Scénario Gherkin]({run.feature_path.name}) : le parcours en langage métier, à joindre au ticket")
-    lines += ["", "## Cas de test exécuté", "", "```markdown", case_text, "```", ""]
+    lines += [f"- [{label}]({name}) : {note}" for label, name, note in fiche["pieces"]]
+    lines += ["", "## Cas de test exécuté", "", "```markdown", fiche["cas"], "```", ""]
     return "\n".join(lines)
 
 
+_A_CONFIRMER = "Diagnostic proposé par le modèle à partir des faits ci-dessus : à confirmer par un testeur."
+_A_CONFIRMER_MD = f"_{_A_CONFIRMER}_"
+PAGE = "anomalie.html"  # la fiche en page, à côté de anomalie.md
+_STYLE_PAGE = """
+body{overflow-wrap:break-word}
+.avis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.avis .carte b{font-size:1.25rem}
+.capture{display:block;max-width:100%;border:1px solid var(--trait);border-radius:6px}
+pre{white-space:pre-wrap;background:var(--fond-2);border:1px solid var(--trait);border-radius:6px;padding:.8rem;font-size:.85rem}
+summary{cursor:pointer}
+@media print{a{color:inherit}.capture{max-width:70%}}
+"""
+
+
+def build_anomaly_html(run: RunResult, diagnosis: dict | None, missing: str = "") -> str:
+    """La même fiche en page : thème d'Alfred, fond blanc à l'impression, aucun script. Le texte du modèle et celui de la
+    page testée y restent du texte. Ses liens s'ouvrent dans un onglet : dans Alfred, la fenêtre garde la fiche."""
+    import html
+
+    from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT  # ici : smoke.py est lourd, et la fiche en texte n'en a pas besoin
+
+    e = html.escape
+    fiche = _contenu(run, diagnosis, missing)
+    titre = f"{fiche['genre']} : {fiche['titre']}"
+    mot, classe, _ = PASSAGE.get(run.status, PASSAGE["BLOQUE"])
+
+    def liste(balise: str, lignes: list[str]) -> str:
+        return f"<{balise}>" + "".join(f"<li>{e(ligne)}</li>" for ligne in lignes) + f"</{balise}>"
+
+    gravite = (f'<b class="g-{e(fiche["gravite"])}">{e(fiche["gravite"])}</b>' if fiche["gravite"] else "<b>À qualifier</b>")
+    nature = (f"<b>{e(fiche['nature'])}</b>Nature probable, selon l&#x27;IA" if fiche["nature"] else "<b>À qualifier</b>Nature probable")
+    corps = [
+        f"<h1>{e(titre)}</h1>",
+        f'<p class="meta">{e(run.case.title)} · {run.started_at:%d/%m/%Y à %H:%M} · {e(run.case.url)}</p>',
+        "<h2>En bref</h2>",
+        f'<p><span class="verdict {classe}">{e(mot)}</span> {e(fiche["resume"])}</p>',
+        f'<div class="indicateurs avis"><div class="carte">{gravite}Gravité proposée</div><div class="carte">{nature}</div></div>',
+        f'<p class="meta">Environnement : {e(fiche["environnement"])}</p>',
+        "<h2>Étapes pour reproduire</h2>", liste("ol", fiche["etapes"]),
+        "<h2>Résultat obtenu</h2>", liste("ul", fiche["obtenu"]),
+        "<h2>Résultat attendu</h2>", liste("ul", fiche["attendu"]),
+    ]
+    if fiche["capture"]:
+        numero, capture = fiche["capture"]
+        legende = f"La page à l'étape {numero}, au moment de l'échec"
+        corps += ["<h2>Capture au moment de l&#x27;échec</h2>",
+                  f'<p><a href="{e(str(capture))}"><img class="capture" src="{e(str(capture))}" alt="{e(legende)}"></a></p>']
+    corps.append("<h2>Diagnostic proposé par l&#x27;IA</h2>")
+    if diagnosis:
+        corps += [f"<p><b>{e(NATURES[diagnosis['nature']])}</b>, gravité {e(GRAVITES[diagnosis['gravite']].lower())}.</p>",
+                  f"<p>{e(diagnosis['explication'])}</p>", f"<p><b>Suggestion :</b> {e(diagnosis['suggestion'])}</p>"]
+        sources = [source for source in diagnosis.get("sources") or [] if str(source.get("url", "")).startswith("https://")]
+        if sources:
+            corps.append("<p><b>Dans la documentation officielle :</b></p><ul>" + "".join(
+                f'<li><a href="{e(source["url"])}" rel="noopener">{e(source["titre"])}</a></li>' for source in sources) + "</ul>")
+        corps.append(f'<p class="meta">{e(_A_CONFIRMER)}</p>')
+    else:
+        corps.append(f"<p>Pas de diagnostic : {e(missing or 'non demandé')}.</p>")
+    corps.append("<h2>Pièces jointes</h2><ul><li><a href=\"rapport.html\">Rapport complet de l&#x27;exécution</a></li>" + "".join(
+        f'<li><a href="{e(name)}">{e(label)}</a> : {e(note)}</li>' for label, name, note in fiche["pieces"]) + "</ul>")
+    corps.append(f"<details><summary>Cas de test exécuté</summary><pre>{e(fiche['cas'])}</pre></details>")
+    return (f'<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">{META_SECURITE}'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank">\n'
+            f"<title>{e(titre)}</title><style>{STYLE_RAPPORT}{_STYLE_PAGE}</style></head><body>\n" + "\n".join(corps)
+            + "\n</body></html>\n")
+
+
 def write_anomaly(run: RunResult, diagnosis: dict | None, missing: str = "") -> None:
+    """Écrit la fiche deux fois : en texte (anomalie.md, à coller dans un ticket) et en page (anomalie.html, à lire)."""
     path = run.out_dir / "anomalie.md"
     path.write_text(build_anomaly(run, diagnosis, missing), encoding="utf-8")
-    run.anomaly_path, run.diagnosis = path, diagnosis
+    page = run.out_dir / PAGE
+    page.write_text(build_anomaly_html(run, diagnosis, missing), encoding="utf-8")
+    run.anomaly_path, run.anomaly_html_path, run.diagnosis = path, page, diagnosis
