@@ -367,9 +367,10 @@ def test_page_de_la_chasse_en_texte():
     assert "## Résultat\n\n**1 bug à confirmer.** 1 bug à confirmer sur 5 variantes jouées.\n\nCe sont des pistes, pas des certitudes" in page
     assert ("| Variantes jouées | Bugs à confirmer | À revoir | Rien trouvé | Sans réponse | Appels à l'IA | Durée |\n"
             "|---|---|---|---|---|---|---|\n| 5 | 1 | 1 | 1 | 3 | 36 | 1 min 02 s |") in page  # 1 appel pour les variantes, 5 fois 7
-    assert ("## Bugs à confirmer\n\n| Variante | Ce qu'elle cherche | Constat | Gravité, selon l'IA | Détail |\n|---|---|---|---|---|\n"
+    assert ("## Bugs à confirmer\n\n| Variante | Ce qu'elle cherche | Constat | Gravité, selon l'IA | Rejeu | Détail |\n"
+            "|---|---|---|---|---|---|\n"
             "| V1 Variante <u>1 | La connexion ne doit pas passer sans mot de passe. (champ vide) | Le total est faux \\| <i>NaN</i> | "
-            "Majeure | [fiche d'anomalie](V1_variante/anomalie.md), [rapport](V1_variante/rapport.html) |") in page
+            "Majeure | Pas encore rejouée | [fiche d'anomalie](V1_variante/anomalie.md), [rapport](V1_variante/rapport.html) |") in page
     assert "## Variantes à revoir\n\nCes variantes ont échoué, mais l'IA met en cause la variante elle-même ou l'environnement" in page
     assert "| V3 Variante 3 | La connexion ne doit pas passer sans mot de passe. (champ vide) | [rapport](V3_variante/rapport.html) |" in page
     assert ("## Sans réponse\n\n| Variante | État | Ce qui s'est passé | Détail |\n|---|---|---|---|\n"
