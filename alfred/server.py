@@ -369,6 +369,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
     server: AlfredServer
     server_version = "Alfred"
     sys_version = ""
+    _tenu = None  # le verrou que cette demande tient (conversation ou propositions), s'il y en a un
 
     def log_message(self, format, *args):  # pas de journal HTTP dans le terminal
         pass
@@ -700,7 +701,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if (current is not None and not current.finished) or self.server.essai_en_cours():
             self._vider()
             return self._json(409, {"error": "Une mission est en cours : attendez sa fin pour demander des variantes."})
-        if not self.server.proposing.acquire(blocking=False):
+        if not self._prendre(self.server.proposing):
             self._vider()
             return self._json(409, {"error": "Je prépare déjà des propositions : un instant."})
         try:
@@ -721,7 +722,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as exc:
             return self._json(502 if getattr(exc, "du_modele", False) else 400, {"error": str(exc)})
         finally:
-            self.server.proposing.release()
+            self._rendre()
         proposition = {"id": secrets.token_hex(8), "source": case, "variantes": variantes, "ecartees": ecartees,
                        "provider": name, "scenarios": scenarios}
         self.server.variantes_proposees = proposition
@@ -925,7 +926,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         current = self.server.missions.current
         if current is not None and not current.finished:
             return self._json(409, {"error": "Une mission est en cours : attendez sa fin pour demander des propositions."})
-        if not self.server.proposing.acquire(blocking=False):
+        if not self._prendre(self.server.proposing):
             return self._json(409, {"error": "Je prépare déjà des propositions : un instant."})
         try:
             body = self._body()
@@ -943,7 +944,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
             first_line = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
             return self._json(502, {"error": f"Le navigateur n'a pas pu analyser le site : {first_line}"})
         finally:
-            self.server.proposing.release()
+            self._rendre()
 
     def _proposal_provider(self, body: dict, url: str, kind: str, story: str = ""):
         """Gemini, Claude, ou les réponses enregistrées de la démo sans IA (site de démo local seulement)."""
@@ -1053,7 +1054,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         return None
 
     def _converse(self):
-        if not self.server.talking.acquire(blocking=False):
+        if not self._prendre(self.server.talking):
             return self._json(409, {"error": "Je vous réponds déjà : un instant, s'il vous plaît."})
         try:
             body = self._body()
@@ -1091,7 +1092,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._json(502 if getattr(exc, "du_modele", False) else 400, {"error": str(exc)})
         finally:
-            self.server.talking.release()
+            self._rendre()
         self._json(200, reply)
 
     # --- Maître -------------------------------------------------------------------
@@ -1215,7 +1216,22 @@ class AlfredHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _prendre(self, verrou) -> bool:
+        """Prend un verrou pour cette demande, sans attendre : une conversation à la fois, une proposition à la fois."""
+        if not verrou.acquire(blocking=False):
+            return False
+        self._tenu = verrou
+        return True
+
+    def _rendre(self) -> None:
+        """Rend le verrou de cette demande, une seule fois."""
+        tenu, self._tenu = self._tenu, None
+        if tenu is not None:
+            tenu.release()
+
     def _json(self, status: int, payload: dict):
+        # Le verrou est rendu avant l'envoi : sinon la demande suivante, partie dès la réponse reçue, serait refusée à tort
+        self._rendre()
         data = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

@@ -1068,6 +1068,46 @@ def test_conversation_sans_cle(alfred, monkeypatch):
     assert request(alfred, "POST", "/api/conversation", {"texte": "  "})[0] == 400
 
 
+@pytest.mark.parametrize("chemin, demande", [
+    ("/api/conversation", {"texte": "  "}),  # la parole
+    ("/api/propositions/stories", {"url": "pas une adresse"}),  # les propositions : user stories et cas de test
+    ("/api/batrang/variantes", {"nombre": "beaucoup"}),  # les propositions : variantes de Batrang
+])
+def test_la_reponse_part_verrou_rendu(alfred, monkeypatch, chemin, demande):
+    """Une demande à la fois, mais la suivante n'est jamais refusée à tort : le verrou est rendu avant que la réponse parte.
+
+    Sinon, le fil qui répond peut perdre la main juste après l'envoi : la page reçoit sa réponse, enchaîne, et se voit
+    répondre « un instant » alors que plus rien n'est en cours.
+    """
+    envoyer = alfred_server.AlfredHandler._json
+
+    def s_attarde(self, status, payload):
+        envoyer(self, status, payload)
+        time.sleep(0.3)  # le fil perd la main juste après l'envoi
+
+    monkeypatch.setattr(alfred_server.AlfredHandler, "_json", s_attarde)
+    premiere = request(alfred, "POST", chemin, demande)
+    seconde = request(alfred, "POST", chemin, demande)
+    assert (premiere[0], seconde[0]) == (400, 400), (premiere, seconde)
+
+
+@pytest.mark.parametrize("chemin, panne, demande, ensuite", [
+    ("/api/conversation", (alfred_server.documentation, "question_pages"), {"texte": "bonjour"}, {"texte": "  "}),
+    ("/api/propositions/stories", (alfred_server.AlfredHandler, "_stories"), {"url": "http://exemple.test"}, {"url": "pas une adresse"}),
+    ("/api/batrang/variantes", (alfred_server.AlfredHandler, "_case_from"), {"nombre": 3}, {"nombre": "beaucoup"}),
+])
+def test_une_panne_inattendue_rend_quand_meme_le_verrou(alfred, monkeypatch, chemin, panne, demande, ensuite):
+    """Une erreur que personne n'attendait coupe la demande, pas Alfred : la demande suivante est servie."""
+    def casse(*args, **kwargs):
+        raise RuntimeError("panne inattendue")
+
+    monkeypatch.setattr(*panne, casse)
+    with pytest.raises((http.client.HTTPException, ConnectionError)):  # la connexion est coupée, sans réponse
+        request(alfred, "POST", chemin, demande)
+    status, data = request(alfred, "POST", chemin, ensuite)
+    assert status == 400, data
+
+
 def test_question_sur_un_outil_sans_cle(alfred, monkeypatch):
     """Sans clé, une question sur un outil reçoit au moins les pages officielles qui en parlent."""
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
