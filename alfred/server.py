@@ -542,7 +542,12 @@ class AlfredHandler(BaseHTTPRequestHandler):
             self.rfile.read(length)
 
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(str(self.headers.get("Content-Length") or 0).strip())
+        except ValueError:
+            length = -1
+        if length < 0:  # lire « -1 octet », c'est lire jusqu'à la fermeture de la connexion : le fil resterait bloqué
+            raise ValueError("Requête mal formée : sa longueur n'est pas un nombre positif.")
         if length > MAX_BODY:
             raise ValueError("Requête trop volumineuse.")
         data = json.loads(self.rfile.read(length) or b"{}")
