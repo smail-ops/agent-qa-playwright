@@ -64,6 +64,7 @@ export function executerAction(action) {
     if (!cas) return;
     if (action.type === "lancer" && etat.mission && !etat.mission.fini) return annoncer("Une mission est déjà en cours.", { important: true });
     choisirCas(cas);
+    // Un cas affiché avec une adresse : celle que le modèle proposait sans que le testeur l'ait donnée. Rien ne part sans lui.
     if (action.url) { $("url-mission").value = action.url; majSite(); }
     if (action.navigateur) $("option-navigateur").value = action.navigateur;  // « lance le cas 3 sur Firefox »
     if (action.appareil !== undefined) choisirAppareil(action.appareil);  // « ... sur un iPhone »
@@ -87,6 +88,8 @@ export function executerAction(action) {
     $("prop-url").value = action.url;
     Propositions.choisirOnglet("site");
     Propositions.majMoteur();
+    // Une adresse que le testeur n'a pas donnée (le serveur le dit) : elle s'affiche, et c'est lui qui lance l'analyse
+    if (action.attente) return Propositions.message("Cette adresse, c'est Alfred qui la propose : vérifiez-la, puis cliquez sur « Analyser le site ».", "alerte");
     return Propositions.analyser();
   }
 }

@@ -54,6 +54,18 @@ def site(url: str) -> str:
     return host if not port or int(port) == _PORTS[scheme] else f"{host}:{int(port)}"
 
 
+def lieu(url: str) -> tuple[str, int] | None:
+    """L'hôte (sans « www. ») et le port d'une adresse http(s), celui d'usage s'il n'est pas écrit.
+
+    None pour toute autre forme d'adresse (un identifiant avant « @ », un fichier, un script) : elle ne se compare à rien.
+    """
+    match = _HTTP.fullmatch(url or "")
+    if not match:
+        return None
+    scheme, host, port = match.group(1).lower(), match.group(2).lower(), match.group(3)
+    return (host[4:] if host.startswith("www.") else host), (int(port) if port else _PORTS[scheme])
+
+
 def site_refuse(detail: str) -> str | None:
     """Le site à la porte duquel une action a été refusée, lu dans le message de Bornes.refus(). None : autre message,
     ou une adresse qui n'est pas celle d'un site (un fichier, un script)."""

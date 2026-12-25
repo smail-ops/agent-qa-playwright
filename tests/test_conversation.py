@@ -35,9 +35,9 @@ RESULTATS = [
 ]
 
 
-def reply(action, reponse="Très bien.", cases_dir=None, tmp_path=None):
+def reply(action, reponse="Très bien.", cases_dir=None, tmp_path=None, paroles=()):
     raw = json.dumps({"reponse": reponse, "action": action}, ensure_ascii=False)
-    return parse_reply(raw, CAS, cases_dir or tmp_path, "https://www.saucedemo.com/", {"secret_sauce"}, RESULTATS)
+    return parse_reply(raw, CAS, cases_dir or tmp_path, "https://www.saucedemo.com/", {"secret_sauce"}, RESULTATS, paroles)
 
 
 def test_contexte_envoye_au_modele():
@@ -67,7 +67,9 @@ def test_message_avec_les_derniers_echanges():
 
 def test_lancer_et_selectionner(tmp_path):
     # « vision » : un ancien réglage, que le modèle peut encore renvoyer par habitude. Il est écarté : Oracle regarde quand il le faut.
-    lancer = reply({"type": "lancer", "cas": "ct-1", "url": "https://recette.saucedemo.com/", "vision": True}, tmp_path=tmp_path)
+    # L'adresse vient du testeur : sans cela elle ne serait pas lancée (tests/test_conversation_adresses.py)
+    lancer = reply({"type": "lancer", "cas": "ct-1", "url": "https://recette.saucedemo.com/", "vision": True}, tmp_path=tmp_path,
+                   paroles=["refais le test de connexion sur recette.saucedemo.com"])
     assert lancer["action"] == {"type": "lancer", "cas": "CT-01_connexion_valide.md", "code": "CT-01",
                                 "url": "https://recette.saucedemo.com/"}
     choix = reply({"type": "selectionner", "cas": "US-01_connexion.feature#2"}, tmp_path=tmp_path)
@@ -149,7 +151,7 @@ def test_cas_dicte(tmp_path):
     assert raté["action"]["type"] == "aucune" and "Précisez-moi les étapes" in raté["reponse"]
     propose = reply({"type": "proposer"}, tmp_path=tmp_path)
     assert propose["action"] == {"type": "proposer", "url": "https://www.saucedemo.com/"}
-    domaine = reply({"type": "proposer", "url": "demoblaze.com"}, tmp_path=tmp_path)  # « analyse demoblaze.com »
+    domaine = reply({"type": "proposer", "url": "demoblaze.com"}, tmp_path=tmp_path, paroles=["analyse demoblaze.com"])
     assert domaine["action"] == {"type": "proposer", "url": "https://demoblaze.com"}
 
 
