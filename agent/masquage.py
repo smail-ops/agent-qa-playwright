@@ -20,8 +20,8 @@ outil de reconnaissance de texte :
 - le format : une adresse comme « 12 rue de la Paix, 75002 Paris » ;
 - le contexte : le nom qui suit « Bonjour », « Welcome » ou « Logged in as ».
 
-Avec la vision, les mêmes données sont cachées sous un rectangle noir sur la
-capture d'écran envoyée au modèle, ainsi que la valeur d'un champ de nom ou
+Quand Oracle regarde l'écran, les mêmes données sont cachées sous un rectangle
+noir sur la capture qu'il reçoit, ainsi que la valeur d'un champ de nom ou
 d'adresse (voir browser.vision_screenshot).
 
 Limites : un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »)
@@ -143,7 +143,7 @@ def _mask_fields(text: str, known: str) -> str:
 def sensitive_values(text: str, known: str = "") -> list[str]:
     """Les données personnelles du texte que mask() remplacerait, telles qu'elles s'affichent.
 
-    Avec la vision, elles sont cachées sur la capture d'écran envoyée au modèle (voir browser.vision_screenshot).
+    Elles sont cachées sur la capture d'écran envoyée à Oracle (voir browser.vision_screenshot).
     """
     lowered = known.lower()
     allowed = {key for _, _, key, _ in _found(known)} if known else set()

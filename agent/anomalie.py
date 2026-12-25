@@ -44,7 +44,7 @@ DIAGNOSIS_PROMPT = """Tu es un testeur logiciel expérimenté. Un test automatis
 À partir des faits fournis, et seulement d'eux, rédige le diagnostic. Réponds uniquement avec un objet JSON :
 {"nature": "bug" | "test" | "environnement", "gravite": "bloquante" | "majeure" | "mineure", "titre": "...", "explication": "...", "suggestion": "..."}
 
-- nature : "bug" si l'application ne fait pas ce que le cas de test attend : c'est le cas dès qu'un résultat attendu n'est pas obtenu alors que les étapes ont été jouées comme elles sont écrites ; "test" seulement si les faits montrent que le test n'a pas été joué comme il est écrit (étape sautée ou mal suivie, mauvais élément, mauvaise donnée, option manquante comme la vision) ou que le cas se contredit lui-même ; "environnement" si le site était indisponible, lent ou inhabituel (page d'erreur, maintenance, réseau).
+- nature : "bug" si l'application ne fait pas ce que le cas de test attend : c'est le cas dès qu'un résultat attendu n'est pas obtenu alors que les étapes ont été jouées comme elles sont écrites ; "test" seulement si les faits montrent que le test n'a pas été joué comme il est écrit (étape sautée ou mal suivie, mauvais élément, mauvaise donnée, Oracle interdit alors qu'un résultat se vérifie à l'œil) ou que le cas se contredit lui-même ; "environnement" si le site était indisponible, lent ou inhabituel (page d'erreur, maintenance, réseau).
 - Le résultat attendu écrit dans le cas de test fait foi. Tu ne juges pas s'il est voulu, logique ou à jour : c'est le rôle du testeur et du PO. Le nom de la page, son contenu ou son but apparent ne prouvent rien. Si tu doutes du résultat attendu, garde "bug" et dis ton doute dans la suggestion.
 - gravite : "bloquante" si une fonction essentielle est impossible, "majeure" si elle donne un résultat faux, "mineure" sinon.
 - titre : titre de la fiche d'anomalie, une phrase courte et factuelle, comme dans Jira.
@@ -241,8 +241,8 @@ def parse_diagnosis(raw: str) -> dict:
 
 
 def _failure_capture(run: RunResult) -> list[tuple[str, bytes]]:
-    """Le modèle revoit la capture que l'IA a déjà reçue à l'étape qui échoue : celle d'Oracle, ou celle du pilote
-    avec la vision. Les données personnelles y sont cachées.
+    """Le modèle revoit la capture que l'IA a déjà reçue à l'étape qui échoue : celle d'Oracle. Les données
+    personnelles y sont cachées.
 
     Jamais la capture du rapport (step.screenshot) : elle n'est pas masquée, elle ne part donc pas à l'IA.
     """

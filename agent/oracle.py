@@ -9,9 +9,11 @@ qui ne fait que regarder.
     programme  capture d'écran, données personnelles cachées, et la phrase à vérifier
     Oracle     {"conforme": false, "constat": "Deux images sur trois affichent l'icône d'image cassée."}
 
-Avant Oracle, il fallait cocher « Vision » avant de lancer le cas : sinon l'agent
-concluait « Bloqué, je ne vois pas l'écran ». Il règle maintenant ce problème
-lui-même, et le pilote n'est plus juge de ce qu'il a lui-même décidé de regarder.
+Avant Oracle, il fallait cocher une case « Vision » avant de lancer le cas : sinon
+l'agent concluait « Bloqué, je ne vois pas l'écran ». Il règle maintenant ce
+problème lui-même, et le pilote n'est plus juge de ce qu'il a lui-même décidé de
+regarder. Cette case n'existe plus : Oracle est le seul œil, aucune autre capture
+ne part à l'IA.
 
 Les garde-fous sont tenus par le code, pas par une consigne :
 

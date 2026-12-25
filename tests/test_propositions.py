@@ -58,7 +58,7 @@ class Fake:
 
 
 def test_analyse_avec_le_compte_de_test(pw_page, demo_url):
-    analysis = explore(pw_page, f"{demo_url}/index.html", "standard_user", "secret_sauce", vision=True)
+    analysis = explore(pw_page, f"{demo_url}/index.html", "standard_user", "secret_sauce")
     assert analysis.logged_in and "réussie" in analysis.login
     assert [p.title for p in analysis.pages] == ["Boutique Démo", "Boutique Démo - Produits", "Boutique Démo - Commande"]
     login, products, order = analysis.pages
@@ -67,7 +67,6 @@ def test_analyse_avec_le_compte_de_test(pw_page, demo_url):
     assert products.buttons == ["« Ajouter au panier » (3 fois)"]
     assert "« Déconnexion » (/index.html)" in products.links  # relevé, mais jamais suivi
     assert "case à cocher « J'accepte les conditions générales de vente »" in order.fields
-    assert len(analysis.images()) == 3  # vision : une capture par page
 
     prompt = analysis.to_prompt()
     assert "identifiant « standard_user »" in prompt
@@ -79,7 +78,6 @@ def test_connexion_refusee_et_pages_publiques(pw_page, demo_url):
     assert not analysis.logged_in and "échoué" in analysis.login
     assert len(analysis.pages) == 1
     assert pw_page.input_value("#password") == ""  # le mot de passe ne reste pas dans la page
-    assert analysis.images() == []  # sans la vision, aucune capture
 
 
 def test_adresse_injoignable(pw_page):
@@ -91,15 +89,14 @@ def test_adresse_injoignable(pw_page):
 
 
 def test_user_stories_proposees(pw_page, demo_url):
-    analysis = explore(pw_page, f"{demo_url}/index.html", "standard_user", "secret_sauce", vision=True)
+    analysis = explore(pw_page, f"{demo_url}/index.html", "standard_user", "secret_sauce")
     model = Fake(DEMO["stories"])
-    stories = propose_stories(analysis, model, vision=True)
+    stories = propose_stories(analysis, model)
     assert [s.title for s in stories] == ["Connexion à la boutique", "Ajout d'un produit au panier",
                                          "Tri des produits par prix", "Conditions générales de vente"]
     sent = model.calls[0]
     assert "Page 2 : Boutique Démo - Produits" in sent["user"] and "secret_sauce" not in sent["user"]
-    assert len(sent["images"]) == 3
-    assert propose_stories(analysis, Fake(DEMO["stories"])) and model.calls  # sans la vision : aucune image
+    assert sent["images"] == []  # le relevé part en texte : aucune capture des pages n'est envoyée (test_oracle_seul_oeil.py)
     text = story_text(stories[0])
     assert text.startswith("En tant que client de la boutique, je veux me connecter")
     assert "Scénario : Mot de passe incorrect" in text

@@ -83,7 +83,7 @@ class CasAttendu:
     type: str
     verdict: str  # PASS, FAIL ou BLOQUE
     raison: str
-    vision: bool = False  # le cas se lance avec --vision
+    visuel: bool = False  # le cas se vérifie à l'œil : il faut qu'Oracle regarde l'écran
     fichier: str = ""  # lien vers le fichier du cas, relatif au fichier de campagne
 
 
@@ -111,8 +111,9 @@ def verdict(text: str) -> str | None:
     return value if value in VERDICTS else None
 
 
-_COLONNES = {"cas": "cas", "site": "site", "type": "type", "vision": "vision", "verdictattendu": "verdict",
-             "raison": "raison"}
+# « Vision » : l'ancien nom de la colonne « Visuel », encore lu dans les fichiers de campagne d'avant
+_COLONNES = {"cas": "cas", "site": "site", "type": "type", "visuel": "visuel", "vision": "visuel",
+             "verdictattendu": "verdict", "raison": "raison"}
 _OBLIGATOIRES = ("cas", "site", "type", "verdict", "raison")
 
 
@@ -130,7 +131,7 @@ def _entete(lignes: list[str]) -> tuple[int, list[str]]:
 def lire_campagne(texte: str) -> list[CasAttendu]:
     """Les cas du tableau des verdicts attendus.
 
-    Colonnes : Cas, Site, Type, Vision (facultative), Verdict attendu, Raison.
+    Colonnes : Cas, Site, Type, Visuel (facultative : « oui » si le cas se vérifie à l'œil), Verdict attendu, Raison.
     La cellule « Cas » peut être un lien vers le fichier du cas : [CT-17](site/CT-17_x.md).
     """
     lignes = texte.splitlines()
@@ -165,7 +166,7 @@ def lire_campagne(texte: str) -> list[CasAttendu]:
             raise ValueError(f"ligne {numero} : le site du cas {code.group(1)} est vide.")
         lien = _LINK.search(cellules[colonnes["cas"]])
         cas.append(CasAttendu(code.group(1), valeurs["site"], valeurs["type"], attendu, valeurs["raison"],
-                              vision=_cle(valeurs.get("vision", "")) in ("oui", "yes", "x"),
+                              visuel=_cle(valeurs.get("visuel", "")) in ("oui", "yes", "x"),
                               fichier=lien.group(1) if lien else ""))
     if not cas:
         raise ValueError("le tableau des verdicts ne contient aucun cas.")
@@ -186,8 +187,8 @@ class Execution:
     debut: datetime | None = None
     duree_s: float = 0.0  # exécution par l'agent, sans la rédaction de la fiche d'anomalie
     appels: int = 0  # appels au modèle, diagnostic de la fiche d'anomalie compris
-    vision: bool = False
     oracle: bool = False  # Oracle, l'agent de vision, a regardé l'écran pendant l'exécution
+    pilote_voyait: bool = False  # une exécution d'avant le 25/12/2026, lancée avec l'ancienne option --vision
     memoire: int = 0  # étapes rejouées depuis la mémoire, sans le modèle
     echecs: list[str] = field(default_factory=list)  # vérifications en échec
     diagnostic: dict | None = None  # avis de l'IA sur l'échec
@@ -252,7 +253,7 @@ def execution_depuis(data: object, dossier: str, code_obligatoire: bool = True) 
         debut=_debut(data, dossier),
         duree_s=_reel(data.get("duree_s")),
         appels=_entier(data.get("appels_modele")),
-        vision=data.get("vision") is True,
+        pilote_voyait=data.get("vision") is True,
         oracle=isinstance(data.get("oracle"), dict) and bool(data["oracle"].get("etapes")),
         memoire=_entier(data.get("etapes_rejouees_depuis_la_memoire")),
         echecs=[str(e) for e in echecs] if isinstance(echecs, list) else [],
@@ -330,8 +331,8 @@ def _remarques(cas: CasAttendu, execution: Execution | None, nombre: int) -> lis
         remarques.append(f"{nombre} exécutions, celle{quand} est retenue")
     if execution.interrompue:
         remarques.append(f"interrompue : {execution.conclusion}")
-    if cas.vision and not execution.vision and not execution.oracle:
-        remarques.append("lancé sans que l'écran soit regardé (ni --vision, ni Oracle), alors que le cas se vérifie à l'œil")
+    if cas.visuel and not execution.oracle and not execution.pilote_voyait:
+        remarques.append("lancé sans qu'Oracle regarde l'écran, alors que le cas se vérifie à l'œil")
     if execution.memoire:
         remarques.append(f"{execution.memoire} étape(s) rejouée(s) depuis la mémoire : relancer avec --sans-memoire "
                          "pour mesurer le modèle")

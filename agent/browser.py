@@ -582,7 +582,6 @@ class Observation:
     title: str
     text: str
     elements: list[Element] = field(default_factory=list)
-    screenshot: bytes | None = None  # capture JPEG envoyée au modèle quand la vision est activée
     frame_texts: list = field(default_factory=list)  # (nom du cadre, texte visible) de chaque cadre observé
     frames: dict = field(default_factory=dict, repr=False, compare=False)  # ref -> cadre Playwright qui le contient
     tabs: list = field(default_factory=list)  # titres des onglets ouverts
@@ -851,7 +850,7 @@ def _short_error(exc: Exception) -> str:
     return lines[0][:300]
 
 
-# --- Vision : la capture envoyée au modèle, données personnelles cachées --------------------------
+# --- La capture qu'Oracle regarde, données personnelles cachées -----------------------------------
 
 MASK_ATTR = "data-agent-masque"  # attribut temporaire posé sur ce qu'il faut cacher sur la capture
 # Marque le plus petit élément qui affiche une donnée personnelle (texte, ou valeur d'un champ), Shadow DOM compris
@@ -982,8 +981,8 @@ def step_screenshot(page: Page, path: Path, action: Action | None = None, result
 
 def vision_screenshot(page: Page, observation: Observation, known: str = "", secrets: list[str] = (),
                       entiere: bool = False) -> bytes:
-    """La capture JPEG envoyée au modèle (le pilote avec la vision, ou Oracle) : les données personnelles sont sous
-    un rectangle noir. entiere : toute la page, pas seulement ce qui est à l'écran.
+    """La capture JPEG envoyée à Oracle, l'agent de vision : les données personnelles sont sous un rectangle noir.
+    entiere : toute la page, pas seulement ce qui est à l'écran. Aucune autre capture ne part à l'IA.
 
     Ce sont les mêmes que celles masquées dans le texte (e-mails, téléphones, cartes, IBAN, noms, adresses),
     sauf celles que le cas de test donne lui-même (known) : l'agent doit pouvoir les vérifier. Les mots de passe

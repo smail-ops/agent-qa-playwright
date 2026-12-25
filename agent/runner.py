@@ -89,7 +89,6 @@ class RunResult:
     healed_at: int | None = None  # étape où le parcours mémorisé ne fonctionnait plus et où le modèle a pris le relais
     memory_saved: bool = False  # parcours réussi enregistré (ou mis à jour) dans la mémoire
     final_page: Observation | None = None  # état de la page à la fin d'un test non réussi, pour l'analyse de l'échec
-    vision: bool = False  # le modèle recevait aussi la capture d'écran de la page
     browser: str = ""  # navigateur utilisé, repris dans la fiche d'anomalie
     anomaly_path: Path | None = None  # fiche d'anomalie (test en échec ou bloqué)
     anomaly_html_path: Path | None = None  # la même fiche en page, à lire dans Alfred ou dans un navigateur
@@ -173,7 +172,6 @@ class Agent:
         stop_event: threading.Event | None = None,
         max_waits: int = 3,
         memory: Memory | None = None,
-        vision: bool = False,
         accept_cookies: bool = True,
         oracle: bool = True,
     ):
@@ -185,14 +183,13 @@ class Agent:
         self.on_event = on_event  # appelée à chaque phase (observe, think, act) et à chaque étape
         self.stop_event = stop_event  # arrêt demandé depuis l'interface
         self.memory = memory  # parcours réussis, rejoués sans le modèle
-        self.vision = vision  # le modèle reçoit aussi la capture d'écran de la page
         self.accept_cookies = accept_cookies  # bandeau de cookies accepté par le programme (sauf cas qui en parle)
         self._cookies_on = accept_cookies
         # Oracle, l'agent de vision : il regarde l'écran quand un résultat se vérifie à l'œil (False : aucune capture ne part)
         self.oracle = oracle
         self._oeil: Provider | None = None  # le modèle d'Oracle, choisi au premier regard
         self._regards: list[int] = []
-        self.system_prompt = system_prompt(vision, oracle)
+        self.system_prompt = system_prompt(oracle)
         self.model_calls = 0
         self.page: Page | None = None  # onglet où agit l'agent : il change quand un clic ouvre un nouvel onglet
         self._closed_shadows = 0
@@ -287,15 +284,6 @@ class Agent:
                 shutil.copyfile(DATA_DIR / action.args["file"], out_dir / action.args["file"])
             except OSError:
                 pass
-        if vu is None and self.vision and observation is not None and observation.screenshot and (
-                result.check is False or not result.ok):
-            # Ce que le pilote a vu à l'étape qui échoue, données personnelles cachées : c'est cette capture, et pas celle
-            # du rapport, que le diagnostic pourra revoir (anomalie.py)
-            vu = f"captures/etape-{number:02d}-ia.jpg"
-            try:
-                (out_dir / vu).write_bytes(observation.screenshot)
-            except OSError:
-                vu = None
         screenshot = f"captures/etape-{number:02d}.png"
         try:  # après une vérification, la capture montre ce qui a été vérifié, surligné
             step_screenshot(page, out_dir / screenshot, action, result, observation)
@@ -448,12 +436,6 @@ class Agent:
             self._emit("phase", phase="observe", number=len(steps) + 1)
             debut = time.monotonic()
             observation = self._observe(self.page)
-            if self.vision:  # le modèle voit la page comme un testeur : capture JPEG légère, données personnelles cachées
-                try:
-                    observation.screenshot = vision_screenshot(self.page, observation, model_case.text,
-                                                               list(self.coffre.secrets.values()))
-                except PlaywrightError:
-                    observation.screenshot = None
             user_message = build_user_message(model_case, steps, observation)
             self._emit("phase", phase="think", number=len(steps) + 1)
             lu = time.monotonic()
@@ -518,7 +500,6 @@ class Agent:
             healed_at=healed_at,
             memory_saved=saved,
             final_page=final_page,
-            vision=self.vision,
             closed_shadow=self._closed_shadows > 0,
             coffre=self.coffre,
             unique=self.unique,

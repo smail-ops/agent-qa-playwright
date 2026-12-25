@@ -338,7 +338,7 @@ def chasser(source: TestCase, variantes: list[Variante], provider: Provider, rap
             stop_event: threading.Event | None = None, **options) -> Chasse:
     """Joue chaque variante avec l'agent, l'une après l'autre, et écrit la page de la chasse.
 
-    options : celles de run_case (navigateur, appareil, pause_s, vision, oracle, headed, max_steps).
+    options : celles de run_case (navigateur, appareil, pause_s, oracle, headed, max_steps).
     La mémoire ne sert pas : une variante se joue une fois, avec le modèle. Rien n'est rangé dans le fichier .env.
     """
     chasse = ouvrir(source, variantes, provider, rapports, ecartees)

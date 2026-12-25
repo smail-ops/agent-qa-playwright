@@ -342,7 +342,7 @@ def _ecran_au_depart(pw_page, phrase):
     expect(pw_page.locator("#cadran-compteur")).to_have_text("0 / 20")
     expect(pw_page.locator("#verdict")).to_be_hidden()
     expect(pw_page.locator(".etape")).to_have_count(0)
-    expect(pw_page.locator("#vision")).to_be_hidden()
+    expect(pw_page.locator("#vue")).to_be_hidden()
     expect(pw_page.locator("#journal-vide")).to_be_visible()
     expect(pw_page.locator("#chrono")).to_have_text("")
     assert pw_page.locator("body").get_attribute("data-etat") == "pret"
@@ -583,7 +583,7 @@ def test_interface_mission_de_demo(alfred, pw_page):
     expect(pw_page.locator(".etape")).to_have_count(8)
     expect(pw_page.locator('.etape[data-type="verifie"]')).to_have_count(3)
     expect(pw_page.locator("#cadran-mot")).to_have_text("RÉUSSI")
-    assert pw_page.locator("#vision-image").get_attribute("src").endswith("captures/etape-08.png")
+    assert pw_page.locator("#vue-image").get_attribute("src").endswith("captures/etape-08.png")
     assert pw_page.locator("body").get_attribute("data-etat") == "pass"
 
     pw_page.click("text=Test Robot")

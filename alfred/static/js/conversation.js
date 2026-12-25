@@ -65,7 +65,6 @@ export function executerAction(action) {
     if (action.type === "lancer" && etat.mission && !etat.mission.fini) return annoncer("Une mission est déjà en cours.", { important: true });
     choisirCas(cas);
     if (action.url) { $("url-mission").value = action.url; majSite(); }
-    if (action.vision) $("option-vision").checked = true;
     if (action.navigateur) $("option-navigateur").value = action.navigateur;  // « lance le cas 3 sur Firefox »
     if (action.appareil !== undefined) choisirAppareil(action.appareil);  // « ... sur un iPhone »
     return action.type === "lancer" ? lancer() : undefined;

@@ -194,7 +194,7 @@ def test_erreur_429_remontee_sans_attente_aveugle(monkeypatch):
     assert info.value.retry_after == 40
 
 
-# --- Vision : la capture d'écran part avec la demande ------------------------------------
+# --- Oracle : la capture d'écran part avec sa demande, jamais avec celle du pilote --------
 
 IMAGE = ("image/jpeg", b"\xff\xd8\xff fausse image")
 
@@ -215,19 +215,23 @@ def test_claude_avec_image():
     assert payload["max_tokens"] == 4000 + providers.MARGE_REFLEXION
 
 
-def test_next_action_joint_la_capture(monkeypatch):
-    """Avec la vision, l'observation porte la capture : next_action l'envoie au modèle."""
+def test_next_action_n_envoie_jamais_d_image(monkeypatch):
+    """Le tour du pilote part en texte, quoi que porte l'observation : seul Oracle reçoit une capture (complete)."""
     sent = {}
-    monkeypatch.setattr(providers, "post_json", lambda url, headers, payload: sent.update(payload) or
-                        {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})
 
     class Observation:
-        screenshot = b"\xff\xd8\xff capture"
+        screenshot = b"\xff\xd8\xff capture"  # un champ d'avant : il ne doit plus rien joindre
 
+    monkeypatch.setattr(providers, "post_json", lambda url, headers, payload: sent.update(payload) or
+                        {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})
     GeminiProvider(api_key="cle").next_action("consignes", "message", Observation())
-    assert sent["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "image/jpeg"
-    GeminiProvider(api_key="cle").next_action("consignes", "message", None)
     assert sent["contents"][0]["parts"] == [{"text": "message"}]
+    sent.clear()
+    monkeypatch.setattr(providers, "post_json", lambda url, headers, payload: sent.update(payload) or
+                        {"content": [{"type": "text", "text": "{}"}], "stop_reason": "end_turn"})
+    ClaudeProvider(api_key="cle").next_action("consignes", "message", Observation())
+    assert sent["messages"][0]["content"] == "message"  # du texte seul : pas de bloc image
+    assert not hasattr(providers, "images_of")
 
 
 def test_faux_modele_reponse_libre():

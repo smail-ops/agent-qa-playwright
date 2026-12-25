@@ -66,9 +66,10 @@ def test_message_avec_les_derniers_echanges():
 
 
 def test_lancer_et_selectionner(tmp_path):
+    # « vision » : un ancien réglage, que le modèle peut encore renvoyer par habitude. Il est écarté : Oracle regarde quand il le faut.
     lancer = reply({"type": "lancer", "cas": "ct-1", "url": "https://recette.saucedemo.com/", "vision": True}, tmp_path=tmp_path)
     assert lancer["action"] == {"type": "lancer", "cas": "CT-01_connexion_valide.md", "code": "CT-01",
-                                "url": "https://recette.saucedemo.com/", "vision": True}
+                                "url": "https://recette.saucedemo.com/"}
     choix = reply({"type": "selectionner", "cas": "US-01_connexion.feature#2"}, tmp_path=tmp_path)
     assert choix["action"]["cas"] == "US-01_connexion.feature#2"
 

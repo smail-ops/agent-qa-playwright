@@ -12,14 +12,13 @@ if TYPE_CHECKING:
     from .runner import RunResult, Step
 
 STATUS_LABELS = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "BLOQUE": "⚠️ BLOQUÉ"}
-VISION_LABELS = {True: "oui : le modèle voyait aussi la capture d'écran, données personnelles cachées", False: "non"}
 
 
 def oracle_label(run: RunResult) -> str:
     """Ce qu'Oracle, l'agent de vision, a fait pendant le test : le lecteur sait si une capture est partie à l'IA, et où."""
     regards = list(getattr(run, "regards", None) or [])
     if not regards:
-        return "n'a pas regardé l'écran" + ("" if run.vision else " : aucune capture n'est partie à l'IA")
+        return "n'a pas regardé l'écran : aucune capture n'est partie à l'IA"
     ou = f"à l'étape {regards[0]}" if len(regards) == 1 else f"aux étapes {', '.join(map(str, regards[:-1]))} et {regards[-1]}"
     parties = "une capture est partie" if len(regards) == 1 else f"{len(regards)} captures sont parties"
     return f"a regardé l'écran {ou} : {parties} à {run.oracle}, données personnelles cachées"
@@ -125,7 +124,6 @@ def build_report(run: RunResult) -> str:
         f"| Statut | **{STATUS_LABELS.get(run.status, run.status)}** |",
         f"| Modèle | {run.provider} ({run.model}) |",
         f"| Appels au modèle | {'aucun (démo sans IA)' if run.provider == 'scripted' else run.model_calls} |",
-        f"| Vision | {VISION_LABELS[run.vision]} |",
         f"| Oracle | {_cell(oracle_label(run))} |",
     ]
     if run.browser:

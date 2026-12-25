@@ -14,7 +14,7 @@ from statistics import median
 from typing import TYPE_CHECKING
 
 from .anomalie import GRAVITES, NATURES
-from .report import VISION_LABELS, memory_note, oracle_label
+from .report import memory_note, oracle_label
 from .resultat import etapes, read_results
 from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT, carre
 
@@ -230,7 +230,7 @@ def build_report_html(run: RunResult) -> str:
         f"<tr><td>{etape['numero']}</td><td>{e(etape['action'] or 'réponse illisible')}</td><td><code>{e(etape['technique'])}</code></td>"
         f"<td>{e(etape['detail'])}</td><td>{duree(etape['observation_s'])}</td><td>{duree(etape['ia_s'])}</td>"
         f"<td>{duree(etape['action_s'])}</td></tr>" for etape in liste)
-    faits = [("Modèle", f"{run.provider} ({run.model})"), ("Vision", VISION_LABELS[run.vision]), ("Oracle", oracle_label(run))]
+    faits = [("Modèle", f"{run.provider} ({run.model})"), ("Oracle", oracle_label(run))]
     if run.browser:
         faits.append(("Navigateur", run.browser))
     if run.unique:

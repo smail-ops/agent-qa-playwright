@@ -7,7 +7,6 @@ Routes :
     GET  /api/cases                     cas de test du dossier cas_de_test/
     POST /api/cases                     enregistre un cas de test écrit dans la page
     POST /api/missions                  lance une mission (« memoire »: false pour tout refaire avec l'IA,
-                                        « vision »: true pour envoyer aussi la capture d'écran au modèle,
                                         « oracle »: false pour interdire à l'agent de vision de regarder l'écran,
                                         « navigateur »: chromium, firefox ou webkit, « appareil »: "iPhone 15"...)
     POST /api/relance                   relance, l'un après l'autre, les cas dont la dernière exécution n'a pas réussi
@@ -470,13 +469,13 @@ class AlfredHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _options(body: dict) -> Options:
-        """Les réglages d'une mission : fenêtre, pause, mémoire, vision, navigateur et appareil (vérifiés)."""
+        """Les réglages d'une mission : fenêtre, pause, mémoire, navigateur, appareil et Oracle (vérifiés)."""
         try:
             navigateur, appareil = choisir(str(body.get("navigateur") or "chromium"), str(body.get("appareil") or "") or None)
         except ValueError as exc:  # « navigateur inconnu : ... » devient une phrase
             raise ValueError(str(exc)[:1].upper() + str(exc)[1:]) from None
         return Options(headed=bool(body.get("headed")), pause_s=min(max(float(body.get("pause") or 0), 0.0), MAX_PAUSE),
-                       use_memory=body.get("memoire", True) is not False, vision=body.get("vision") is True,
+                       use_memory=body.get("memoire", True) is not False,
                        navigateur=navigateur, appareil=appareil, oracle=body.get("oracle", True) is not False)
 
     def _start_mission(self):
@@ -497,7 +496,7 @@ class AlfredHandler(BaseHTTPRequestHandler):
                                                             session=case.session)
             else:
                 mission = self.server.missions.start(case, provider, headed=options.headed, pause_s=options.pause_s,
-                                                     use_memory=options.use_memory, vision=options.vision,
+                                                     use_memory=options.use_memory,
                                                      navigateur=options.navigateur, appareil=options.appareil,
                                                      oracle=options.oracle)
         except MissionBusy as exc:
@@ -883,13 +882,12 @@ class AlfredHandler(BaseHTTPRequestHandler):
             provider = self._proposal_provider(body, url, "stories")
         except OSError:
             raise ValueError("Les réponses de la démo sans IA sont introuvables (cas_de_test/demo).") from None
-        vision = body.get("vision") is True
         username = str(body.get("identifiant") or "").strip() or None
         password = str(body.get("mot_de_passe") or "") or None  # sert seulement à la connexion : jamais gardé
-        analysis = analyse_site(url, username, password, vision=vision)
+        analysis = analyse_site(url, username, password)  # le relevé, en texte : aucune capture ne part au modèle
         password = None
         self.server.last_analysis = analysis
-        stories = self._from_model(lambda: propose_stories(analysis, provider, vision=vision))
+        stories = self._from_model(lambda: propose_stories(analysis, provider))
         self._json(200, {"analyse": analysis.to_dict(), "stories": [story.to_dict() for story in stories],
                          "say": narration.stories_speech(analysis, len(stories))})
 

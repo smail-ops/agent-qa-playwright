@@ -377,7 +377,7 @@ def _mini_campagne(root: Path, demo_url: str) -> None:
     (cas / "CT-97_quota.md").write_text(f"# CT-97 Quota épuisé au milieu\nURL : {demo_url}/index.html\n\n## Étapes\n"
                                         "1. Vérifier que « Boutique Démo » s'affiche\n", encoding="utf-8")
     (cas / "scenario_CT-97.json").write_text(json.dumps([{"error": "rate_limit", "daily": True}]), encoding="utf-8")
-    lignes = ["| Cas | Site | Type | Vision | Verdict attendu | Raison |", "|---|---|---|---|---|---|"]
+    lignes = ["| Cas | Site | Type | Visuel | Verdict attendu | Raison |", "|---|---|---|---|---|---|"]
     for code, name in (("CT-00", "CT-00_demo_locale.md"), ("CT-95", "CT-95_demo_compte_adresse_unique.md"),
                        ("CT-97", "CT-97_quota.md"), ("CT-96", "CT-96_demo_espace_client_sans_connexion.md")):
         lignes.append(f"| [{code}](cas/{name}) | Démo | Parcours normal | | PASS | Raison. |")

@@ -71,16 +71,10 @@ SANS_ORACLE_ACTION = "- check_visual : interdit pour ce test."
 SANS_ORACLE_REGLE = ("17. Oracle est interdit pour ce test : aucune capture d'écran ne part à l'IA. N'utilise pas check_visual. Si un "
                      "résultat attendu ne se vérifie qu'à l'œil, termine avec BLOQUE en disant lequel.")
 
-# Ajouté aux consignes quand la vision est activée : le pilote reçoit aussi la capture d'écran, à chaque tour.
-VISION_PROMPT = """
-Vision : une capture d'écran de la page est jointe à chaque tour. Sers-t'en pour comprendre la mise en page et repérer un défaut visible, mais désigne toujours les éléments par leur numéro « ref ». Pour vérifier un résultat à l'œil, utilise quand même check_visual : c'est Oracle qui juge, pas toi.
-"""
 
-
-def system_prompt(vision: bool = False, oracle: bool = True) -> str:
-    """Les consignes du pilote, selon les réglages : avec ou sans capture à chaque tour, avec ou sans Oracle."""
-    consignes = SYSTEM_PROMPT if oracle else SYSTEM_PROMPT.replace(_ORACLE_ACTION, SANS_ORACLE_ACTION).replace(_ORACLE_REGLE, SANS_ORACLE_REGLE)
-    return consignes + (VISION_PROMPT if vision else "")
+def system_prompt(oracle: bool = True) -> str:
+    """Les consignes du pilote, avec ou sans Oracle. Le pilote ne voit jamais l'écran : seul Oracle regarde."""
+    return SYSTEM_PROMPT if oracle else SYSTEM_PROMPT.replace(_ORACLE_ACTION, SANS_ORACLE_ACTION).replace(_ORACLE_REGLE, SANS_ORACLE_REGLE)
 
 
 def describe_step(step: Step) -> str:

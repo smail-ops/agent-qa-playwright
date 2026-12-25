@@ -6,7 +6,7 @@ Ce fichier n'est jamais envoyé au modèle.
 
 ## Verdicts attendus
 
-| Cas | Site | Type | Vision | Verdict attendu | Raison |
+| Cas | Site | Type | Visuel | Verdict attendu | Raison |
 |---|---|---|---|---|---|
 | [CT-41](CT-41_toolshop_tri_par_prix.md) | Toolshop | Parcours normal | | PASS | Le tri par prix croissant commence à $3.55 et monte. La page suit la langue du navigateur : la liste dit « Prix (Bas - Élevé) » ou « Price (Low - High) ». |
 | [CT-45](CT-45_coffee_cart_commande.md) | Coffee Cart | Piège | | PASS | 10 + 19 + 7 = 36. Au troisième café, une offre pour un Mocha à $4 s'affiche : il faut la refuser. Les tasses sont des dessins faits de div, pas des boutons. |

@@ -11,7 +11,7 @@ function reinitialiserJournal() {
   $("verdict").hidden = true;
   $("verdict").replaceChildren();
   $("journal-vide").hidden = true;
-  $("vision").hidden = true;
+  $("vue").hidden = true;
   etat.fichiers = {};
   etat.dossier = "";
   Cadran.vider();
@@ -240,10 +240,10 @@ function ajouterEtape(d, type) {
 }
 
 function montrerCapture(url, numero, libelle) {
-  $("vision").hidden = false;
-  $("vision-image").src = url;
-  $("vision-image").alt = `Page du navigateur à l'étape ${numero}`;
-  $("vision-legende").textContent = `Vue du navigateur, étape ${numero} : ${libelle}`;
+  $("vue").hidden = false;
+  $("vue-image").src = url;
+  $("vue-image").alt = `Page du navigateur à l'étape ${numero}`;
+  $("vue-legende").textContent = `Vue du navigateur, étape ${numero} : ${libelle}`;
   for (const b of $("etapes").querySelectorAll(".etape-bouton")) b.setAttribute("aria-current", String(b.dataset.numero === String(numero)));
 }
 

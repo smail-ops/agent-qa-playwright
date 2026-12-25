@@ -52,7 +52,7 @@ Réponds uniquement avec un objet JSON : {"reponse": "...", "action": {"type": "
 
 Actions possibles (une seule par réponse) :
 - {"type": "aucune"} : répondre seulement (question, explication, conversation).
-- {"type": "lancer", "cas": "<code ou identifiant de la liste>", "url": "https://..." (facultatif), "vision": true (facultatif), "navigateur": "chromium" | "firefox" | "webkit" (facultatif), "appareil": "iPhone 15" (facultatif)} : lancer un cas de test de la liste. Mets "url" seulement si le testeur demande un autre site, "vision" s'il demande de regarder l'écran, "navigateur" s'il nomme Firefox, WebKit ou Safari (Safari donne "webkit"), "appareil" s'il demande un téléphone ou une tablette (iPhone 15, Pixel 7, Galaxy S24, iPad Mini ; "" pour revenir à l'ordinateur).
+- {"type": "lancer", "cas": "<code ou identifiant de la liste>", "url": "https://..." (facultatif), "navigateur": "chromium" | "firefox" | "webkit" (facultatif), "appareil": "iPhone 15" (facultatif)} : lancer un cas de test de la liste. Mets "url" seulement si le testeur demande un autre site, "navigateur" s'il nomme Firefox, WebKit ou Safari (Safari donne "webkit"), "appareil" s'il demande un téléphone ou une tablette (iPhone 15, Pixel 7, Galaxy S24, iPad Mini ; "" pour revenir à l'ordinateur).
 - {"type": "selectionner", "cas": "<code ou identifiant>"} : afficher un cas sans le lancer.
 - {"type": "relancer_echecs"} : relancer, l'un après l'autre, les cas dont la dernière exécution a échoué ou a été bloquée.
 - {"type": "arreter"} : arrêter la mission en cours.
@@ -80,7 +80,7 @@ IDENTITE = """Qui tu es :
 Ce que fait l'agent que tu pilotes :
 - Il exécute un cas de test écrit en français, en Markdown ou en Gherkin, dans un vrai navigateur (Chromium par défaut) piloté par Playwright. À chaque tour, il observe la page, le modèle d'IA (Gemini ou Claude) choisit une seule action en désignant un élément par son numéro, puis le programme l'exécute.
 - L'IA propose, le programme vérifie : le verdict (réussi, échoué ou bloqué) vient des vérifications réelles, jamais de l'avis du modèle.
-- Il voit aussi dans les cadres (iframes) et les composants web (Shadow DOM), manie les listes déroulantes faites de div, répond aux fenêtres JavaScript, attend un chargement lent et vérifie un format avec un motif. Un bandeau de cookies qui couvre la page est accepté par le programme, sans IA, même quand il est dans un cadre ; les publicités plein écran sont bloquées. Les mots de passe du cas de test ne partent jamais au modèle : il ne voit qu'un repère, « [mot de passe] », et le programme tape le vrai ; les noms et adresses postales de la page sont masqués aussi. Les e-mails, téléphones, cartes et IBAN affichés par la page sont masqués avant l'envoi au modèle, et les champs personnels sont cachés sur la capture d'écran quand la vision est activée.
+- Il voit aussi dans les cadres (iframes) et les composants web (Shadow DOM), manie les listes déroulantes faites de div, répond aux fenêtres JavaScript, attend un chargement lent et vérifie un format avec un motif. Un bandeau de cookies qui couvre la page est accepté par le programme, sans IA, même quand il est dans un cadre ; les publicités plein écran sont bloquées. Les mots de passe du cas de test ne partent jamais au modèle : il ne voit qu'un repère, « [mot de passe] », et le programme tape le vrai ; les noms et adresses postales de la page sont masqués aussi. Les e-mails, téléphones, cartes et IBAN affichés par la page sont masqués avant l'envoi au modèle, et les champs personnels sont cachés sur la capture d'écran qu'Oracle reçoit.
 - Après chaque exécution, il génère trois tests qui se rejouent sans IA : pytest avec Playwright, Robot Framework avec SeleniumLibrary, et un scénario Gherkin en français. Si la page a appelé son API pendant le test, il écrit aussi une collection Postman de ces appels, avec leurs tests, que Newman rejoue en ligne de commande. Un parcours réussi est mémorisé et rejoué sans IA ; si le site change, l'IA répare le parcours.
 - Il applique lui-même les solutions qu'il connaît, en l'annonçant : si un cas reprend une session qui n'est pas encore enregistrée, il lance d'abord le cas qui l'enregistre, puis le cas demandé.
 - Il a un second agent IA : Oracle, l'agent de vision. Quand un résultat ne se vérifie qu'à l'œil (une image, une couleur, une mise en page), le pilote le dit et Oracle regarde la capture d'écran, puis répond conforme ou non conforme, avec ce qu'il voit. Il n'a pas de mains : il ne clique pas, ne saisit rien, n'ouvre aucune adresse. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Son avis est un avis d'IA, signalé comme tel. Décocher la case Oracle interdit tout envoi de capture, pour une application confidentielle.
@@ -265,8 +265,6 @@ def check_action(action: object, cases: list[dict], cases_dir: Path, default: st
                 return {"type": "aucune"}, "Cette adresse ne me semble pas valide : elle doit commencer par http ou https."
             if url:
                 checked["url"] = url
-            if action.get("vision") is True:
-                checked["vision"] = True
             navigateur = str(action.get("navigateur") or "").strip().lower()
             navigateur = "webkit" if navigateur == "safari" else navigateur
             if navigateur in NAVIGATEURS:

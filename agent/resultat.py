@@ -44,7 +44,7 @@ def etapes(run: RunResult) -> list[dict]:
         "raison": cache(step.action.reason if step.action else ""),
         "technique": cache(_target(step).replace("`", "").strip()),
         "capture": step.screenshot,
-        "vu": step.vu,  # la capture que l'IA a reçue à cette étape (Oracle, ou le pilote avec la vision), données personnelles cachées
+        "vu": step.vu,  # la capture qu'Oracle a reçue à cette étape, données personnelles cachées (None : aucune n'est partie)
         "source": step.source,  # memoire : rejouée sans IA ; programme : faite par le programme (bandeau de cookies)
         "debut_s": round(step.debut_s, 2), "observation_s": round(step.observation_s, 2),
         "ia_s": round(step.ia_s, 2), "action_s": round(step.action_s, 2),
@@ -72,7 +72,6 @@ def summary(run: RunResult) -> dict:
         "modele": f"{run.provider} ({run.model})",
         "appels_modele": run.model_calls,
         "etapes_rejouees_depuis_la_memoire": run.memory_replayed,
-        "vision": run.vision,
         # Oracle, l'agent de vision : à quelles étapes une capture est partie à l'IA, et à quel modèle (None : jamais)
         "oracle": {"modele": run.oracle, "etapes": list(run.regards)} if getattr(run, "regards", None) else None,
         "navigateur": run.navigateur,

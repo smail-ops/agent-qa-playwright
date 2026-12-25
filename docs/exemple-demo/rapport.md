@@ -5,7 +5,7 @@
 | Statut | **✅ PASS** |
 | Modèle | scripted (scénario simulé) |
 | Appels au modèle | aucun (démo sans IA) |
-| Vision | non |
+| Oracle | n'a pas regardé l'écran : aucune capture n'est partie à l'IA |
 | Navigateur | Chromium 158.0.8127.107 |
 | Date | 22/12/2026 16:32 |
 | Durée | 1 s |

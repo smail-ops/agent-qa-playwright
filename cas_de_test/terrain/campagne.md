@@ -16,7 +16,7 @@ Les verdicts attendus suivent ce que sait faire l'agent. La version 0.5 a levé 
 
 ## Verdicts attendus
 
-| Cas | Site | Type | Vision | Verdict attendu | Raison |
+| Cas | Site | Type | Visuel | Verdict attendu | Raison |
 |---|---|---|---|---|---|
 | [CT-17](automation_exercise/CT-17_recherche_produit.md) | Automation Exercise | Parcours normal | | PASS | La recherche « Jeans » affiche « Searched Products » et des jeans, et l'URL devient /products?search=Jeans : tout se lit dans le texte et l'adresse. |
 | [CT-18](automation_exercise/CT-18_quantite_dans_le_panier.md) | Automation Exercise | Parcours normal | | PASS | Quatre « Blue Top » à Rs. 500 : le panier affiche une ligne à Rs. 2000. La fenêtre « Added! » est dans la page, l'agent la voit. |
@@ -59,7 +59,7 @@ Ce sont de vrais sites, partagés par des milliers de testeurs. Quelques aléas 
 python -m agent.campagne --headed --pause 4
 ```
 
-La commande lance les vingt cas l'un après l'autre, dans l'ordre du tableau : navigateur visible (`--headed`), pause de 4 secondes entre deux actions pour l'offre gratuite de Gemini (`--pause 4`), sans la mémoire des parcours pour que chaque cas mesure vraiment le modèle, et avec la vision pour les cas dont la colonne « Vision » le demande (CT-30). À la fin, elle écrit le bilan dans `rapports/bilan_campagne.md`.
+La commande lance les vingt cas l'un après l'autre, dans l'ordre du tableau : navigateur visible (`--headed`), pause de 4 secondes entre deux actions pour l'offre gratuite de Gemini (`--pause 4`), sans la mémoire des parcours pour que chaque cas mesure vraiment le modèle. La colonne « Visuel » signale un cas qui se vérifie à l'œil (CT-30) : c'est Oracle, l'agent de vision, qui regarde alors l'écran. À la fin, elle écrit le bilan dans `rapports/bilan_campagne.md`.
 
 Si le quota du jour tombe en cours de route, la campagne s'arrête proprement (code de sortie 4). Relance la même commande le lendemain : elle reprend au cas interrompu et passe ceux qui ont déjà un verdict. Le fichier `rapports/campagne_en_cours.json` garde la date de début de la campagne ; il disparaît quand tous les cas ont un verdict.
 
@@ -141,14 +141,14 @@ python -m agent.bilan --site orangehrm
 
 ### The Internet
 
-CT-30 se vérifie à l'œil : Oracle, l'agent de vision, regarde les images. La colonne « Vision » envoie en plus la capture au pilote, à chaque tour (`--vision`).
+CT-30 se vérifie à l'œil : Oracle, l'agent de vision, regarde les images. Il n'y a rien à ajouter à la commande.
 
 ```bash
 python -m agent cas_de_test/terrain/the_internet/CT-29_connexion_zone_securisee.md --headed --pause 4 --sans-memoire
 ```
 
 ```bash
-python -m agent cas_de_test/terrain/the_internet/CT-30_images_de_la_galerie.md --headed --pause 4 --sans-memoire --vision
+python -m agent cas_de_test/terrain/the_internet/CT-30_images_de_la_galerie.md --headed --pause 4 --sans-memoire
 ```
 
 ```bash

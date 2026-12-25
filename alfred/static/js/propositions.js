@@ -19,7 +19,6 @@ export const Propositions = {
     if (!this.url) $("prop-url").value = adresse;
     if (etat.moteur !== "scripted") this.moteur = etat.moteur;
     else this.moteur = moteurPret("gemini") ? "gemini" : moteurPret("claude") ? "claude" : "scripted";
-    $("prop-vision").checked = $("option-vision").checked;
     $("prop-dicter").hidden = !Ecoute.disponible;
     this.majMoteur();
     this.fenetre().showModal();
@@ -31,7 +30,6 @@ export const Propositions = {
       $(onglet).setAttribute("aria-selected", String(cle === nom));
       $(volet).hidden = cle !== nom;
     }
-    $("prop-option-vision").hidden = nom !== "site";
     $("prop-lancer").textContent = nom === "site" ? "Analyser le site" : "Proposer des cas de test";
     if (nom === "story") $("prop-story").focus();
   },
@@ -73,7 +71,7 @@ export const Propositions = {
     try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
     this.occuper(true, "J'analyse le site : quelques pages, sans rien y modifier. Cela prend quelques secondes.");
     annoncer("J'analyse le site.", { important: true, interrompre: true });
-    const corps = { url, provider: this.moteur, vision: $("prop-vision").checked,
+    const corps = { url, provider: this.moteur,
                     identifiant: $("prop-identifiant").value.trim(), mot_de_passe: $("prop-mot-de-passe").value };
     try {
       const r = await api("/api/propositions/stories", { method: "POST", corps });

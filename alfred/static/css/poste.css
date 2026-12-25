@@ -65,8 +65,8 @@ body.en-mission .voix { text-align: left; }
 body.en-mission .commandes { justify-content: flex-start; }
 body.en-mission .indice { text-align: left; }
 
-.vision { margin: 0; display: grid; gap: 8px; }
-.vision-cadre {
+.vue { margin: 0; display: grid; gap: 8px; }
+.vue-cadre {
   position: relative; padding: 9px;
   background:
     linear-gradient(var(--holo), var(--holo)) left top / 20px 1px,
@@ -79,8 +79,8 @@ body.en-mission .indice { text-align: left; }
     linear-gradient(var(--holo), var(--holo)) right bottom / 1px 20px;
   background-repeat: no-repeat;
 }
-.vision img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #02070C; border: 1px solid var(--trait); }
-.vision figcaption { font-size: 13px; color: var(--brume); }
+.vue img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #02070C; border: 1px solid var(--trait); }
+.vue figcaption { font-size: 13px; color: var(--brume); }
 
 /* Le cadran */
 .cadran { width: min(400px, 46vh); height: auto; flex: none; overflow: visible; color: var(--etat); transition: width .45s ease, color .3s ease; }

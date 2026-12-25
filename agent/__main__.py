@@ -61,8 +61,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out", default="rapports", help="dossier des rapports (rapports par défaut)")
     parser.add_argument("--sans-memoire", action="store_true",
                         help="ignore le parcours mémorisé : tout le test passe par le modèle")
-    parser.add_argument("--vision", action="store_true",
-                        help="envoie aussi la capture d'écran au modèle (par défaut : AGENT_VISION dans .env)")
+    parser.add_argument("--vision", action="store_true", help=argparse.SUPPRESS)  # retirée : une ancienne commande ne plante pas
     parser.add_argument("--sans-oracle", action="store_true",
                         help="interdit à Oracle, l'agent de vision, de regarder l'écran : aucune capture ne part à l'IA")
     add_browser_options(parser)
@@ -115,14 +114,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 3
 
-    vision = args.vision or os.getenv("AGENT_VISION", "").strip().lower() in ("1", "true", "oui")
+    # La vision (une capture envoyée au pilote à chaque tour) n'existe plus : Oracle est le seul œil
+    suite = "Oracle regarde l'écran quand un résultat se vérifie à l'œil."
+    if args.vision:
+        print(f"Note        : l'option --vision n'existe plus. {suite}")
+    elif os.getenv("AGENT_VISION", "").strip().lower() in ("1", "true", "oui"):
+        print(f"Note        : le réglage AGENT_VISION n'a plus d'effet (tu peux retirer sa ligne du fichier .env). {suite}")
     codes = []
     try:
         for index, case in enumerate(cases, 1):
             if len(cases) > 1:
                 print(f"\n--- Scénario {index} sur {len(cases)} ---")
             provider = make_provider(provider_name, model=args.model, scenario=args.scenario)  # un faux modèle neuf par scénario
-            codes.append(run_one(case, provider, args, pause, vision, navigateur, appareil))
+            codes.append(run_one(case, provider, args, pause, navigateur, appareil))
     except NavigateurAbsent as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 3
@@ -132,18 +136,15 @@ def main(argv: list[str] | None = None) -> int:
     return max(codes)
 
 
-def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, vision: bool, navigateur: str = "chromium",
+def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, navigateur: str = "chromium",
             appareil: str | None = None) -> int:
     print(f"Cas de test : {case.title}")
     print(f"Modèle      : {provider.name} ({provider.model})")
     memory = None if args.sans_memoire else memory_for(provider)
-    if vision:
-        print("Vision      : le modèle voit aussi la capture d'écran de la page")
     if args.sans_oracle:
-        print("Oracle      : interdit pour ce test, aucune capture d'écran ne part à l'IA" if not vision else
-              "Oracle      : interdit pour ce test (la vision, elle, envoie une capture à chaque tour)")
+        print("Oracle      : interdit pour ce test, aucune capture d'écran ne part à l'IA")
     result = run_case(case, provider, new_out_dir(args.out, case), headed=args.headed, max_steps=args.max_steps,
-                      pause_s=pause, on_event=show_events, memory=memory, vision=vision, navigateur=navigateur,
+                      pause_s=pause, on_event=show_events, memory=memory, navigateur=navigateur,
                       appareil=appareil, oracle=not args.sans_oracle)
     if result.regards:
         print(f"Oracle      : {oracle_label(result)}")

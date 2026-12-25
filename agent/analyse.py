@@ -1,9 +1,9 @@
 """Analyse d'un site à partir de son adresse, sans IA et sans rien modifier.
 
 Alfred s'en sert pour proposer des user stories : le modèle reçoit le relevé
-de quelques pages (titres, champs, listes, boutons, liens, texte visible) et,
-avec la vision, leur capture d'écran. Le relevé est fait par le programme,
-pas par l'IA : il ne coûte aucune requête.
+de quelques pages (titres, champs, listes, boutons, liens, texte visible), en
+texte, données personnelles masquées. Aucune capture d'écran ne part avec lui.
+Le relevé est fait par le programme, pas par l'IA : il ne coûte aucune requête.
 
 Prudence :
 - seuls les liens du même site sont suivis, jamais ceux qui pourraient changer
@@ -33,7 +33,6 @@ from .masquage import mask
 
 MAX_PAGES = 5  # pages analysées au plus, connexion comprise
 MAX_TEXT = 1200  # caractères de texte visible gardés par page
-MAX_SHOTS = 3  # captures envoyées au modèle avec la vision : les premières pages suffisent
 MAX_ITEMS = 25  # champs, boutons ou liens gardés par page
 
 # Liens jamais suivis : ils pourraient déconnecter, supprimer, vider un panier, payer...
@@ -99,7 +98,6 @@ class PageSummary:
     buttons: list[str] = field(default_factory=list)
     links: list[str] = field(default_factory=list)
     text: str = ""
-    screenshot: bytes | None = None  # capture JPEG, envoyée au modèle avec la vision
 
     def to_prompt(self, number: int) -> str:
         lines = [f"Page {number} : {self.title or '(sans titre)'}", f"URL : {self.url}"]
@@ -132,9 +130,6 @@ class SiteAnalysis:
         for number, page in enumerate(self.pages, 1):
             parts += ["", page.to_prompt(number)]
         return mask("\n".join(parts), self.username or "")
-
-    def images(self) -> list[tuple[str, bytes]]:
-        return [("image/jpeg", page.screenshot) for page in self.pages if page.screenshot][:MAX_SHOTS]
 
     def to_dict(self) -> dict:
         """Résumé pour l'interface : les pages vues, sans les captures."""
@@ -187,7 +182,7 @@ def _limit(items: list[str]) -> list[str]:
     return unique if len(unique) <= MAX_ITEMS else unique[:MAX_ITEMS] + [f"et {len(unique) - MAX_ITEMS} autres"]
 
 
-def summarize(page: Page, start: str, screenshot: bool = False) -> tuple[PageSummary, list[str]]:
+def summarize(page: Page, start: str) -> tuple[PageSummary, list[str]]:
     """Relevé de la page actuelle, et les adresses des liens à suivre."""
     observation = observe(page, max_elements=120)
     details = page.evaluate(_DETAILS_JS)
@@ -210,14 +205,8 @@ def summarize(page: Page, start: str, screenshot: bool = False) -> tuple[PageSum
         if not RISKY.search(link["text"]) and not RISKY.search(href) and not FILES.search(urlsplit(href).path):
             to_follow.append(href)
     text = observation.text if len(observation.text) <= MAX_TEXT else observation.text[:MAX_TEXT] + " [...]"
-    shot = None
-    if screenshot:
-        try:
-            shot = page.screenshot(type="jpeg", quality=55)
-        except PlaywrightError:
-            shot = None
     summary = PageSummary(url=page.url, title=observation.title, headings=details["headings"], fields=_limit(fields),
-                          buttons=_limit(buttons), links=_limit(links), text=text, screenshot=shot)
+                          buttons=_limit(buttons), links=_limit(links), text=text)
     return summary, to_follow
 
 
@@ -256,7 +245,7 @@ def login(page: Page, username: str, password: str) -> tuple[bool, str]:
 
 
 def explore(page: Page, url: str, username: str | None = None, password: str | None = None, max_pages: int = MAX_PAGES,
-            vision: bool = False, on_page: Callable[[PageSummary], None] | None = None) -> SiteAnalysis:
+            on_page: Callable[[PageSummary], None] | None = None) -> SiteAnalysis:
     """Parcourt les premières pages du site, en largeur, sans rien y modifier."""
     analysis = SiteAnalysis(url=url, username=(username or "").strip() or None)
     queue, seen = [url], set()
@@ -283,12 +272,12 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
             continue  # redirection vers une page déjà vue
         # Un bandeau de cookies couvrirait la page et ses boutons : accepté, comme le ferait un testeur
         cookies.dismiss(page, cookies.WAIT_S if not analysis.pages else 0.0)
-        summary, links = summarize(page, url, vision and len(analysis.images()) < MAX_SHOTS)
+        summary, links = summarize(page, url)
         add(summary)
         if len(analysis.pages) == 1 and analysis.username and password:
             analysis.logged_in, analysis.login = login(page, analysis.username, password)
             if analysis.logged_in and len(analysis.pages) < max_pages:
-                summary, links_after = summarize(page, url, vision and len(analysis.images()) < MAX_SHOTS)
+                summary, links_after = summarize(page, url)
                 add(summary)
                 links = links_after + links
         queue += [link for link in links if _key(link) not in seen]
@@ -298,7 +287,7 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
 
 
 def analyse_site(url: str, username: str | None = None, password: str | None = None, max_pages: int = MAX_PAGES,
-                 vision: bool = False, headed: bool = False,
+                 headed: bool = False,
                  on_page: Callable[[PageSummary], None] | None = None) -> SiteAnalysis:
     """Ouvre un navigateur, analyse le site, puis le referme."""
     if not re.fullmatch(r"https?://[^\s/?#]+\S*", url.strip(), flags=re.IGNORECASE):
@@ -307,6 +296,6 @@ def analyse_site(url: str, username: str | None = None, password: str | None = N
         browser = playwright.chromium.launch(headless=not headed)
         try:
             page = browser.new_page(viewport=VIEWPORT)
-            return explore(page, url.strip(), username, password, max_pages, vision, on_page)
+            return explore(page, url.strip(), username, password, max_pages, on_page)
         finally:
             browser.close()

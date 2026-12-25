@@ -83,9 +83,9 @@ def ask(provider: Provider, system: str, user: str, images: list[tuple[str, byte
         return provider.complete(system, user, list(images), max_tokens)
 
 
-def propose_stories(analysis: SiteAnalysis, provider: Provider, vision: bool = False) -> list[UserStory]:
-    """Les user stories que le modèle propose à partir du relevé du site (une requête)."""
-    raw = ask(provider, STORIES_PROMPT, analysis.to_prompt(), analysis.images() if vision else [])
+def propose_stories(analysis: SiteAnalysis, provider: Provider) -> list[UserStory]:
+    """Les user stories que le modèle propose à partir du relevé du site, en texte (une requête, sans image)."""
+    raw = ask(provider, STORIES_PROMPT, analysis.to_prompt())
     return parse_stories(raw)
 
 
@@ -266,10 +266,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", choices=["gemini", "claude"], default=None,
                         help="modèle à utiliser (par défaut : AGENT_PROVIDER ou gemini)")
     parser.add_argument("--model", help="nom précis du modèle (sinon GEMINI_MODEL ou CLAUDE_MODEL)")
-    parser.add_argument("--vision", action="store_true", help="envoie aussi les captures d'écran des pages au modèle")
+    parser.add_argument("--vision", action="store_true", help=argparse.SUPPRESS)  # retirée : une ancienne commande ne plante pas
     parser.add_argument("--pages", type=int, default=MAX_PAGES, help=f"pages analysées au plus ({MAX_PAGES} par défaut)")
     parser.add_argument("--dossier", default="propositions", help="dossier des propositions (propositions par défaut)")
     args = parser.parse_args(argv)
+    if args.vision:
+        print("Note : l'option --vision n'existe plus. L'analyse d'un site n'envoie plus de capture d'écran au modèle.")
     folder = Path(args.dossier)
     try:
         provider = make_provider(args.provider or os.getenv("AGENT_PROVIDER", "gemini"), model=args.model)
@@ -280,11 +282,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{path} : {case.title}")
         else:
             password = getpass.getpass("Mot de passe du compte de test (rien ne s'affiche) : ") if args.identifiant else None
-            analysis = analyse_site(args.url, args.identifiant, password, max_pages=args.pages, vision=args.vision,
+            analysis = analyse_site(args.url, args.identifiant, password, max_pages=args.pages,
                                     on_page=lambda page: print(f"Page analysée : {page.url}"))
             if analysis.login:
                 print(analysis.login)
-            stories = propose_stories(analysis, provider, vision=args.vision)
+            stories = propose_stories(analysis, provider)
             paths = save_stories(stories, args.url, folder, Path("cas_de_test"))
             for path, story in zip(paths, stories):
                 print(f"{path} : {story.sentence()}")

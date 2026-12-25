@@ -83,7 +83,6 @@ def run_case(
     on_event: Callable[[str, dict], None] | None = None,
     stop_event: threading.Event | None = None,
     memory: Memory | None = None,
-    vision: bool = False,
     env_path: str | Path | None = ".env",
     navigateur: str = "chromium",
     appareil: str | None = None,
@@ -122,7 +121,7 @@ def run_case(
 
             page = context.new_page()
             agent = Agent(provider, max_steps=max_steps, pause_s=pause_s, on_event=relay, stop_event=stop_event,
-                          memory=memory, vision=vision, oracle=oracle)
+                          memory=memory, oracle=oracle)
             agent.blocked = blocked
             result = agent.run(page, case, Path(out_dir))
             result.browser = libelle(navigateur, browser.version, appareil)

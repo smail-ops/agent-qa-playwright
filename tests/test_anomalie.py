@@ -95,7 +95,7 @@ def test_diagnostic_du_modele(echec, tmp_path):
     system, user = modele.recu
     assert "N'invente aucun fait" in system
     assert "Texte « Produits » absent de la page" in user and "## Page à la fin du test" in user
-    assert modele.images == []  # sans la vision, le modèle ne reçoit que du texte
+    assert modele.images == []  # Oracle n'a pas regardé cette étape : le modèle ne reçoit que du texte
 
     write_anomaly(echec, diagnosis)
     fiche = echec.anomaly_path.read_text(encoding="utf-8")
@@ -161,11 +161,10 @@ def test_diagnostic_normalise():
 
 
 def test_diagnostic_jamais_la_capture_brute_du_rapport(echec):
-    """La capture d'une étape, dans le rapport, n'est pas masquée : elle ne part pas à l'IA, même avec la vision.
+    """La capture d'une étape, dans le rapport, n'est pas masquée : elle ne part jamais à l'IA.
 
-    Le diagnostic revoit seulement la capture que l'IA a déjà reçue, données personnelles cachées (test_oracle.py).
+    Le diagnostic revoit seulement la capture qu'Oracle a déjà reçue, données personnelles cachées (test_oracle.py).
     """
-    echec.vision = True  # mais aucune capture masquée n'a été gardée pour l'étape qui échoue
     assert echec.steps[-1].screenshot and (echec.out_dir / echec.steps[-1].screenshot).read_bytes().startswith(b"\x89PNG")
     modele = FauxModele(json.dumps(DIAGNOSTIC, ensure_ascii=False))
     diagnose(echec, modele)

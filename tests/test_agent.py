@@ -267,34 +267,6 @@ def test_script_sans_comptage_reste_simple(pw_page, demo_url, tmp_path):
     assert "def compte(" not in code and "import time" not in code
 
 
-# --- Vision -------------------------------------------------------------------------------
-
-class Regard(ScriptedProvider):
-    """Faux modèle qui garde ce qu'il a reçu, pour vérifier ce que la vision lui envoie."""
-
-    def __init__(self, steps):
-        super().__init__(steps)
-        self.recu = []
-
-    def next_action(self, system, user, observation):
-        self.recu.append((system, observation.screenshot))
-        return super().next_action(system, user, observation)
-
-
-def test_vision_envoie_la_capture(pw_page, demo_url, tmp_path):
-    regard = Regard([{"action": "check_text", "args": {"text": "Boutique"}},
-                     {"action": "finish", "args": {"status": "PASS", "summary": "ok"}}])
-    result = Agent(regard, vision=True).run(pw_page, make_case(demo_url), tmp_path / "rapport")
-    assert result.status == "PASS" and result.vision
-    system, capture = regard.recu[0]
-    assert "une capture d'écran de la page est jointe à chaque tour" in system and capture.startswith(b"\xff\xd8")  # une image JPEG
-
-    sans = Regard([{"action": "finish", "args": {"status": "BLOQUE", "summary": "stop"}}])
-    Agent(sans).run(pw_page, make_case(demo_url), tmp_path / "rapport2")
-    assert sans.recu[0][1] is None and "jointe à chaque tour" not in sans.recu[0][0]
-    assert "check_visual" in sans.recu[0][0]  # sans la vision, le pilote peut quand même faire regarder l'écran (test_oracle.py)
-
-
 # Le pilote dit ce qu'il faut voir ; la ligne suivante du scénario est la réponse d'Oracle, l'agent de vision (test_oracle.py)
 VISUEL = [
     {"action": "check_text", "args": {"text": "Produits"}},

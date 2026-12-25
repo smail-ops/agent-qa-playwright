@@ -1,5 +1,5 @@
 """Finitions : publicités bloquées, bandeau de cookies dans un cadre, éléments à l'écran d'abord,
-capture d'écran masquée pour la vision, vérification « absent » dans les cadres, import dans Squash TM
+capture d'écran masquée pour Oracle, vérification « absent » dans les cadres, import dans Squash TM
 et documentation de Postman, d'Appium et de pytest-bdd pour Alfred."""
 
 import base64
@@ -171,7 +171,7 @@ def test_elements_a_l_ecran_d_abord(pw_page):
     assert "plus loin dans la page" not in observe(pw_page, max_elements=100).to_prompt()
 
 
-# --- Vision : la capture d'écran envoyée au modèle cache les données personnelles -----------------------
+# --- La capture d'écran envoyée à Oracle cache les données personnelles ---------------------------------
 
 _PAGE_PERSONNELLE = """
 <style>
@@ -213,7 +213,7 @@ def _jaune(rgb):
     return rgb[0] > 200 and rgb[1] > 160 and rgb[2] < 100
 
 
-def test_capture_de_la_vision_masquee(pw_page, pw_browser):
+def test_capture_pour_oracle_masquee(pw_page, pw_browser):
     pw_page.set_content(_PAGE_PERSONNELLE)
     capture = vision_screenshot(pw_page, observe(pw_page), known="", secrets=["Azerty123!"])
     couleurs = {}

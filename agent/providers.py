@@ -4,8 +4,9 @@ Gemini et Claude sont appelés directement par leur API REST, avec la
 bibliothèque standard de Python (urllib). Chaque fournisseur expose les mêmes
 méthodes : next_action() pour l'agent, complete() pour une demande libre
 (diagnostic, user stories, cas de test). L'agent peut changer de modèle sans
-changer de code. Les deux acceptent des images : avec la vision, le modèle
-voit aussi la capture d'écran de la page.
+changer de code. Les deux acceptent des images : c'est ainsi qu'Oracle, l'agent
+de vision, reçoit la capture d'écran à regarder (complete). Le pilote, lui, n'en
+reçoit jamais (next_action).
 """
 
 from __future__ import annotations
@@ -142,12 +143,6 @@ def parse_rate_limit(body: str, headers=None) -> RateLimitError:
 Image = tuple[str, bytes]  # (type MIME, contenu), par exemple ("image/jpeg", b"...")
 
 
-def images_of(observation: Observation | None) -> list[Image]:
-    """La capture d'écran jointe à l'observation, si la vision est activée."""
-    screenshot = getattr(observation, "screenshot", None)
-    return [("image/jpeg", screenshot)] if screenshot else []
-
-
 def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
@@ -238,7 +233,7 @@ class GeminiProvider:
         return self.parse_response(post_json(*self.build_request(system, user, images, max_tokens)))
 
     def next_action(self, system: str, user: str, observation: Observation) -> str:
-        return self.complete(system, user, images_of(observation))
+        return self.complete(system, user)  # le pilote ne reçoit jamais d'image : seul Oracle regarde (complete)
 
 
 class ClaudeProvider:
@@ -290,7 +285,7 @@ class ClaudeProvider:
         return self.parse_response(post_json(*self.build_request(system, user, images, max_tokens)))
 
     def next_action(self, system: str, user: str, observation: Observation) -> str:
-        return self.complete(system, user, images_of(observation))
+        return self.complete(system, user)  # le pilote ne reçoit jamais d'image : seul Oracle regarde (complete)
 
 
 class ScriptedProvider:

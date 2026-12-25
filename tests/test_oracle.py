@@ -27,7 +27,7 @@ class Pilote(ScriptedProvider):
         self.tours, self.regards = [], []
 
     def next_action(self, system, user, observation):
-        self.tours.append((system, user, observation.screenshot))
+        self.tours.append((system, user))  # le pilote ne reçoit que du texte : ses consignes et l'état de la page
         return super().next_action(system, user, observation)
 
     def complete(self, system, user, images=(), max_tokens=None):
@@ -93,14 +93,13 @@ def test_reponse_d_oracle_inutilisable(reponse, raison):
 
 
 def test_le_pilote_demande_oracle_regarde(pw_page, demo_url, tmp_path):
-    """Sans cocher Vision : le pilote ne reçoit aucune capture, Oracle en reçoit une, avec la seule phrase à vérifier."""
+    """Le pilote ne reçoit aucune capture ; Oracle en reçoit une, avec la seule phrase à vérifier."""
     pilote = Pilote([{"action": "check_text", "args": {"text": "Produits"}}, regard(),
                      avis(False, "Aucune image de produit n'est affichée : chaque carte montre un cadre vide."),
                      fin("FAIL", "Les images des produits manquent.")])
     run = Agent(pilote).run(pw_page, boutique(demo_url), tmp_path / "rapport")
 
-    assert run.status == "FAIL" and not run.vision
-    assert all(capture is None for _, _, capture in pilote.tours)  # le pilote ne voit pas l'écran
+    assert run.status == "FAIL" and len(pilote.tours) == 3  # trois tours du pilote, en texte (test_oracle_seul_oeil.py)
     (consigne, question, images), = pilote.regards
     assert consigne == oracle.CONSIGNE
     assert question == "Résultat attendu à vérifier sur la capture :\nChaque produit a sa propre image\n\nRéponds uniquement en JSON."
@@ -128,10 +127,6 @@ def test_consignes_du_pilote_avec_oracle(pw_page, demo_url, tmp_path):
     assert '- check_visual : {"expected": "..."}' in consigne and "Oracle" in consigne
     assert "Ne conclus jamais BLOQUE parce que tu ne vois pas l'écran" in consigne
     assert '"seen"' not in consigne and '"ok"' not in consigne  # le pilote ne juge plus ce qui se voit
-    # Avec la case Vision, le pilote voit l'écran pour se repérer, mais c'est toujours Oracle qui juge
-    avec = Pilote([fin("BLOQUE", "stop")])
-    Agent(avec, vision=True).run(pw_page, make_case(demo_url), tmp_path / "rapport2")
-    assert "c'est Oracle qui juge" in " ".join(avec.tours[0][0].split()) and avec.tours[0][2].startswith(b"\xff\xd8")
 
 
 def test_test_reussi_sur_le_seul_avis_d_oracle(pw_page, demo_url, tmp_path):
@@ -315,7 +310,7 @@ def test_rapports_apres_un_regard_d_oracle(demo_url, tmp_path):
     from agent.bilan import lire_executions
 
     (passage,) = lire_executions(run.out_dir.parent)  # le bilan de campagne sait qu'Oracle a regardé
-    assert passage.oracle and not passage.vision
+    assert passage.oracle and not passage.pilote_voyait
 
     # Le diagnostic reçoit la capture qu'Oracle a vue, données personnelles cachées : jamais la capture brute du rapport
     (_, _, vue), (consigne, _, jointe) = pilote.regards
@@ -342,29 +337,20 @@ def test_plusieurs_regards_dans_le_rapport(demo_url, tmp_path):
         in run.report_path.read_text(encoding="utf-8")
 
 
-def test_diagnostic_avec_la_vision_seulement_la_capture_masquee(demo_url, tmp_path, monkeypatch):
-    """Case Vision cochée, vérification en échec : le diagnostic reçoit ce que le pilote a vu (données personnelles cachées).
+def test_diagnostic_sans_regard_d_oracle_aucune_image(demo_url, tmp_path, monkeypatch):
+    """Une vérification en échec qu'Oracle n'a pas regardée : le diagnostic part en texte, sans aucune capture.
 
     Avant le 24/12/2026, il recevait la capture brute de l'étape, celle du rapport, où rien n'est masqué.
     """
     from agent import browser
 
     monkeypatch.setattr(browser, "CHECK_TIMEOUT_MS", 300)
-    run, pilote = mission(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Produits"}},
-                                               {"action": "check_text", "args": {"text": "Texte introuvable"}},
-                                               fin("FAIL", "Le texte manque."), DIAGNOSTIC], vision=True)
-    assert run.status == "FAIL" and run.regards == []  # aucune vérification visuelle : Oracle n'a pas regardé
-    (_, _, jointe), = pilote.regards
-    assert [mime for mime, _ in jointe] == ["image/jpeg"]
-    assert jointe[0][1] == pilote.tours[1][2]  # exactement la capture masquée que le pilote a reçue à ce tour
-    assert run.steps[2].vu == "captures/etape-03-ia.jpg" and (run.out_dir / run.steps[2].vu).read_bytes() == jointe[0][1]
-    # Gardée seulement pour l'étape qui échoue : la vérification réussie d'avant n'en a pas
-    assert run.steps[1].result.check is True and run.steps[1].vu is None
-    assert [fichier.name for fichier in (run.out_dir / "captures").glob("*-ia.jpg")] == ["etape-03-ia.jpg"]
-    # Sans la vision et sans regard d'Oracle : aucune image ne part avec le diagnostic
-    sans, autre = mission(demo_url, tmp_path / "sans", [{"action": "check_text", "args": {"text": "Texte introuvable"}},
-                                                        fin("FAIL", "Le texte manque."), DIAGNOSTIC])
-    assert autre.regards[0][2] == [] and sans.steps[1].vu is None and sans.status == "FAIL"
+    run, pilote = mission(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Texte introuvable"}},
+                                               fin("FAIL", "Le texte manque."), DIAGNOSTIC])
+    assert run.status == "FAIL" and run.regards == []
+    (_, _, jointe), = pilote.regards  # le seul appel hors pilote : le diagnostic
+    assert jointe == [] and run.steps[1].vu is None
+    assert not list((run.out_dir / "captures").glob("*-ia.jpg"))  # plus de capture « vue par le pilote »
 
 
 # --- La ligne de commande -----------------------------------------------------------------------------

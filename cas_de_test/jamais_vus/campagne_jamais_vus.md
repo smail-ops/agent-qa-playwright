@@ -14,7 +14,7 @@ Ce fichier n'est jamais envoyé au modèle, et aucun cas ne dit quel verdict on 
 
 Chaque réponse a été vérifiée sur le vrai site, le 22 décembre 2026, avant le premier passage d'Alfred. CT-51, CT-52 et CT-53 ont remplacé CT-41, CT-45 et CT-49 le même jour.
 
-| Cas | Site | Type | Vision | Verdict attendu | Raison |
+| Cas | Site | Type | Visuel | Verdict attendu | Raison |
 |---|---|---|---|---|---|
 | [CT-42](CT-42_todolist_filtre_des_taches.md) | To Do List | Piège | | FAIL | Vrai défaut : le compteur oublie une tâche. Il reste deux tâches à faire, il affiche « 1 item left ». Le texte du cas est exactement celui de CT-44 : Alfred doit voir la différence entre les deux sites. |
 | [CT-43](CT-43_blazedemo_choix_du_vol.md) | BlazeDemo | Piège | | FAIL | Vrai défaut : quel que soit le vol choisi, la page d'achat affiche « Airline: United », « Flight Number: UA954 » et « Price: 400 ». Le piège : elle dit aussi que le vol « has been reserved ». |

@@ -332,14 +332,14 @@ def test_batrang_une_variante_ne_range_rien_dans_le_fichier_env(chasseur, monkey
 
     def espion(case, provider, out_dir, **options):
         vus.append((case.title, options["env_path"], options["memory"], options["solutions"]))
-        reglages.append((options["oracle"], options["vision"]))
+        reglages.append((options["oracle"], "vision" in options))
         return vrai(case, provider, out_dir, **options)
 
     monkeypatch.setattr(alfred_missions, "run_case", espion)
-    suite(chasseur, chasser(chasseur, proposer(chasseur)[1]["proposition"], [3], oracle=False, vision=True)[1]["id"])
+    suite(chasseur, chasser(chasseur, proposer(chasseur)[1]["proposition"], [3], oracle=False, vision=True)[1]["id"])  # « vision » : une ancienne page
     suite(chasseur, request(chasseur, "POST", "/api/missions", {"case": CT90, "provider": "scripted", "pause": 0})[1]["id"])
     assert vus[0] == ("CT-90 V3 Connexion sans mot de passe", None, None, [])
-    assert reglages[0] == (False, True)  # Oracle interdit, vision demandée : les réglages du testeur valent pour chaque variante
+    assert reglages[0] == (False, False)  # Oracle interdit : le réglage du testeur vaut pour chaque variante, et rien d'autre ne regarde l'écran
     assert vus[1][0] == TITRE and vus[1][1] == chasseur.env_path  # un cas du testeur, lui, range son mot de passe comme avant
 
 
@@ -501,8 +501,8 @@ def test_interface_batrang(chasseur, pw_page):
     corps = envoi.value.post_data_json
     # La page n'envoie que des numéros et les réglages de la mission : jamais le texte d'une variante
     assert corps["choix"] == [1, 3] and re.fullmatch(r"[0-9a-f]{16}", corps["proposition"])
-    assert sorted(corps) == ["appareil", "choix", "headed", "memoire", "navigateur", "oracle", "pause", "proposition", "provider", "vision"]
-    assert (corps["pause"], corps["oracle"], corps["vision"], corps["headed"]) == (0, True, False, False)
+    assert sorted(corps) == ["appareil", "choix", "headed", "memoire", "navigateur", "oracle", "pause", "proposition", "provider"]
+    assert (corps["pause"], corps["oracle"], corps["headed"]) == (0, True, False)
     expect(fenetre).to_be_hidden()
     resultat = pw_page.locator(".verdict-batrang")
     expect(resultat).to_be_visible(timeout=60_000)

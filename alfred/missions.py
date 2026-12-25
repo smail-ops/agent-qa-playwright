@@ -78,12 +78,11 @@ class Serie:
 
 @dataclass
 class Options:
-    """Réglages communs aux missions : fenêtre, pause, mémoire, vision, navigateur, appareil et Oracle."""
+    """Réglages communs aux missions : fenêtre, pause, mémoire, navigateur, appareil et Oracle."""
 
     headed: bool = False
     pause_s: float = 0.0
     use_memory: bool = True
-    vision: bool = False
     navigateur: str = "chromium"
     appareil: str | None = None
     oracle: bool = True  # l'agent de vision regarde l'écran quand il le faut (False : aucune capture ne part à l'IA)
@@ -91,7 +90,7 @@ class Options:
 
 class Mission:
     def __init__(self, case: TestCase, provider: Provider, out_dir: Path, headed: bool, pause_s: float, max_steps: int,
-                 memory: Memory | None = None, vision: bool = False, navigateur: str = "chromium",
+                 memory: Memory | None = None, navigateur: str = "chromium",
                  appareil: str | None = None, serie: Serie | None = None, position: int = 0, oracle: bool = True,
                  identifiant: str | None = None):
         self.id = identifiant or out_dir.name  # une variante de Batrang porte le nom de sa chasse : deux chasses, deux « V1 »
@@ -104,7 +103,6 @@ class Mission:
         self.pause_s = pause_s
         self.max_steps = max_steps
         self.memory = memory  # parcours mémorisés, ou None pour tout faire avec le modèle
-        self.vision = vision  # le modèle reçoit aussi la capture d'écran
         self.navigateur = navigateur  # chromium, firefox ou webkit
         self.appareil = appareil  # téléphone ou tablette émulé
         self.serie = serie  # relance des tests en échec : la série dont la mission fait partie
@@ -172,7 +170,7 @@ class MissionManager:
         else:
             out_dir = new_out_dir(self.reports_dir, case)
         mission = Mission(case, provider, out_dir, options.headed, options.pause_s,
-                          self.max_steps, memory, options.vision, options.navigateur, options.appareil, serie, position,
+                          self.max_steps, memory, options.navigateur, options.appareil, serie, position,
                           oracle=options.oracle, identifiant=identifiant)
         mission.passage = passage
         mission.out_dir.mkdir(parents=True)  # réserve le nom du dossier
@@ -181,9 +179,9 @@ class MissionManager:
         return mission
 
     def start(self, case: TestCase, provider: Provider, headed: bool = False, pause_s: float = 0.0,
-              use_memory: bool = True, vision: bool = False, navigateur: str = "chromium",
+              use_memory: bool = True, navigateur: str = "chromium",
               appareil: str | None = None, oracle: bool = True) -> Mission:
-        options = Options(headed, pause_s, use_memory, vision, navigateur, appareil, oracle)
+        options = Options(headed, pause_s, use_memory, navigateur, appareil, oracle)
         with self._lock:
             self._busy()
             mission = self._create(case, provider, options)
@@ -266,7 +264,6 @@ class MissionManager:
             provider=mission.provider.name,
             model=mission.provider.model,
             max_steps=mission.max_steps,
-            vision=mission.vision,
             navigateur=mission.navigateur,
             appareil=mission.appareil,
             navigateur_libelle=libelle(mission.navigateur, "", mission.appareil),
@@ -285,7 +282,6 @@ class MissionManager:
                 on_event=lambda kind, data: self._relay(mission, kind, data),
                 stop_event=mission.stop_event,
                 memory=mission.memory,
-                vision=mission.vision,
                 env_path=None if mission.passage is not None else self.env_path,  # une variante n'écrit rien dans le .env
                 navigateur=mission.navigateur,
                 appareil=mission.appareil,

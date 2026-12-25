@@ -6,8 +6,8 @@
     python -m agent.campagne --attendre                 attend le retour du quota au lieu de s'arrêter
 
 Les cas du fichier de campagne (cas_de_test/terrain/campagne.md par défaut) sont lancés l'un
-après l'autre, sans la mémoire des parcours (pour mesurer le modèle), avec la vision quand le
-tableau la demande. Chaque cas qui a déjà un verdict dans cette campagne est passé.
+après l'autre, sans la mémoire des parcours (pour mesurer le modèle). Un cas « visuel » du tableau
+se vérifie à l'œil : Oracle regarde l'écran. Chaque cas qui a déjà un verdict dans cette campagne est passé.
 
 Si le quota du jour de l'API tombe au milieu, la campagne s'arrête proprement : la même commande,
 relancée plus tard, reprend au cas interrompu. Le fichier rapports/campagne_en_cours.json garde la
@@ -136,7 +136,7 @@ def lancer_cas(args: argparse.Namespace, cas: CasAttendu, path: Path, navigateur
     provider = _provider(args, path, cas)
     memory = memory_for(provider) if args.avec_memoire else None
     return run_case(case, provider, new_out_dir(args.rapports, case), headed=args.headed, max_steps=args.max_steps,
-                    pause_s=args.pause, on_event=show_events, memory=memory, vision=cas.vision, navigateur=navigateur,
+                    pause_s=args.pause, on_event=show_events, memory=memory, navigateur=navigateur,
                     appareil=appareil)
 
 
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
             if path is None or not path.is_file():
                 print(f"{entete} : fichier du cas introuvable ({cas.fichier or 'pas de lien dans la cellule Cas'}), passé")
                 continue
-            print(f"{entete} : {path.name}" + (" (avec la vision)" if cas.vision else ""), flush=True)
+            print(f"{entete} : {path.name}" + (" (se vérifie à l'œil : Oracle regarde)" if cas.visuel else ""), flush=True)
             essais = 0
             while True:  # une demande déclinée (« refus ») ne se retente pas : le même modèle la déclinerait encore
                 result = lancer_cas(args, cas, path, navigateur, appareil)

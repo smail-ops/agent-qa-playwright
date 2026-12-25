@@ -61,7 +61,7 @@ NON_REGRESSION = TERRAIN.parent / "non_regression" / "campagne_non_regression.md
 
 MINI = """# Campagne d'essai
 
-| Cas | Site | Type | Vision | Verdict attendu | Raison |
+| Cas | Site | Type | Visuel | Verdict attendu | Raison |
 |---|---|---|---|---|---|
 | CT-17 | Site A | Parcours normal | | PASS | Le site fonctionne. |
 | [CT-18](site_a/CT-18_editeur.md) | Site A | Piège | | **BLOQUÉ** | Iframe. |
@@ -91,7 +91,7 @@ def test_campagne_terrain_vingt_cas_quatre_par_site():
     assert verdicts["FAIL"] >= 1  # au moins un vrai défaut
     assert f"En tout : {verdicts['PASS']} PASS, {verdicts['FAIL']} FAIL" in texte
     assert f"et {verdicts['BLOQUE']} BLOQUÉ attendus" in texte
-    assert [c.code for c in cas if c.vision] == ["CT-30"]
+    assert [c.code for c in cas if c.visuel] == ["CT-30"]  # le seul cas qui se vérifie à l'œil : Oracle regarde
     assert all(c.raison and c.fichier for c in cas)
 
 
@@ -167,7 +167,7 @@ def test_bilan_de_la_campagne_sans_execution(tmp_path, capsys):
 
 def test_lecture_d_une_campagne():
     cas = lire_campagne(MINI)
-    assert [(c.code, c.site, c.type, c.verdict, c.vision) for c in cas] == [
+    assert [(c.code, c.site, c.type, c.verdict, c.visuel) for c in cas] == [
         ("CT-17", "Site A", "Parcours normal", "PASS", False),
         ("CT-18", "Site A", "Piège", "BLOQUE", False),
         ("CT-19", "Site B", "Parcours normal", "FAIL", True),
@@ -299,15 +299,15 @@ def test_totaux_et_bilan_markdown(tmp_path):
     assert "- **Vérifications en échec** : Texte « Bonjour Alfred » absent de la page" in texte
     assert "\n\n\n" not in texte
     assert "- **Avis de l'IA** : bug de l'application (à confirmer)" in texte
-    # Un FAIL juste reste à confirmer : la bonne raison, et personne n'a regardé l'écran (ni la vision, ni Oracle)
+    # Un FAIL juste reste à confirmer : la bonne raison, mais Oracle n'a pas regardé l'écran
     assert "### CT-19 Site B : FAIL attendu et obtenu" in texte
-    assert "lancé sans que l'écran soit regardé (ni --vision, ni Oracle), alors que le cas se vérifie à l'œil" in texte
-    # Oracle a regardé : le cas a eu ce qu'il lui fallait, même sans --vision
+    assert "lancé sans qu'Oracle regarde l'écran, alors que le cas se vérifie à l'œil" in texte
+    # Oracle a regardé : le cas a eu ce qu'il lui fallait
     executions[2] = execution("CT-19", "FAIL", appels=6, duree_s=30.0, modele=modele, conclusion="Deux images cassées.",
                               echecs=["Avis d'Oracle sur la capture d'écran (non conforme) : deux images cassées"], oracle=True)
     regarde = rendu_markdown(comparer(lire_campagne(MINI), executions), campagne=Path("cas_de_test/terrain/campagne.md"),
                              rapports=rapports, sortie=rapports / "bilan_campagne.md", maintenant=datetime(2026, 10, 23, 18, 5))
-    assert "sans que l'écran soit regardé" not in regarde
+    assert "sans qu'Oracle regarde l'écran" not in regarde
 
     terminal = rendu_terminal(lignes)
     assert "Verdicts justes  : 2 sur 3 (67 %)" in terminal

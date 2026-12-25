@@ -73,7 +73,6 @@
       <label><input type="checkbox" id="option-fenetre"> Montrer la fenêtre du navigateur</label>
       <label>Pause entre deux actions <input type="number" id="option-pause" min="0" max="30" step="0.5" value="1.5"> s</label>
       <label><input type="checkbox" id="option-sans-memoire"> Ignorer la mémoire (tout refaire avec l'IA)</label>
-      <label><input type="checkbox" id="option-vision"> Vision : le modèle voit aussi l'écran</label>
       <label title="Décochée : aucune capture d'écran ne part à l'IA pour une vérification visuelle (application confidentielle)."><input type="checkbox" id="option-oracle" checked> Oracle : il regarde l'écran quand un résultat se vérifie à l'œil</label>
       <div class="options-ligne">
         <label>Navigateur
@@ -153,9 +152,9 @@
         <p class="indice" id="indice"></p>
       </div>
     </div>
-    <figure class="vision" id="vision" hidden>
-      <div class="vision-cadre"><img id="vision-image" alt=""></div>
-      <figcaption id="vision-legende"></figcaption>
+    <figure class="vue" id="vue" hidden>
+      <div class="vue-cadre"><img id="vue-image" alt=""></div>
+      <figcaption id="vue-legende"></figcaption>
     </figure>
   </section>
 
@@ -289,7 +288,6 @@
       </div>
       <p class="aide" id="prop-aide"></p>
     </fieldset>
-    <label class="prop-option" id="prop-option-vision"><input type="checkbox" id="prop-vision"> Vision : le modèle voit aussi les pages</label>
     <div class="prop-actions">
       <button class="bouton-principal" id="prop-lancer" type="button">Analyser le site</button>
       <p class="message" id="prop-message" role="status"></p>

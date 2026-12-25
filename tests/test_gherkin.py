@@ -130,7 +130,7 @@ def test_verification_visuelle_a_automatiser(pw_page, demo_url, tmp_path):
     from agent.testcase import parse_test_case
 
     case = parse_test_case(f"# CT-16 Images des produits\nURL : {demo_url}/inventory.html\n\n## Étapes\n1. ...")
-    run = Agent(ScriptedProvider(VISUEL), vision=True).run(pw_page, case, tmp_path / "rapport")
+    run = Agent(ScriptedProvider(VISUEL)).run(pw_page, case, tmp_path / "rapport")
     assert 'Et l\'écran montre "Chaque produit a sa propre image"' in check_gherkin(generate_feature(run))
     assert "    # À automatiser : vérification visuelle faite par l'IA : Chaque produit a sa propre image" in generate_robot(run)
 
