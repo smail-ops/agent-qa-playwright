@@ -197,8 +197,14 @@ def test_cle_refusee_credit_epuise_modele_inconnu():
 # --- Des actions qui échouent de suite ------------------------------------------------------------
 
 
-ERREURS = [etape("Élément 12 introuvable", numero=3), etape("Élément 12 introuvable", numero=4),
-           etape("Le clic n'a pas abouti : un autre élément recouvre le bouton « Payer »", numero=5)]
+ERREURS = [etape("Élément 12 introuvable", numero=3),  # trois actions différentes, qui échouent l'une après l'autre
+           etape("Élément 14 introuvable", numero=4, action=Action("fill", {"ref": 14, "value": "4242"}, "Saisir la carte")),
+           etape("Le clic n'a pas abouti : un autre élément recouvre le bouton « Payer »", numero=5,
+                 action=Action("click", {"ref": 15}, "Cliquer sur « Payer »"))]
+# Vu le 25/12/2026 sur CT-41 : le modèle a demandé trois fois la même sélection, qui échouait trois fois de la même façon.
+# Un autre modèle a réussi le cas à la relance.
+TRI = Action("select", {"ref": 14, "value": "Price (Low - High)"}, "Trier par prix croissant")
+REPETEES = [etape("Erreur Playwright : Locator.select_option: Timeout 5000ms exceeded.", numero=numero, action=TRI) for numero in (2, 3, 4)]
 
 
 def test_erreurs_de_suite_une_pause_ou_la_fenetre():
@@ -225,8 +231,38 @@ def test_erreurs_de_suite_seulement_ce_qui_change_quelque_chose():
     assert codes(proposer(bilan(resume, etapes=ERREURS, rejouees=4, use_memory=False))) == ["avec_pause", "a_l_ecran"]
 
 
+def test_meme_action_repetee_un_autre_modele_d_abord():
+    run = bilan("3 erreurs de suite : l'agent s'arrête.", etapes=REPETEES)
+    constat = ("L'agent a répété 3 fois la même action, qui échoue. Dernière erreur : Erreur Playwright : "
+               "Locator.select_option: Timeout 5000ms exceeded.")
+    autre, pause, fenetre = proposer(run, moteurs=["gemini", "claude"])
+    assert autre == Solution("autre_moteur", constat, "Relancer avec Claude : un autre modèle peut s'y prendre autrement.",
+                             {"provider": "claude"})
+    assert (pause.code, fenetre.code) == ("avec_pause", "a_l_ecran") and pause.constat == fenetre.constat == constat
+    # Pas d'autre moteur avec une clé, ou déjà essayé : changer de modèle reste à faire à la main, après le reste
+    for trouvees in (proposer(run, moteurs=["gemini"]), proposer(run, moteurs=["gemini", "claude"], deja=["autre_moteur"])):
+        assert codes(trouvees) == ["avec_pause", "a_l_ecran", "autre_modele"]
+        assert trouvees[-1] == Solution("autre_modele", constat, "Choisir un autre modèle dans les réglages, puis relancer : "
+                                        "celui-ci répète la même action.")
+    # Une seule erreur (agent réglé pour s'arrêter à la première) : rien n'a été répété
+    seule = proposer(bilan("1 erreurs de suite : l'agent s'arrête.", etapes=REPETEES[:1]), moteurs=["gemini", "claude"])
+    assert seule[0].constat.startswith("1 actions de suite ont échoué.") and codes(seule) == ["avec_pause", "a_l_ecran", "autre_moteur"]
+    # La même action, mais pas les mêmes arguments : ce n'est pas une répétition
+    varie = [etape("Délai dépassé", numero=n, action=Action("select", {"ref": n, "value": "x"}, "Trier")) for n in (2, 3, 4)]
+    assert proposer(bilan("3 erreurs de suite : l'agent s'arrête.", etapes=varie))[0].constat.startswith("3 actions de suite ont échoué.")
+
+
+def test_actions_differentes_l_autre_moteur_en_dernier():
+    run = bilan("3 erreurs de suite : l'agent s'arrête.", etapes=ERREURS)
+    pause, fenetre, autre = proposer(run, moteurs=["gemini", "claude"])
+    assert (pause.code, fenetre.code, autre.code) == ("avec_pause", "a_l_ecran", "autre_moteur")
+    assert autre.proposition == "Relancer avec Claude : un autre modèle peut s'y prendre autrement." and autre.constat == pause.constat
+    assert codes(proposer(run, moteurs=["gemini", "claude"], deja=["autre_moteur"])) == ["avec_pause", "a_l_ecran"]
+    assert codes(proposer(run, moteurs=["gemini"])) == ["avec_pause", "a_l_ecran"]  # rien de plus à la main : pas de répétition
+
+
 def test_erreur_trop_longue_coupee_dans_le_constat():
-    longue = [etape("x", numero=3), etape("x", numero=4), etape("Délai dépassé : " + "locator.click " * 40, numero=5)]
+    longue = [etape("x", numero=3), etape("y", numero=4, action=TRI), etape("Délai dépassé : " + "locator.click " * 40, numero=5)]
     constat = proposer(bilan("3 erreurs de suite : l'agent s'arrête.", etapes=longue))[0].constat
     assert len(constat) <= 220 and constat.endswith("…")
 
@@ -578,7 +614,7 @@ def test_test_reussi_ni_section_ni_solution(demo_url, tmp_path):
 def test_un_mot_de_passe_ne_sort_pas_dans_une_solution():
     """Une erreur peut citer ce que l'agent tapait : le mot de passe du cas reste caché, comme partout ailleurs."""
     texte = CAS.replace("1. Payer la commande", "1. Se connecter avec le mot de passe « secret_sauce »\n2. Payer la commande")
-    etapes = [etape("x", numero=3), etape("x", numero=4), etape("Impossible de saisir secret_sauce dans le champ 12", numero=5)]
+    etapes = [etape("x", numero=3), etape("y", numero=4, action=TRI), etape("Impossible de saisir secret_sauce dans le champ 12", numero=5)]
     run = bilan("3 erreurs de suite : l'agent s'arrête.", etapes=etapes, texte=texte)
     run.coffre = Coffre.from_case(texte)
     assert "secret_sauce" in run.coffre.reveal(run.coffre.hide("secret_sauce"))  # le coffre connaît bien ce mot de passe
@@ -817,6 +853,35 @@ def test_alfred_quota_du_jour_relancer_avec_l_autre_moteur(pepins, monkeypatch):
     assert suite[0]["provider"] == "gemini" and suite[-1]["status"] == "PASS"  # la demande disait « scripted » : la solution prime
 
 
+class FauxClaude(FauxGemini):
+    name = "claude"
+
+
+def test_alfred_le_modele_tourne_en_rond_l_autre_moteur_reussit(pepins, monkeypatch):
+    """Le cas du 25/12/2026 : un modèle demande trois fois la même action qui échoue, l'autre réussit le cas à la relance."""
+    pepins.missions.max_steps = 10
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
+    tri = {"action": "select", "args": {"ref": 999, "value": "Price (Low - High)"}}
+    diagnostic = {"raw": json.dumps(DIAGNOSTIC, ensure_ascii=False)}
+    faux = {"gemini": lambda: FauxGemini([tri, tri, tri, diagnostic]), "claude": lambda: FauxClaude([VERIFIER, fin("PASS", "Trié.")])}
+    monkeypatch.setattr(alfred_server, "make_provider", lambda nom: faux[nom]())
+
+    depart, events = lancer(pepins, LONG, provider="gemini")
+    fin_ = events[-1]
+    assert fin_["status"] == "BLOQUE" and fin_["summary"] == "3 erreurs de suite : l'agent s'arrête."
+    assert [s["code"] for s in fin_["solutions"]] == ["autre_moteur", "avec_pause", "a_l_ecran", "conseil"]
+    premiere = fin_["solutions"][0]
+    assert premiere["constat"].startswith("L'agent a répété 3 fois la même action, qui échoue. Dernière erreur : ")
+    assert premiere["proposition"] == "Relancer avec Claude : un autre modèle peut s'y prendre autrement."
+    assert fin_["say"].endswith("Je propose : relancer avec Claude.")
+
+    applique, suite = lancer(pepins, LONG, provider="gemini", solution={"mission": depart["id"], "code": "autre_moteur"})
+    assert applique["say"] == "J'applique la solution : relancer avec Claude."
+    assert suite[0]["provider"] == "claude" and suite[0]["note"] == "Solution appliquée : relancer avec Claude."
+    assert suite[-1]["status"] == "PASS" and suite[-1]["solutions"] == []
+
+
 def test_alfred_oracle_interdit_relancer_avec_oracle(pepins):
     pepins.missions.max_steps = 6  # assez pour que le faux modèle conclue : le seul pépin est Oracle interdit
     depart, events = lancer(pepins, IMAGES, oracle=False)
@@ -1023,11 +1088,12 @@ def test_interface_un_pepin_deux_solutions_le_constat_une_seule_fois(pepins, pw_
     pw_page.fill("#option-pause", "0")
     pw_page.click("#bouton-lancer")
     cartes = pw_page.locator("#verdict .solution")
-    expect(cartes).to_have_count(2, timeout=40_000)
-    assert [carte.get_attribute("data-code") for carte in cartes.all()] == ["avec_pause", "a_l_ecran"]
-    expect(cartes.locator(".solution-constat")).to_have_count(1)
-    expect(cartes.nth(0).locator(".solution-constat")).to_contain_text("3 actions de suite ont échoué. Dernière erreur : ")
-    expect(cartes.get_by_role("button", name="Appliquer")).to_have_count(2)
+    expect(cartes).to_have_count(3, timeout=40_000)
+    assert [carte.get_attribute("data-code") for carte in cartes.all()] == ["avec_pause", "a_l_ecran", "autre_modele"]
+    expect(cartes.locator(".solution-constat")).to_have_count(1)  # trois façons d'en sortir, un seul pépin
+    expect(cartes.nth(0).locator(".solution-constat")).to_contain_text("L'agent a répété 3 fois la même action, qui échoue. Dernière erreur : ")
+    expect(cartes.get_by_role("button", name="Appliquer")).to_have_count(2)  # changer de modèle se fait dans les réglages
+    expect(cartes.nth(2).get_by_role("button")).to_have_count(0)
 
 
 def test_interface_ligne_a_copier_sans_bouton_appliquer(pepins, pw_page):

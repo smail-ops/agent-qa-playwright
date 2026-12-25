@@ -16,6 +16,7 @@ Les règles du jeu :
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -115,12 +116,12 @@ def _noms(run: RunResult) -> tuple[str, str, str]:
     return (nom, f"de {nom}", f"avec {nom}") if nom else ("Le modèle", "du modèle", "avec le modèle")
 
 
-def _autre(run: RunResult, moteurs: list[str], deja: set[str], constat: str) -> list[Solution]:
-    """Relancer avec l'autre moteur, s'il a une clé et n'a pas déjà été essayé."""
+def _autre(run: RunResult, moteurs: list[str], deja: set[str], constat: str, raison: str = "") -> list[Solution]:
+    """Relancer avec l'autre moteur, s'il a une clé et n'a pas déjà été essayé. raison : la suite de la phrase."""
     autre = next((nom for nom in moteurs if nom in MOTEURS and nom != run.provider), None)
     if autre is None or "autre_moteur" in deja:
         return []
-    return [Solution("autre_moteur", constat, f"Relancer avec {MOTEURS[autre]}.", {"provider": autre})]
+    return [Solution("autre_moteur", constat, f"Relancer avec {MOTEURS[autre]}{raison}.", {"provider": autre})]
 
 
 def _court(texte: str) -> str:
@@ -200,18 +201,30 @@ def _erreurs(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str])
     if dernieres and all(step.action is None for step in dernieres):  # pas d'action : la réponse du modèle était illisible
         constat = f"Le modèle a répondu {nombre} fois de suite dans une forme illisible."
         return _autre(run, moteurs, deja, constat) or [Solution("autre_modele", constat, AUTRE_MODELE)]
-    constat = f"{nombre} actions de suite ont échoué."
+    # La même action demandée chaque fois, avec les mêmes arguments : le modèle tourne en rond. Vu sur un vrai cas le
+    # 25/12/2026 : trois « select » identiques en échec avec un modèle, le cas réussi à la relance avec un autre.
+    repetee = len(dernieres) > 1 and all(step.action is not None for step in dernieres) and len(
+        {(step.action.name, json.dumps(step.action.args, sort_keys=True, default=str)) for step in dernieres}) == 1
+    constat = f"L'agent a répété {nombre} fois la même action, qui échoue." if repetee else f"{nombre} actions de suite ont échoué."
     if dernieres:
         constat = _court(f"{constat} Dernière erreur : {dernieres[-1].result.detail}")
+    autre = _autre(run, moteurs, deja, constat, " : un autre modèle peut s'y prendre autrement")
     trouvees = []
     if run.memory_replayed and reglages.get("use_memory", True) and "sans_memoire" not in deja:
         trouvees.append(Solution("sans_memoire", constat, "Relancer sans la mémoire : le parcours enregistré ne correspond "
                                  "peut-être plus à la page.", {"use_memory": False}))
+    if repetee:  # un autre modèle d'abord : c'est ce qui a le plus de chances d'en sortir
+        trouvees += autre
     if float(reglages.get("pause_s") or 0) < PAUSE_S and "avec_pause" not in deja:
         trouvees.append(Solution("avec_pause", constat, f"Relancer avec une pause de {PAUSE_S:g} secondes entre les actions : "
                                  "la page a peut-être besoin de temps.", {"pause_s": PAUSE_S}))
     if not reglages.get("headed") and "a_l_ecran" not in deja:
         trouvees.append(Solution("a_l_ecran", constat, A_L_ECRAN, {"headed": True}))
+    if not repetee:
+        trouvees += autre
+    elif not autre:  # pas d'autre moteur avec une clé, ou déjà essayé : le changement de modèle se fait à la main
+        trouvees.append(Solution("autre_modele", constat, "Choisir un autre modèle dans les réglages, puis relancer : celui-ci "
+                                 "répète la même action."))
     return trouvees or [Solution("revoir_le_cas", constat, "Regarder l'étape en cause dans le rapport : l'élément visé n'existe "
                                  "peut-être plus, ou porte un autre nom. Préciser cette étape dans le cas.")]
 

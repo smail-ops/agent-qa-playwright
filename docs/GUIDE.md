@@ -823,7 +823,7 @@ Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** 
 | Quota par minute resté dépassé malgré les pauses | relancer : l'agent patiente de nouveau si le quota le demande | oui |
 | Le modèle n'a pas répondu : réseau coupé, délai, service surchargé | relancer ; l'autre moteur aussi, sauf quand c'est le réseau qui manque | oui |
 | Clé refusée, crédit épuisé, modèle inconnu | la ligne du fichier `.env` à vérifier, le compte à recharger, le modèle à changer ; l'autre moteur, s'il a une clé | pour l'autre moteur |
-| Plusieurs actions échouent de suite | relancer sans la mémoire (si le parcours en venait), avec une pause de 2 secondes, ou en montrant la fenêtre du navigateur | oui |
+| Plusieurs actions échouent de suite | relancer sans la mémoire (si le parcours en venait), avec une pause de 2 secondes, en montrant la fenêtre du navigateur, ou avec l'autre moteur. Quand l'agent répète la même action, l'autre moteur est proposé en premier : un autre modèle peut s'y prendre autrement | oui |
 | Le modèle répond plusieurs fois dans une forme illisible | relancer avec l'autre moteur, ou changer de modèle | pour l'autre moteur |
 | Oracle interdit alors qu'un résultat se vérifie à l'œil | relancer avec Oracle | oui |
 | Saisie ou adresse refusée hors du terrain du cas | la ligne exacte à ajouter au cas | non, à copier |
