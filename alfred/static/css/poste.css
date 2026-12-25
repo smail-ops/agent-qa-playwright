@@ -148,6 +148,10 @@ body[data-etat="attente"] .anneau-rotatif { animation: respiration 2.4s ease-in-
 .verdict-diagnostic { font-size: 13.5px; line-height: 1.45; color: var(--ivoire); border-left: 2px solid var(--etat); padding-left: 10px; }
 
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--trait-fort); display: grid; gap: 8px; }
+/* Le verdict d'une mission a sa couleur à lui : après une chasse de Batrang, le cadran prend celle de la chasse */
+.verdict[data-etat="pass"] { --etat: var(--vert); }
+.verdict[data-etat="fail"] { --etat: var(--rouge); }
+.verdict[data-etat="bloque"], .verdict[data-etat="erreur"] { --etat: var(--ambre); }
 .verdict-mot { font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--etat); letter-spacing: .02em; }
 .verdict-resume { font-size: 15px; }
 .verdict-chiffres { font-size: 13px; color: var(--brume); }

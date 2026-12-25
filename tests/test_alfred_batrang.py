@@ -514,6 +514,11 @@ def test_interface_batrang(chasseur, pw_page):
     expect(pw_page.locator("#cadran-compteur")).to_have_text("1 bug à confirmer")
     assert pw_page.locator("body").get_attribute("data-etat") == "fail"
     assert pw_page.locator("#cadran").get_attribute("aria-label") == "Alfred : chasse terminée, 1 bug à confirmer"
+    # Chaque mot garde sa couleur : « Réussi » (la dernière variante) reste vert sous une chasse rouge
+    couleurs = pw_page.evaluate("""() => [getComputedStyle(document.querySelector(".verdict-mot")).color,
+      getComputedStyle(document.getElementById("cadran-mot")).fill, getComputedStyle(document.querySelector(".verdict-batrang")).borderLeftColor]""")
+    assert pw_page.locator(".verdict-mot").inner_text() == "Réussi"
+    assert couleurs == ["rgb(63, 224, 160)", "rgb(255, 102, 128)", "rgb(255, 102, 128)"]
     # Le journal affiche la dernière variante jouée, avec ce qu'elle vaut pour la chasse
     expect(pw_page.locator(".note-journal").first).to_have_text("Batrang, variante 2 sur 2 : V3 Connexion sans mot de passe (champ vide).")
     expect(pw_page.locator(".verdict-variante")).to_have_text("Pour la chasse : rien trouvé.")

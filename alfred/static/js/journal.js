@@ -269,6 +269,7 @@ function surFin(d) {
   const verdict = $("verdict");
   verdict.replaceChildren();
   verdict.hidden = false;
+  verdict.dataset.etat = cle;  // le verdict garde sa couleur, même quand le cadran prend celle d'une chasse de Batrang
   const chiffres = [`${d.steps} actions`, `${d.checks_ok} vérification${d.checks_ok > 1 ? "s" : ""} réussie${d.checks_ok > 1 ? "s" : ""}`];
   if (d.checks_failed) chiffres.push(`${d.checks_failed} en échec`);
   if (typeof d.model_calls === "number") chiffres.push(`${d.model_calls} appel${d.model_calls > 1 ? "s" : ""} au modèle`);
@@ -301,6 +302,7 @@ function surPanne(d) {
   const verdict = $("verdict");
   verdict.replaceChildren();
   verdict.hidden = false;
+  verdict.dataset.etat = "erreur";
   let conseil = "Le détail ci-dessus vient de Python. Si besoin, relancez la mission depuis la ligne de commande pour voir l'erreur complète.";
   const installation = d.message.match(/python -m playwright install \w+/);
   if (installation) conseil = `Le navigateur manque : lancez ${installation[0]} dans le terminal, puis relancez la mission.`;
