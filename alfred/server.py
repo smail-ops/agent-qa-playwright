@@ -10,7 +10,9 @@ Routes :
                                         « oracle »: false pour interdire à l'agent de vision de regarder l'écran,
                                         « navigateur »: chromium, firefox ou webkit, « appareil »: "iPhone 15"...)
     POST /api/relance                   relance, l'un après l'autre, les cas dont la dernière exécution n'a pas réussi
-    POST /api/propositions/stories      analyse un site et propose des user stories (critères en Gherkin)
+    POST /api/propositions/stories      analyse un site et propose des user stories (critères en Gherkin). Oracle regarde
+                                        chaque page (« oracle »: false pour l'interdire : aucune capture ne part à l'IA)
+    GET  /api/propositions/captures/<n> la capture de la page n qu'Oracle a reçue pendant la dernière analyse
     POST /api/propositions/cas          propose des cas de test pour une user story
     POST /api/propositions/enregistrer  enregistre les propositions choisies dans cas_de_test/
     POST /api/conversation              une phrase libre du testeur : réponse d'Alfred et action contrôlée
@@ -354,6 +356,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._json(200, {"cases": list_cases(self.server.cases_dir, self.server.memory)})
         if match := re.fullmatch(rf"/api/missions/({MISSION_ID})/events", path):
             return self._events(match.group(1))
+        if match := re.fullmatch(r"/api/propositions/captures/(\d{1,2})", path):
+            return self._capture_analysee(int(match.group(1)))
         if match := re.fullmatch(rf"/missions/({MISSION_ID})/(.+)", path):
             return self._mission_file(match.group(1), unquote(match.group(2)))
         if match := re.fullmatch(r"/rapports/(\d{8}-\d{6}_[\w.-]+)/((?:captures/)?[\w.-]+)", path):
@@ -922,12 +926,33 @@ class AlfredHandler(BaseHTTPRequestHandler):
             raise ValueError("Les réponses de la démo sans IA sont introuvables (cas_de_test/demo).") from None
         username = str(body.get("identifiant") or "").strip() or None
         password = str(body.get("mot_de_passe") or "") or None  # sert seulement à la connexion : jamais gardé
-        analysis = analyse_site(url, username, password)  # le relevé, en texte : aucune capture ne part au modèle
+        # Oracle regarde chaque page, sauf interdiction (application confidentielle) : aucune capture n'est alors prise.
+        # La démo sans IA n'a pas de modèle pour regarder.
+        regarde = body.get("oracle", True) is not False and getattr(provider, "name", "") != "scripted"
+        analysis = analyse_site(url, username, password, capture=regarde)
         password = None
+        if regarde:  # une requête par page ; ses constats rejoignent le relevé, en texte
+            oracle.regarder_les_pages(analysis, provider)
         self.server.last_analysis = analysis
+        # Le modèle qui rédige reçoit le relevé en texte : aucune image ne part avec cette demande
         stories = self._from_model(lambda: propose_stories(analysis, provider))
         self._json(200, {"analyse": analysis.to_dict(), "stories": [story.to_dict() for story in stories],
                          "say": narration.stories_speech(analysis, len(stories))})
+
+    def _capture_analysee(self, numero: int):
+        """Ce qui est parti à l'IA reste vérifiable : la capture exacte qu'Oracle a reçue pour la page n de la dernière analyse."""
+        analysis = self.server.last_analysis
+        pages = analysis.pages if analysis is not None else []
+        capture = pages[numero - 1].capture if 1 <= numero <= len(pages) else None
+        if capture is None:
+            return self._json(404, {"error": "Aucune capture pour cette page."})
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(capture)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(capture)
 
     def _cases(self, body: dict, url: str):
         story = body.get("story")

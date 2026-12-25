@@ -268,7 +268,9 @@
           <input id="prop-mot-de-passe" type="password" autocomplete="off">
         </label>
       </div>
-      <p class="reglage-note">Alfred parcourt quelques pages sans rien y modifier, puis fait une seule requête au modèle. Le compte de test sert uniquement à se connecter pendant l'analyse : le mot de passe n'est ni envoyé au modèle, ni enregistré.</p>
+      <label class="prop-option" title="Décochée : aucune capture d'écran ne part à l'IA pendant l'analyse (application confidentielle)."><input type="checkbox" id="prop-oracle" checked> Oracle regarde les pages</label>
+      <p class="reglage-note" id="prop-oracle-note"></p>
+      <p class="reglage-note">Alfred parcourt quelques pages sans rien y modifier, puis fait une requête au modèle pour rédiger les user stories. Le compte de test sert uniquement à se connecter pendant l'analyse : le mot de passe n'est ni envoyé au modèle, ni enregistré.</p>
     </div>
     <div class="prop-volet" id="volet-story" role="tabpanel" aria-labelledby="onglet-story" hidden>
       <label class="reglage">User story

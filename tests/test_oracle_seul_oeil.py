@@ -4,6 +4,9 @@ Demandé le 25/12/2026 : la case « Vision » était restée à côté de la cas
 remplacer entièrement. Plus de capture envoyée au pilote à chaque tour, plus de captures envoyées avec l'analyse d'un
 site : ni case, ni option, ni ligne dans le rapport. « Oracle interdit » veut dire, sans exception, qu'aucune capture
 ne part à l'IA.
+
+Depuis, demandé le même jour : c'est Oracle qui regarde les pages pendant l'analyse d'un site, pour ne rien perdre
+(test_oracle_analyse.py). Le modèle qui rédige les user stories, lui, ne reçoit toujours que du texte.
 """
 
 import dataclasses
@@ -213,11 +216,12 @@ def test_interface_sans_case_vision(alfred, pw_page):
     expect(pw_page.locator("#fenetre-propositions")).to_be_visible()
 
 
-# --- L'analyse d'un site : plus de captures envoyées au modèle ----------------------------------------
+# --- L'analyse d'un site : aucune capture jointe au modèle qui rédige -----------------------------------
 
 
 def test_analyse_d_un_site_sans_capture(alfred, pw_page, demo_url, monkeypatch):
-    """Le modèle qui propose les user stories reçoit le relevé du site, en texte, données personnelles masquées. Rien d'autre."""
+    """Le modèle qui propose les user stories reçoit le relevé du site, en texte, données personnelles masquées. Rien d'autre.
+    Oracle interdit : une seule requête part, celle-là. Oracle autorisé : c'est lui qui regarde (test_oracle_analyse.py)."""
     assert "vision" not in inspect.signature(analyse.explore).parameters
     assert "vision" not in inspect.signature(analyse.analyse_site).parameters
     assert list(inspect.signature(propositions.propose_stories).parameters) == ["analysis", "provider"]
@@ -229,7 +233,7 @@ def test_analyse_d_un_site_sans_capture(alfred, pw_page, demo_url, monkeypatch):
     monkeypatch.setattr(alfred_server, "make_provider", lambda name: modele)
     monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
     statut, corps = request(alfred, "POST", "/api/propositions/stories",
-                            {"url": f"{demo_url}/index.html", "provider": "gemini", "vision": True})
+                            {"url": f"{demo_url}/index.html", "provider": "gemini", "vision": True, "oracle": False})
     assert statut == 200 and corps["stories"], corps
     (_, releve, images), = modele.regards
     assert images == [] and "Page 1 : Boutique Démo" in releve  # le relevé des pages, en texte
@@ -243,6 +247,6 @@ def test_ligne_de_commande_des_propositions_ancienne_option_vision(capsys, monke
     monkeypatch.setattr(propositions, "save_stories", lambda *a: [])
     assert propositions.main(["https://exemple.test", "--vision", "--dossier", str(tmp_path)]) == 0
     sortie = capsys.readouterr().out
-    assert "Note : l'option --vision n'existe plus. L'analyse d'un site n'envoie plus de capture d'écran au modèle." in sortie
+    assert "Note : l'option --vision n'existe plus. Oracle regarde les pages pendant l'analyse (--sans-oracle pour l'interdire)." in sortie
     assert "vision" not in recu
     assert propositions.main(["https://exemple.test", "--dossier", str(tmp_path)]) == 0 and "Note" not in capsys.readouterr().out

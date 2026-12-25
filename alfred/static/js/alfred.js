@@ -64,6 +64,7 @@ function brancher() {
   $("prop-lancer").addEventListener("click", () => Propositions.lancer());
   $("prop-dicter").addEventListener("click", () => Propositions.dicter());
   $("prop-url").addEventListener("input", () => Propositions.majMoteur());
+  $("prop-oracle").addEventListener("change", () => Propositions.choisirOracle());
   for (const radio of document.querySelectorAll('input[name="prop-moteur"]')) radio.addEventListener("change", () => Propositions.majMoteur(radio.value));
   $("bouton-micro").addEventListener("click", () => Ecoute.basculer());
   $("bouton-voix").addEventListener("click", () => {

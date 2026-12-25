@@ -396,8 +396,12 @@ def _plural(count: int, word: str) -> str:
 
 def stories_speech(analysis, count: int) -> str:
     """Après l'analyse d'un site : ce qu'Alfred a vu, et ce qu'il propose."""
-    pages = len(analysis.pages)
-    text = f"J'ai analysé {_plural(pages, 'page')} et je vous propose {count} user stor{'ies' if count > 1 else 'y'}."
+    pages, regards = len(analysis.pages), getattr(analysis, "regards", 0)
+    if regards and regards == pages:  # Oracle, l'agent de vision, a regardé chaque page analysée
+        vues = ", Oracle l'a regardée," if pages == 1 else ", Oracle les a regardées,"
+    else:
+        vues = f", Oracle en a regardé {regards}," if regards else ""
+    text = f"J'ai analysé {_plural(pages, 'page')}{vues} et je vous propose {count} user stor{'ies' if count > 1 else 'y'}."
     if analysis.username and not analysis.logged_in:
         text += " La connexion avec le compte de test n'a pas abouti : je n'ai vu que les pages publiques."
     return text + " Cochez celles que vous voulez garder."

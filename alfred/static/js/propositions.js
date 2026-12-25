@@ -7,6 +7,12 @@ import { changerEtat } from "./cadran.js";
 import { chargerCas } from "./cas.js";
 import { moteurPret } from "./moteur.js";
 
+// Oracle, l'agent de vision, regarde chaque page pendant l'analyse : ce que la case veut dire, et ce qu'elle coûte.
+const ORACLE_REGARDE = "Une capture par page part à l'IA, données personnelles cachées : une requête de plus par page (5 au plus), "
+  + "environ 1 300 tokens d'image chacune. Oracle dit ce qui se voit ; le modèle qui rédige ne reçoit que du texte.";
+const ORACLE_INTERDIT = "Aucune capture d'écran ne part à l'IA : l'analyse se fait sur le texte des pages.";
+const ORACLE_SANS_IA = "La démo sans IA ne regarde pas les pages : il faut Gemini ou Claude.";
+
 // --- Propositions : user stories (Gherkin) et cas de test proposés par l'IA ----------------
 export const Propositions = {
   onglet: "site", moteur: "gemini", occupe: false, url: "", analyse: null, stories: [], cas: [],
@@ -20,6 +26,7 @@ export const Propositions = {
     if (etat.moteur !== "scripted") this.moteur = etat.moteur;
     else this.moteur = moteurPret("gemini") ? "gemini" : moteurPret("claude") ? "claude" : "scripted";
     $("prop-dicter").hidden = !Ecoute.disponible;
+    $("prop-oracle").checked = memoire.lire("prop-oracle") !== "non";  // le dernier choix du testeur, comme l'adresse
     this.majMoteur();
     this.fenetre().showModal();
     $("prop-url").focus();
@@ -48,7 +55,19 @@ export const Propositions = {
     if (this.moteur === "scripted") aide.textContent = "Réponses enregistrées pour le site de démo : aucune clé d'API nécessaire.";
     else if (infos && !infos.ready) { aide.dataset.ton = "alerte"; aide.textContent = infos.hint; }
     else aide.textContent = infos ? `Modèle : ${infos.model}` : "";
+    this.majOracle();
   },
+  // La case « Oracle regarde les pages » : sans modèle pour regarder (démo sans IA), elle ne sert pas
+  majOracle() {
+    const boite = $("prop-oracle");
+    boite.disabled = this.occupe || this.moteur === "scripted";
+    $("prop-oracle-note").textContent = this.moteur === "scripted" ? ORACLE_SANS_IA : boite.checked ? ORACLE_REGARDE : ORACLE_INTERDIT;
+  },
+  choisirOracle() {
+    memoire.ecrire("prop-oracle", $("prop-oracle").checked ? "oui" : "non");
+    this.majOracle();
+  },
+  oracleRegarde() { return $("prop-oracle").checked && this.moteur !== "scripted"; },
   message(texte, ton = "") { $("prop-message").dataset.ton = ton; $("prop-message").textContent = texte; },
   occuper(oui, texte = "") {
     this.occupe = oui;
@@ -71,7 +90,7 @@ export const Propositions = {
     try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
     this.occuper(true, "J'analyse le site : quelques pages, sans rien y modifier. Cela prend quelques secondes.");
     annoncer("J'analyse le site.", { important: true, interrompre: true });
-    const corps = { url, provider: this.moteur,
+    const corps = { url, provider: this.moteur, oracle: this.oracleRegarde(),
                     identifiant: $("prop-identifiant").value.trim(), mot_de_passe: $("prop-mot-de-passe").value };
     try {
       const r = await api("/api/propositions/stories", { method: "POST", corps });
@@ -131,7 +150,10 @@ export const Propositions = {
     zone.replaceChildren();
     const a = this.analyse;
     const pages = a.pages.map((p) => p.title || p.url).join(", ");
-    zone.append(element("p", "prop-bilan", `${a.pages.length} page${a.pages.length > 1 ? "s" : ""} analysée${a.pages.length > 1 ? "s" : ""} : ${pages}.${a.login ? " " + a.login : ""}`));
+    const oracle = a.oracle && a.oracle.regards ? ` Oracle a regardé ${a.oracle.regards} page${a.oracle.regards > 1 ? "s" : ""} (${a.oracle.modele}).` : "";
+    zone.append(element("p", "prop-bilan", `${a.pages.length} page${a.pages.length > 1 ? "s" : ""} analysée${a.pages.length > 1 ? "s" : ""} : ${pages}.${a.login ? " " + a.login : ""}${oracle}`));
+    if (a.oracle && a.oracle.note) zone.append(element("p", "prop-oracle-alerte", a.oracle.note));
+    if (oracle) zone.append(this.vuParOracle(a.pages));
     const liste = element("ul", "prop-liste");
     const cartes = this.stories.map((s) => {
       const priorite = element("span", "priorite", `Priorité ${s.priorite}`);
@@ -151,6 +173,31 @@ export const Propositions = {
       "Chaque user story devient un fichier .feature dans cas_de_test : ses scénarios se lancent comme des cas de test.",
       () => ({ stories: this.stories.filter((_, i) => cartes[i].coche.checked) })));
     this.montrer(zone);
+  },
+  // Ce qu'Oracle a constaté, page par page, et la capture exacte qu'il a reçue : ce qui part à l'IA reste vérifiable
+  vuParOracle(pages) {
+    const bloc = element("details", "prop-oracle");
+    bloc.append(element("summary", "", "Ce qu'Oracle a vu"));
+    pages.forEach((p, i) => {
+      if (!p.capture && !p.vu.length && !p.regard) return;
+      const page = element("div", "prop-vu-page");
+      page.append(element("span", "prop-vu-titre", p.title || p.url));
+      if (p.vu.length) {
+        const liste = element("ul", "prop-vu-liste");
+        for (const constat of p.vu) liste.append(element("li", "", constat));
+        page.append(liste);
+      }
+      if (p.regard) page.append(element("p", "prop-vu-regard", p.regard));
+      if (p.capture) {
+        const lien = element("a", "prop-capture", "Voir la capture envoyée");
+        lien.href = `/api/propositions/captures/${i + 1}`;
+        lien.target = "_blank";
+        lien.rel = "noopener";
+        page.append(lien);
+      }
+      bloc.append(page);
+    });
+    return bloc;
   },
   // Fait défiler la fenêtre jusqu'aux propositions (et non la page derrière elle)
   montrer(zone) {

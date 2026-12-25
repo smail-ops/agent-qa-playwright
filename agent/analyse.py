@@ -5,6 +5,12 @@ de quelques pages (titres, champs, listes, boutons, liens, texte visible), en
 texte, données personnelles masquées. Aucune capture d'écran ne part avec lui.
 Le relevé est fait par le programme, pas par l'IA : il ne coûte aucune requête.
 
+Sur demande (capture=True), l'analyse garde aussi la capture de chaque page,
+pour Oracle : c'est lui qui la regarde, une requête par page, et ses constats
+rejoignent le relevé en texte (oracle.regarder_les_pages). La capture est prise
+comme pendant un test : données personnelles et mot de passe du compte de test
+sous un rectangle noir. Sans cette demande, aucune capture n'est prise.
+
 Prudence :
 - seuls les liens du même site sont suivis, jamais ceux qui pourraient changer
   quelque chose (déconnexion, suppression, paiement...) ;
@@ -27,9 +33,11 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
 
 from . import cookies
-from .browser import Element, observe
+from .browser import Element, observe, vision_screenshot
 from .execution import VIEWPORT
 from .masquage import mask
+from .oracle import NOM as ORACLE
+from .oracle import hauteur_de_capture
 
 MAX_PAGES = 5  # pages analysées au plus, connexion comprise
 MAX_TEXT = 1200  # caractères de texte visible gardés par page
@@ -98,6 +106,9 @@ class PageSummary:
     buttons: list[str] = field(default_factory=list)
     links: list[str] = field(default_factory=list)
     text: str = ""
+    vu: list[str] = field(default_factory=list)  # ce qu'Oracle a constaté sur la capture de la page
+    regard: str = ""  # pourquoi Oracle n'a rien pu dire de cette page, s'il l'a reçue
+    capture: bytes | None = field(default=None, repr=False)  # la capture (JPEG, masquée) gardée pour Oracle : elle ne va nulle part ailleurs
 
     def to_prompt(self, number: int) -> str:
         lines = [f"Page {number} : {self.title or '(sans titre)'}", f"URL : {self.url}"]
@@ -107,6 +118,8 @@ class PageSummary:
         lines.append("Boutons : " + (" ; ".join(self.buttons) or "aucun"))
         lines.append("Liens : " + (" ; ".join(self.links) or "aucun"))
         lines.append("Texte visible (extrait) : " + (self.text or "(vide)"))
+        if self.vu:
+            lines.append(f"Vu à l'écran par {ORACLE} : " + " ; ".join(self.vu))
         return "\n".join(lines)
 
 
@@ -119,6 +132,9 @@ class SiteAnalysis:
     username: str | None = None  # identifiant du compte de test (jamais le mot de passe)
     login: str = ""  # résultat de la connexion, en une phrase
     logged_in: bool = False
+    oracle: str = ""  # le modèle qui a regardé les pages, par exemple « claude (claude-sonnet-5-6) »
+    regards: int = 0  # pages dont la capture est partie à Oracle : une requête chacune
+    note_oracle: str = ""  # pourquoi Oracle n'a pas regardé toutes les pages (quota, réseau)
 
     def to_prompt(self) -> str:
         """Le relevé tel que le modèle le reçoit, données personnelles des pages masquées (sauf l'identifiant fourni)."""
@@ -132,13 +148,15 @@ class SiteAnalysis:
         return mask("\n".join(parts), self.username or "")
 
     def to_dict(self) -> dict:
-        """Résumé pour l'interface : les pages vues, sans les captures."""
+        """Résumé pour l'interface : les pages vues, sans les captures. « capture » dit seulement qu'Oracle en a reçu une."""
         return {
             "url": self.url,
             "login": self.login,
             "logged_in": self.logged_in,
             "pages": [{"url": p.url, "title": p.title, "fields": len(p.fields), "buttons": len(p.buttons),
-                       "links": len(p.links)} for p in self.pages],
+                       "links": len(p.links), "vu": list(p.vu), "regard": p.regard,
+                       "capture": bool(self.regards) and p.capture is not None} for p in self.pages],
+            "oracle": {"modele": self.oracle, "regards": self.regards, "note": self.note_oracle} if self.oracle else None,
         }
 
 
@@ -182,8 +200,13 @@ def _limit(items: list[str]) -> list[str]:
     return unique if len(unique) <= MAX_ITEMS else unique[:MAX_ITEMS] + [f"et {len(unique) - MAX_ITEMS} autres"]
 
 
-def summarize(page: Page, start: str) -> tuple[PageSummary, list[str]]:
-    """Relevé de la page actuelle, et les adresses des liens à suivre."""
+def summarize(page: Page, start: str, capture: bool = False, known: str = "",
+              secrets: tuple[str, ...] | list[str] = ()) -> tuple[PageSummary, list[str]]:
+    """Relevé de la page actuelle, et les adresses des liens à suivre.
+
+    capture : garder aussi la capture de la page pour Oracle, masquée comme pendant un test. known : ce qui peut
+    s'y lire (l'identifiant du compte de test) ; secrets : ce qui doit y être caché (son mot de passe).
+    """
     observation = observe(page, max_elements=120)
     details = page.evaluate(_DETAILS_JS)
     fields, buttons = [], []
@@ -205,8 +228,14 @@ def summarize(page: Page, start: str) -> tuple[PageSummary, list[str]]:
         if not RISKY.search(link["text"]) and not RISKY.search(href) and not FILES.search(urlsplit(href).path):
             to_follow.append(href)
     text = observation.text if len(observation.text) <= MAX_TEXT else observation.text[:MAX_TEXT] + " [...]"
+    shot = None
+    if capture:
+        try:
+            shot = vision_screenshot(page, observation, known, list(secrets), entiere=hauteur_de_capture(page) is not None)
+        except PlaywrightError:  # page en train de changer : Oracle ne la verra pas, le relevé en texte reste
+            shot = None
     summary = PageSummary(url=page.url, title=observation.title, headings=details["headings"], fields=_limit(fields),
-                          buttons=_limit(buttons), links=_limit(links), text=text)
+                          buttons=_limit(buttons), links=_limit(links), text=text, capture=shot)
     return summary, to_follow
 
 
@@ -245,10 +274,14 @@ def login(page: Page, username: str, password: str) -> tuple[bool, str]:
 
 
 def explore(page: Page, url: str, username: str | None = None, password: str | None = None, max_pages: int = MAX_PAGES,
-            on_page: Callable[[PageSummary], None] | None = None) -> SiteAnalysis:
-    """Parcourt les premières pages du site, en largeur, sans rien y modifier."""
+            on_page: Callable[[PageSummary], None] | None = None, capture: bool = False) -> SiteAnalysis:
+    """Parcourt les premières pages du site, en largeur, sans rien y modifier.
+
+    capture : garder la capture de chaque page pour Oracle (voir summarize). Sinon, aucune capture n'est prise.
+    """
     analysis = SiteAnalysis(url=url, username=(username or "").strip() or None)
     queue, seen = [url], set()
+    shots = {"capture": capture, "known": analysis.username or "", "secrets": [password] if password else []}
 
     def add(summary: PageSummary) -> None:
         analysis.pages.append(summary)
@@ -272,12 +305,12 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
             continue  # redirection vers une page déjà vue
         # Un bandeau de cookies couvrirait la page et ses boutons : accepté, comme le ferait un testeur
         cookies.dismiss(page, cookies.WAIT_S if not analysis.pages else 0.0)
-        summary, links = summarize(page, url)
+        summary, links = summarize(page, url, **shots)
         add(summary)
         if len(analysis.pages) == 1 and analysis.username and password:
             analysis.logged_in, analysis.login = login(page, analysis.username, password)
             if analysis.logged_in and len(analysis.pages) < max_pages:
-                summary, links_after = summarize(page, url)
+                summary, links_after = summarize(page, url, **shots)
                 add(summary)
                 links = links_after + links
         queue += [link for link in links if _key(link) not in seen]
@@ -288,14 +321,14 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
 
 def analyse_site(url: str, username: str | None = None, password: str | None = None, max_pages: int = MAX_PAGES,
                  headed: bool = False,
-                 on_page: Callable[[PageSummary], None] | None = None) -> SiteAnalysis:
-    """Ouvre un navigateur, analyse le site, puis le referme."""
+                 on_page: Callable[[PageSummary], None] | None = None, capture: bool = False) -> SiteAnalysis:
+    """Ouvre un navigateur, analyse le site, puis le referme. capture : garder la capture de chaque page pour Oracle."""
     if not re.fullmatch(r"https?://[^\s/?#]+\S*", url.strip(), flags=re.IGNORECASE):
         raise AnalysisError("L'adresse doit commencer par http:// ou https://, par exemple https://www.saucedemo.com/")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=not headed)
         try:
             page = browser.new_page(viewport=VIEWPORT)
-            return explore(page, url.strip(), username, password, max_pages, on_page)
+            return explore(page, url.strip(), username, password, max_pages, on_page, capture)
         finally:
             browser.close()
