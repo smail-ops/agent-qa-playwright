@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import postman
+from . import couverture, postman
 from .actions import STATE_LABELS, key_label
 from .anomalie import GRAVITES, NATURES
 from .solutions import phrase
@@ -89,6 +89,10 @@ def _target(step: Step) -> str:
 
 def memory_note(run: RunResult) -> str | None:
     """Ce que la mémoire des parcours a apporté à cette exécution, en une phrase."""
+    if run.healed_at is not None and getattr(run, "incomplet", False):  # le site n'a pas changé : il manquait des preuves
+        note = (f"Parcours rejoué depuis la mémoire, puis complété par le modèle à partir de l'étape {run.healed_at} : "
+                "il ne prouvait pas tous les résultats attendus")
+        return note + (". Le parcours complété est enregistré." if run.memory_saved else ".")
     if run.healed_at is not None:
         note = f"Auto-réparation : le parcours mémorisé ne fonctionnait plus à l'étape {run.healed_at}, le modèle a pris le relais"
         return note + (". Le parcours réparé est enregistré." if run.memory_saved else ".")
@@ -130,6 +134,21 @@ def _solutions(run: RunResult) -> list[str]:
     return lines + [""]
 
 
+_ETATS = {couverture.VERIFIE: "✅", couverture.EN_ECHEC: "❌", couverture.NON_VERIFIE: "⚠️"}
+
+
+def _attendus(run: RunResult) -> list[str]:
+    """Chaque résultat attendu du cas : prouvé, en échec ou non vérifié, et par quoi (couverture.py)."""
+    lignes = couverture.du_run(run)
+    if not lignes:
+        return []
+    bloc = ["## Résultats attendus", "", "| N° | Résultat attendu | État | Preuve |", "|---|---|---|---|"]
+    bloc += [f"| {ligne.attendu.numero} | {_cell(ligne.attendu.texte)} | {_ETATS[ligne.etat]} {couverture.MOTS[ligne.etat]} | "
+             f"{_cell(couverture.libelle(ligne))} |" for ligne in lignes]
+    reserve = couverture.reserve(lignes)
+    return [*bloc, "", *([reserve, ""] if reserve else [])]
+
+
 def build_report(run: RunResult) -> str:
     lines = [
         f"# Rapport : {run.case.title}",
@@ -169,6 +188,7 @@ def build_report(run: RunResult) -> str:
         "",
         f"**Conclusion :** {run.summary or 'aucune'}",
         "",
+        *_attendus(run),
         *_solutions(run),
         "## Étapes",
         "",

@@ -110,7 +110,7 @@ def test_le_mot_de_passe_d_origine_reste_cache_dans_une_variante(pw_page, demo_u
         {"action": "fill", "target": "#user-name", "args": {"text": "STANDARD_USER"}},
         {"action": "fill", "target": "#password", "args": {"text": "[mot de passe]"}},
         {"action": "check_value", "target": "#password", "args": {"value": "[mot de passe]"}},
-        {"action": "finish", "args": {"status": "PASS", "summary": "Saisie faite"}}])
+        {"action": "finish", "args": {"status": "BLOQUE", "summary": "Saisie faite"}}])  # il s'arrête là : seule la saisie compte ici
     run = Agent(temoin).run(pw_page, cas, tmp_path / "v2")
     assert pw_page.input_value("#password") == "secret_sauce"  # c'est bien le vrai mot de passe qui a été tapé
     assert len(temoin.demandes) == 4 and all("secret_sauce" not in demande for demande in temoin.demandes)
@@ -210,7 +210,8 @@ DIAGNOSTIC_TEST = {"nature": "test", "gravite": "mineure", "titre": "Le lien n'e
 JOUER_VIDE = [
     {"action": "fill", "target": "#user-name", "args": {"text": "standard_user"}, "reason": "Étape 1"},
     {"action": "click", "target": '[data-test="login-button"]', "reason": "Étape 2"},
-    {"action": "check_text", "args": {"text": "Identifiant ou mot de passe incorrect"}, "reason": "Un message d'erreur s'affiche"},
+    # « Un message d'erreur s'affiche » ne cite aucun texte : le modèle dit que cette vérification en est la preuve
+    {"action": "check_text", "args": {"text": "Identifiant ou mot de passe incorrect", "resultat": 1}, "reason": "Un message d'erreur s'affiche"},
     {"action": "check_url", "args": {"contains": "inventory", "absent": True}, "reason": "L'adresse ne contient pas inventory"},
     {"action": "finish", "args": {"status": "PASS", "summary": "La connexion sans mot de passe est refusée"}}]
 JOUER_MAJUSCULES = [

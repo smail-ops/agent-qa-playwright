@@ -192,7 +192,7 @@ def test_les_captures_d_une_mission_couvrent_le_mot_de_passe(pw_page, pw_browser
     run = Agent(ScriptedProvider([
         {"action": "fill", "target": "#user-name", "args": {"text": "standard_user"}},
         {"action": "fill", "target": "#user-name", "args": {"text": "[mot de passe]"}},  # le mauvais champ
-        {"action": "check_value", "target": "#user-name", "args": {"value": "[mot de passe]"}},
+        {"action": "check_value", "target": "#user-name", "args": {"value": "[mot de passe]", "resultat": 1}},
         {"action": "finish", "args": {"status": "PASS", "summary": "Champ rempli"}},
     ])).run(pw_page, parse_test_case(CAS.format(url=demo_url)), tmp_path / "rapport")
     assert run.status == "PASS", run.summary

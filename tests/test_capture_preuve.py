@@ -19,8 +19,9 @@ URL : {url}/atelier.html
 1. Cliquer sur « Charger le stock »
 
 ## Résultats attendus
-- « Stock chargé : 12 articles » s'affiche
+- {attendu}
 """
+STOCK = "« Stock chargé : 12 articles » s'affiche"
 HAUTEUR = 420  # une fenêtre basse : le bas de la page est hors de l'écran
 
 
@@ -51,11 +52,13 @@ def _blanc(rgb):
     return min(rgb) > 245
 
 
-def jouer(pw_page, demo_url, tmp_path, scenario, monkeypatch=None):
+def jouer(pw_page, demo_url, tmp_path, scenario, monkeypatch=None, attendu=STOCK):
+    """attendu : le résultat attendu du cas. Un « Réussi » demande que le scénario le prouve."""
     if monkeypatch is not None:
         monkeypatch.setattr(browser, "CHECK_TIMEOUT_MS", 300)  # une vérification qui échoue n'attend pas 3 s
     pw_page.set_viewport_size({"width": 1000, "height": HAUTEUR})
-    return Agent(ScriptedProvider(scenario)).run(pw_page, parse_test_case(CAS.format(url=demo_url)), tmp_path / "rapport")
+    cas = parse_test_case(CAS.format(url=demo_url, attendu=attendu))
+    return Agent(ScriptedProvider(scenario)).run(pw_page, cas, tmp_path / "rapport")
 
 
 def dans_l_ecran(pw_page, selecteur):
@@ -137,7 +140,7 @@ def test_capture_d_un_texte_verifie_dans_un_cadre_hors_de_l_ecran(pw_page, pw_br
         {"action": "scroll", "args": {"to": "bottom"}},
         {"action": "check_text", "args": {"text": "Votre note ici"}},
         {"action": "finish", "args": {"status": "PASS", "summary": "La note est là"}},
-    ])
+    ], attendu="« Votre note ici » s'affiche dans l'éditeur de note")
     assert run.status == "PASS", run.summary
     verification = run.steps[-1]
     assert verification.result.detail == "Texte « Votre note ici » présent dans le cadre « Éditeur de note »"
@@ -154,7 +157,7 @@ def test_capture_d_un_texte_verifie_absent(pw_page, pw_browser, demo_url, tmp_pa
     run = jouer(pw_page, demo_url, tmp_path, [
         {"action": "check_text", "args": {"text": "Erreur de chargement", "absent": True}},
         {"action": "finish", "args": {"status": "PASS", "summary": "Aucune erreur"}},
-    ], monkeypatch)
+    ], monkeypatch, attendu="« Erreur de chargement » ne s'affiche pas")
     assert run.status == "PASS" and pw_page.evaluate("scrollY") == 0
 
     de_trop = jouer(pw_page, demo_url, tmp_path / "de_trop", [

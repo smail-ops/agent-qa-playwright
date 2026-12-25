@@ -334,6 +334,13 @@ class ScriptedProvider:
 
     def next_action(self, system: str, user: str, observation: Observation) -> str:
         if self.index >= len(self.steps):
+            # Le scénario est fini, et on lui redemande une action : sa conclusion vient d'être refusée (un « réussi »
+            # sans preuve pour chaque résultat attendu). Un scénario ne sait pas réagir : il la redit, et le test dit ce
+            # qui manque.
+            if self.steps and self.steps[-1].get("action") == "finish":
+                step = dict(self.steps[-1])
+                return json.dumps({"action": "finish", "args": dict(step.get("args", {})),
+                                   "reason": step.get("reason", "Étape du scénario")}, ensure_ascii=False)
             return json.dumps({"action": "finish", "args": {"status": "BLOQUE", "summary": "Scénario terminé sans finish"}})
         step = dict(self.steps[self.index])
         self.index += 1

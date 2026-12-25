@@ -635,6 +635,7 @@ class ActionResult:
     page: object | None = field(default=None, repr=False, compare=False)  # onglet où continuer, s'il a changé
     opened_tab: bool = False  # l'action a ouvert un nouvel onglet
     frames_checked: list | None = None  # vérification « absent » : les cadres (iframes) regardés en plus de la page
+    conseil: str = ""  # ce que le modèle devrait faire ensuite : écrit dans son historique, pas dans le rapport
 
 
 class DialogWatcher:

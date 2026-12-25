@@ -126,8 +126,15 @@ def memory_speech(steps: int) -> str:
     return f"Je connais déjà ce parcours, en {steps} étape{'s' if steps > 1 else ''}. Je le rejoue sans faire appel à l'IA."
 
 
-def heal_speech(number: int, provider_label: str) -> str:
-    """Annonce de l'auto-réparation : le site a changé, le modèle prend le relais."""
+def heal_speech(number: int, provider_label: str, incomplet: bool = False) -> str:
+    """Annonce de l'auto-réparation : le site a changé, le modèle prend le relais.
+
+    incomplet : le site n'a pas changé. Le parcours en mémoire ne prouvait pas tous les résultats attendus (un parcours
+    gardé avant que le verdict l'exige) : le modèle vérifie ce qui manque.
+    """
+    if incomplet:
+        return (f"Le parcours en mémoire ne prouve pas tous les résultats attendus. Je demande à {provider_label} "
+                "de vérifier ce qui manque.")
     return f"Le site a changé à l'étape {number}. Je demande à {provider_label} de trouver le nouveau chemin."
 
 
@@ -154,6 +161,9 @@ def done_speech(run: RunResult, stopped: bool, proposees: list | tuple = ()) -> 
     """Annonce du verdict. proposees : les solutions proposées après un blocage ou un échec (agent/solutions.py)."""
     if stopped and run.summary == STOPPED_SUMMARY:
         return "Mission arrêtée, comme demandé. Le rapport des étapes réalisées est prêt."
+    if run.status == "PASS" and run.healed_at is not None and getattr(run, "incomplet", False):
+        return ("Mission accomplie. J'ai complété le parcours en mémoire avec les vérifications qui manquaient. "
+                "Les tests générés sont prêts.")
     if run.status == "PASS" and run.healed_at is not None:
         return "Mission accomplie. J'ai réparé le parcours et mis ma mémoire à jour. Les tests générés sont prêts."
     if run.status == "PASS" and run.memory_replayed and run.model_calls == 0:

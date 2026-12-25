@@ -460,9 +460,11 @@ class MissionManager:
             mission.emit("analysis", say=narration.analysis_speech())
         elif kind == "oracle":  # un résultat se vérifie à l'œil : l'agent de vision regarde, une capture part à l'IA
             mission.emit("oracle", number=data["number"], model=data["model"], say=narration.oracle_speech())
-        elif kind == "heal":  # le site a changé : le modèle reprend la main à cette étape
+        elif kind == "heal":  # le site a changé, ou la mémoire ne prouvait pas tout : le modèle reprend la main à cette étape
             label = PROVIDER_LABELS.get(mission.provider.name, mission.provider.name)
-            mission.emit("heal", number=data["number"], reason=data["reason"], say=narration.heal_speech(data["number"], label))
+            incomplet = bool(data.get("incomplet"))
+            mission.emit("heal", number=data["number"], reason=data["reason"], incomplet=incomplet,
+                         say=narration.heal_speech(data["number"], label, incomplet))
 
     @staticmethod
     def _step(mission: Mission, step: Step) -> dict:

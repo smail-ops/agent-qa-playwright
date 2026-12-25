@@ -41,10 +41,11 @@ from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, ope
                       watch_clicks)
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
 from .memoire import Memory, replay_action
+from . import couverture
 from . import oracle as _oracle  # l'agent a un réglage « oracle » : le module porte un autre nom ici
 from .prompts import build_user_message, system_prompt
 from .providers import Provider, ProviderError, RateLimitError, RefusalError
-from .testcase import TestCase
+from .testcase import Attendu, TestCase, resultats_attendus
 
 
 @dataclass
@@ -87,6 +88,9 @@ class RunResult:
     model_calls: int = 0  # réponses demandées au modèle (0 si tout a été rejoué depuis la mémoire)
     memory_replayed: int = 0  # étapes rejouées depuis la mémoire
     healed_at: int | None = None  # étape où le parcours mémorisé ne fonctionnait plus et où le modèle a pris le relais
+    # Le parcours mémorisé fonctionnait, mais ne prouvait pas tous les résultats attendus : le modèle l'a complété
+    # (à partir de l'étape healed_at). Le site n'a pas changé.
+    incomplet: bool = False
     memory_saved: bool = False  # parcours réussi enregistré (ou mis à jour) dans la mémoire
     final_page: Observation | None = None  # état de la page à la fin d'un test non réussi, pour l'analyse de l'échec
     browser: str = ""  # navigateur utilisé, repris dans la fiche d'anomalie
@@ -114,19 +118,55 @@ class RunResult:
     panne: str | None = None
     reglages: dict | None = None  # avec quoi le test a été lancé : max_steps, pause_s, headed, use_memory, oracle
     proposees: list | None = None  # solutions proposées après un blocage ou un échec (solutions.py)
+    # Les résultats attendus tels que l'agent les a lus (mots de passe remplacés par leur repère, {unique} par sa valeur) :
+    # ce que le verdict devait prouver. couverture.bilan(run.attendus, run.steps) dit où en est chacun.
+    attendus: list | None = None
 
     @property
     def checks(self) -> list[Step]:
         return [s for s in self.steps if s.result.check is not None]
 
 
-def final_status(declared: str, summary: str, steps: list[Step]) -> tuple[str, str]:
-    """Le statut final s'appuie sur les vérifications réelles, pas seulement sur l'avis du modèle."""
+def _a_prouver(ligne: couverture.Ligne) -> str:
+    """« 2 (Le texte « Site local » s'affiche) ». Pour un résultat prouvé en partie, avec le texte qui manque."""
+    court = ligne.attendu.court()
+    return f"{court[:-1]} : il manque {couverture.cite_et(ligne.manque)})" if ligne.manque else court
+
+
+def non_verifies(manque: list[couverture.Ligne]) -> str:
+    """La conclusion d'un test que le modèle a déclaré réussi sans prouver chaque résultat attendu."""
+    cites = " ; ".join(_a_prouver(ligne) for ligne in manque)
+    if len(manque) == 1:
+        return f"Résultat attendu non vérifié : {cites}. Le modèle a conclu PASS sans le prouver : test non concluant."
+    return f"Résultats attendus non vérifiés : {cites}. Le modèle a conclu PASS sans les prouver : test non concluant."
+
+
+def refus_de_conclure(manque: list[couverture.Ligne]) -> ActionResult:
+    """Le modèle conclut PASS trop tôt. Le constat (quels résultats restent à prouver) va dans le rapport ;
+    la consigne (comment les prouver) n'est lue que par le modèle."""
+    cites = [f"le résultat {_a_prouver(manque[0])}"] + [f"le {_a_prouver(ligne)}" for ligne in manque[1:]]
+    liste = cites[0] if len(cites) == 1 else f"{', '.join(cites[:-1])} et {cites[-1]}"
+    return ActionResult(
+        False, f"Conclusion PASS refusée : il reste à prouver {liste}.",
+        conseil=(f"Vérifie-{'le' if len(manque) == 1 else 'les'} avant de conclure : pour un résultat sans texte entre "
+                 "guillemets, ajoute \"resultat\": son numéro à ta vérification. Si l'un d'eux est faux, conclus FAIL ; "
+                 "s'il est invérifiable, BLOQUE."))
+
+
+def final_status(declared: str, summary: str, steps: list[Step], attendus: list[Attendu] = ()) -> tuple[str, str]:
+    """Le statut final s'appuie sur les vérifications réelles, pas seulement sur l'avis du modèle.
+
+    attendus : les résultats attendus du cas. Un PASS demande une preuve pour chacun (couverture.py) : une vérification
+    vraie mais sans rapport ne suffit plus.
+    """
     checks = [s.result.check for s in steps if s.result.check is not None]
     if any(check is False for check in checks):
         if declared == "FAIL":
             return "FAIL", summary
         return "FAIL", f"Au moins une vérification a échoué. {summary}".strip()
+    manque = couverture.incomplets(list(attendus), steps) if declared == "PASS" else []
+    if manque:
+        return "BLOQUE", non_verifies(manque)
     if declared == "PASS" and not checks:
         return "BLOQUE", "Le modèle a conclu PASS sans aucune vérification : test non concluant."
     visual = [s.result.by_ai for s in steps if s.result.check is not None]
@@ -158,6 +198,10 @@ def interruption_of(exc: ProviderError) -> str:
 
 
 STOPPED_SUMMARY = "Mission arrêtée à la demande de l'utilisateur."
+# Un PASS conclu trop tôt est refusé, et le modèle apprend quels résultats restent à prouver. Il a ce nombre de rappels :
+# au-delà, le test n'est pas concluant.
+MAX_REFUS_DE_CONCLURE = 2
+MEMOIRE_INCOMPLETE = "le parcours en mémoire ne prouve pas tous les résultats attendus"
 MEMORY_SUMMARY = "Parcours rejoué depuis la mémoire, sans appel au modèle."
 REPLAY_PAUSE_S = 0.4  # pendant le rejeu, juste assez pour suivre les étapes à l'écran
 DEFAULT_WAIT_S = 20.0  # pause quand l'API signale une limite sans dire combien de temps attendre
@@ -285,6 +329,7 @@ class Agent:
             result.dialog = {**result.dialog, "message": self.coffre.hide(str(result.dialog["message"]))}
         if result.page is not None:  # nouvel onglet, ou retour à un autre onglet : l'agent continue là
             self.page = page = result.page
+        self._redire(action, result, number)
         if action.name == "upload" and result.ok:  # le fichier accompagne les tests générés, qui le joignent aussi
             try:
                 shutil.copyfile(DATA_DIR / action.args["file"], out_dir / action.args["file"])
@@ -299,6 +344,21 @@ class Agent:
         temps["ia_s"] = temps.get("ia_s", 0.0) + regard_s  # le regard d'Oracle est du temps d'IA, pas de navigateur
         return Step(number, action, result, screenshot, raw, source, action_s=time.monotonic() - debut - regard_s, vu=vu,
                     **temps)
+
+    def _redire(self, action: Action, result: ActionResult, number: int) -> None:
+        """Le modèle dit quel résultat attendu sa vérification prouve (« resultat »). Si ce numéro n'existe pas, ou si la
+        vérification, bien que vraie, ne prouve pas ce résultat, le programme l'écrit à la suite du résultat de l'action :
+        le modèle le lit au tour suivant et peut se corriger, et le rapport le garde. Ce qu'il doit faire à la place
+        (result.conseil) n'est écrit que pour lui."""
+        if result.check is None or not self.attendus:
+            return
+        essai = Step(number, action, result)
+        vise = couverture.numero_vise(essai)
+        remarque, conseil = couverture.inconnu(self.attendus, essai), ""
+        if remarque is None and vise is not None:
+            remarque, conseil = couverture.objection(self.attendus[vise - 1], essai), couverture.conseil(self.attendus[vise - 1], essai)
+        if remarque:
+            result.detail, result.conseil = f"{result.detail.rstrip('.')}. {remarque}", conseil
 
     def _regard(self, page: Page, action: Action, observation: Observation | None, out_dir: Path,
                 number: int) -> tuple[ActionResult, str | None]:
@@ -336,6 +396,13 @@ class Agent:
             return ActionResult(False, f"{_oracle.NOM} ne peut pas trancher : {regard.constat}"), vu
         return ActionResult(True, f"Avis d'{_oracle.NOM} sur la capture d'écran ({regard.verdict}) : {regard.constat}",
                             check=regard.conforme, by_ai=True), vu
+
+    def _manque_pour_conclure(self, action: Action, steps: list[Step]) -> list[couverture.Ligne]:
+        """Les résultats attendus sans preuve, quand le modèle conclut PASS et qu'aucune vérification n'a échoué
+        (un échec donne FAIL de toute façon). Vide : la conclusion est recevable, ou ce n'en est pas une."""
+        if action.name != "finish" or action.args["status"] != "PASS" or any(s.result.check is False for s in steps):
+            return []
+        return couverture.incomplets(self.attendus, steps)
 
     def _temps(self, debut: float, lu: float, repondu: float | None = None) -> dict:
         """Le temps d'une étape avant son action : quand elle a commencé, la lecture de la page, la réponse du modèle."""
@@ -405,6 +472,8 @@ class Agent:
         self.unique = valeur_unique() if contient(case.text) or contient(case.url) else None
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
         self.case, self.coffre = model_case, Coffre.du_cas(model_case)
+        # Ce que le verdict devra prouver. Lus comme le modèle lit le cas : un mot de passe cité y est son repère
+        self.attendus = resultats_attendus(self.coffre.hide(model_case.text))
         self.bornes = Bornes.du_cas(model_case)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
         watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
@@ -425,7 +494,7 @@ class Agent:
         if coupure is None:
             self._cookies(self.page, steps, out_dir, cookies.WAIT_S)
 
-        status, summary, errors, healed_at = None, "", 0, None
+        status, summary, errors, healed_at, refus, incomplet = None, "", 0, None, 0, False
         if self.blocked:  # la session que le cas reprend n'a pas encore été enregistrée
             status, summary, self.interruption = "BLOQUE", self.blocked, "session"
         elif coupure is not None:  # ni mémoire rejouée, ni modèle appelé : leurs actions échoueraient sur une page vide
@@ -434,6 +503,11 @@ class Agent:
         plan = self.memory.load(case) if self.memory is not None and status is None else None
         if plan is not None:
             status, summary, healed_at = self._replay(self.page, plan, steps, out_dir)
+            # Un parcours gardé par une version d'avant, ou pour un cas dont une ligne ne se recoupe pas : rejoué en
+            # entier, il ne prouve pas tout. Le modèle reprend la main pour ce qui manque, et la mémoire sera mise à jour.
+            if status == "PASS" and final_status(status, summary, steps, self.attendus)[0] == "BLOQUE":
+                status, summary, healed_at, incomplet = None, "", len(steps) + 1, True
+                self._emit("heal", number=healed_at, reason=MEMOIRE_INCOMPLETE, incomplet=True)
         replayed = sum(1 for s in steps if s.source == "memoire")
 
         while status is None:
@@ -469,11 +543,18 @@ class Agent:
                 self._add(steps, Step(len(steps) + 1, None, ActionResult(False, f"Réponse illisible : {exc}"), raw=raw, **temps))
                 errors += 1
             else:
-                if action.name == "finish":
+                # PASS conclu alors qu'un résultat attendu n'a aucune preuve : le programme refuse et dit lesquels.
+                # Le modèle peut les vérifier ; s'il insiste, le test n'est pas concluant (final_status).
+                manque = self._manque_pour_conclure(action, steps) if refus < MAX_REFUS_DE_CONCLURE else []
+                if action.name == "finish" and not manque:
                     status, summary, conclusion = action.args["status"], action.args.get("summary", ""), temps
                     break
-                step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1, raw=raw,
-                                                 temps=temps))
+                if manque:
+                    refus += 1
+                    step = self._add(steps, Step(len(steps) + 1, action, refus_de_conclure(manque), raw=raw, **temps))
+                else:
+                    step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1,
+                                                     raw=raw, temps=temps))
                 errors = 0 if step.result.ok else errors + 1
 
             if errors >= self.max_errors:
@@ -481,7 +562,7 @@ class Agent:
             elif self.pause_s:
                 self._pause()
 
-        status, summary = final_status(status, summary, steps)
+        status, summary = final_status(status, summary, steps, self.attendus)
         if status == "BLOQUE" and summary == STOPPED_SUMMARY:  # arrêt demandé, pendant le rejeu de la mémoire compris
             self.interruption = "arret"
         final_page = None
@@ -511,6 +592,7 @@ class Agent:
             model_calls=self.model_calls,
             memory_replayed=replayed,
             healed_at=healed_at,
+            incomplet=incomplet,
             memory_saved=saved,
             final_page=final_page,
             closed_shadow=self._closed_shadows > 0,
@@ -521,4 +603,5 @@ class Agent:
             conclusion=conclusion,
             regards=list(self._regards),
             oracle=_oracle.libelle(self._oeil) if self._regards and self._oeil is not None else "",
+            attendus=list(self.attendus),
         )

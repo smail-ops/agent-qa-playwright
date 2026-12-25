@@ -29,7 +29,7 @@ from agent.solutions import Solution, proposer
 from agent.testcase import parse_test_case
 from alfred import narration
 
-CORPS = "\n\n## Étapes\n1. Vérifier la page\n\n## Résultats attendus\n- La page est ouverte\n"
+CORPS = "\n\n## Étapes\n1. Vérifier la page\n\n## Résultats attendus\n- La page est ouverte : l'URL contient « index »\n"
 VERIFIER = {"action": "check_url", "args": {"contains": "index"}}
 
 
@@ -162,7 +162,7 @@ def test_page_lente_mais_affichee_l_agent_continue(pw_page, tmp_path, monkeypatc
         url = f"http://127.0.0.1:{muet.getsockname()[1]}/page"
         pw_page.context.route("**/page", lambda route: route.fulfill(
             content_type="text/html", body='<title>Accueil</title><h1>Accueil</h1><img src="jamais.png" alt="">'))
-        pilote = Pilote([fin("PASS", "ok")])
+        pilote = Pilote([fin("BLOQUE", "ok")])  # il conclut au premier tour : ce test ne regarde que ce qu'il a reçu
         run = Agent(pilote).run(pw_page, cas(url), tmp_path / "rapport")
 
     ouverture = run.steps[0].result

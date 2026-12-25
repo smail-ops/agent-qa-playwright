@@ -373,6 +373,53 @@ def test_pass_sans_verification():
                               "Ajouter au cas un résultat attendu vérifiable (un texte affiché, une adresse, un nombre), puis relancer.")
 
 
+# --- Conclure sans prouver chaque résultat attendu -------------------------------------------------
+
+
+DEUX_RESULTATS = CAS + "- Le panier est vide\n"
+NON_VERIFIES = ("Résultats attendus non vérifiés : 1 (Le message « Commande confirmée » s'affiche) ; 2 (Le panier est vide). "
+                "Le modèle a conclu PASS sans les prouver : test non concluant.")
+UN_NON_VERIFIE = ("Résultat attendu non vérifié : 1 (Le message « Commande confirmée » s'affiche). "
+                  "Le modèle a conclu PASS sans le prouver : test non concluant.")
+HORS_SUJET = Action("check_url", {"contains": "panier"}, "Vérifier l'adresse")
+
+
+def test_pass_sans_prouver_chaque_resultat():
+    """Depuis la 0.19, un « Réussi » demande une preuve par résultat attendu. Quand le modèle conclut sans, le programme
+    reconnaît ce blocage : il ne dit plus « sans cause que le programme reconnaisse »."""
+    run = bilan(NON_VERIFIES, texte=DEUX_RESULTATS, etapes=[etape("L'URL contient « panier »", ok=True, check=True, action=HORS_SUJET)])
+    constat = "Le modèle a conclu sans prouver 2 résultats attendus du cas."
+    assert proposer(run) == [
+        Solution("relancer", constat, "Relancer.", {}),
+        # « Le panier est vide » n'a pas de guillemets : rien à recouper, c'est la parole du modèle
+        Solution("citer_le_texte", constat, "Si un de ces résultats se lit dans un texte de la page, l'écrire entre guillemets "
+                 "dans le cas : le programme le recoupera lui-même."),
+    ]
+    assert codes(proposer(run, moteurs=["gemini", "claude"])) == ["relancer", "autre_moteur", "citer_le_texte"]
+    # Déjà relancé, pas d'autre moteur : un modèle plus fort, à choisir soi-même
+    apres = proposer(run, deja=["relancer"])
+    assert codes(apres) == ["autre_modele", "citer_le_texte"]
+    assert apres[0].proposition == "Choisir un modèle plus fort dans les réglages, puis relancer." and not apres[0].applicable
+    assert codes(proposer(run, deja=["relancer"], moteurs=["gemini", "claude"])) == ["autre_moteur", "citer_le_texte"]
+
+
+def test_pass_sans_prouver_un_resultat_qui_cite_son_texte():
+    """Le résultat manquant a déjà son texte entre guillemets : rien à réécrire dans le cas, c'est le modèle qui n'a pas vérifié."""
+    run = bilan(UN_NON_VERIFIE, etapes=[etape("L'URL contient « panier »", ok=True, check=True, action=HORS_SUJET)])
+    assert proposer(run) == [Solution("relancer", "Le modèle a conclu sans prouver un résultat attendu du cas.", "Relancer.", {})]
+    assert codes(proposer(run, deja=["relancer"])) == ["autre_modele"]
+
+
+def test_les_resultats_lus_par_l_agent_font_foi():
+    """Le bilan porte les résultats tels que l'agent les a lus (run.attendus) : c'est sur eux que le programme compte."""
+    from agent.testcase import resultats_attendus
+
+    run = bilan(NON_VERIFIES, texte=DEUX_RESULTATS, etapes=[etape("L'URL contient « panier »", ok=True, check=True, action=HORS_SUJET)])
+    assert proposer(run)[0].constat == "Le modèle a conclu sans prouver 2 résultats attendus du cas."  # relus dans le cas
+    run.attendus = resultats_attendus(DEUX_RESULTATS)[:1]  # l'agent n'en avait lu qu'un : c'est son compte qui est repris
+    assert [solution.constat for solution in proposer(run)] == ["Le modèle a conclu sans prouver un résultat attendu du cas."]
+
+
 # --- La session, le conseil de l'IA, et le reste --------------------------------------------------
 
 
@@ -565,14 +612,19 @@ def test_limite_atteinte_pendant_un_test_le_bilan_et_les_rapports(demo_url, tmp_
     assert conseil == Solution("conseil", "Les images des produits manquent", "Signaler le défaut.", None, "", "ia")
 
     rapport = run.report_path.read_text(encoding="utf-8")
-    assert ("**Conclusion :** Nombre maximal d'actions atteint (3).\n\n## Solutions proposées\n\n"
+    # Sous la conclusion : où en est chaque résultat attendu, puis ce qu'Alfred propose
+    assert ("**Conclusion :** Nombre maximal d'actions atteint (3).\n\n## Résultats attendus\n\n"
+            "| N° | Résultat attendu | État | Preuve |\n|---|---|---|---|\n"
+            "| 1 | Chaque produit a sa propre image | ⚠️ Non vérifié | Aucune vérification ne le prouve |\n\n"
+            "## Solutions proposées\n\n"
             "- Le test s'est arrêté à la limite de 3 actions, sans avoir conclu. **Relancer avec 6 actions.**\n"
             "- Avis de l'IA : Les images des produits manquent. **Signaler le défaut.**\n\n## Étapes\n") in rapport
     page = run.html_path.read_text(encoding="utf-8")
     assert '<h3>Solutions proposées</h3><ul class="solutions"><li>Le test s&#x27;est arrêté' in page
     assert "<li>Le test s&#x27;est arrêté à la limite de 3 actions, sans avoir conclu. <b>Relancer avec 6 actions.</b></li>" in page
     assert "<li><i>Avis de l'IA.</i> Les images des produits manquent. <b>Signaler le défaut.</b></li></ul>" in page
-    assert page.index("<h3>Solutions proposées</h3>") < page.index("<h3>Analyse de l'échec</h3>") < page.index("<h2>2. En chiffres</h2>")
+    assert (page.index("<h3>Résultats attendus</h3>") < page.index("<h3>Solutions proposées</h3>")
+            < page.index("<h3>Analyse de l'échec</h3>") < page.index("<h2>2. En chiffres</h2>"))
     donnees = json.loads((run.out_dir / "resultat.json").read_text(encoding="utf-8"))
     assert donnees["solutions_proposees"] == [limite.to_dict(), conseil.to_dict()]
     assert donnees["solutions"] == []  # rien n'a été appliqué avant ce test
@@ -604,7 +656,7 @@ def test_quota_et_refus_n_ont_pas_de_panne(demo_url, tmp_path):
 
 
 def test_test_reussi_ni_section_ni_solution(demo_url, tmp_path):
-    run = jouer(demo_url, tmp_path, Pilote([{"action": "check_text", "args": {"text": "Produits"}}, fin("PASS", "Conforme.")]))
+    run = jouer(demo_url, tmp_path, Pilote([{"action": "check_text", "args": {"text": "Produits", "resultat": 1}}, fin("PASS", "Conforme.")]))
     assert run.status == "PASS" and run.proposees == []
     assert "Solutions proposées" not in run.report_path.read_text(encoding="utf-8")
     assert "Solutions proposées" not in run.html_path.read_text(encoding="utf-8")
@@ -724,14 +776,14 @@ def test_ligne_de_commande_fichier_gherkin_la_commande_relance_le_bon_scenario(d
 
 
 def test_ligne_de_commande_test_reussi_aucune_solution(demo_url, tmp_path, capsys):
-    code = commande(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Produits"}}, fin("PASS", "ok")])
+    code = commande(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Produits", "resultat": 1}}, fin("PASS", "ok")])
     assert code == 0 and "Solution" not in capsys.readouterr().out
 
 
 # --- Dans Alfred : l'encadré « Ce que je propose », et « Appliquer » -------------------------------
 
 
-CORPS = "\n\n## Étapes\n1. Vérifier la page\n\n## Résultats attendus\n- La page est ouverte\n"
+CORPS = "\n\n## Étapes\n1. Vérifier la page\n\n## Résultats attendus\n- La page est ouverte : l'URL contient « index »\n"
 VERIFIER = {"action": "check_url", "args": {"contains": "index"}}
 LONG, SANS_FIN, QUOTA, IMAGES, AILLEURS, CLICS = ("CT-60_long.md", "CT-61_sans_fin.md", "CT-62_quota.md", "CT-63_images.md",
                                                   "CT-64_ailleurs.md", "CT-65_clics.md")

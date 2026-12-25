@@ -156,7 +156,9 @@ function surMemoire(d) {
 
 // Le site a changé : le modèle reprend la main à cette étape (auto-réparation).
 function surReparation(d) {
-  ajouterNote(`Étape ${d.number} : ${d.reason}. Le modèle prend le relais pour réparer le parcours.`, "alerte");
+  // incomplet : le site n'a pas changé, il manquait des preuves au parcours gardé en mémoire
+  const suite = d.incomplet ? "Le modèle vérifie ce qui manque." : "Le modèle prend le relais pour réparer le parcours.";
+  ajouterNote(`Étape ${d.number} : ${d.reason}. ${suite}`, "alerte");
   annoncer(d.say, { important: true, parler: recent(d) });
 }
 

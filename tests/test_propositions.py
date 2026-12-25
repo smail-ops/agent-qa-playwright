@@ -186,12 +186,13 @@ Fonctionnalité: US-01 Connexion
     Étant donné que j'ouvre la page de connexion
     Alors la page « Boutique Démo » s'affiche
 
-  Scénario: Bouton de connexion
+  Scénario: Texte d'accueil
     Étant donné que j'ouvre la page de connexion
-    Alors le bouton « Connexion » s'affiche
+    Alors le texte « Site local » s'affiche
 """, encoding="utf-8")
-    scenario = tmp_path / "scenario.json"
+    scenario = tmp_path / "scenario.json"  # le même scénario écrit d'avance sert aux deux : il prouve le résultat de chacun
     scenario.write_text(json.dumps([{"action": "check_text", "args": {"text": "Boutique Démo"}},
+                                    {"action": "check_text", "args": {"text": "Site local"}},
                                     {"action": "finish", "args": {"status": "PASS", "summary": "OK"}}]), encoding="utf-8")
     options = ["--provider", "scripted", "--scenario", str(scenario), "--out", str(tmp_path / "rapports")]
     assert in_thread(agent_main, [str(feature), *options]) == 0

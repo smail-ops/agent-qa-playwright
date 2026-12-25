@@ -799,6 +799,38 @@ def test_memoire_des_parcours(alfred, monkeypatch):
     assert troisieme[-1]["model_calls"] == 2 and not any(e["type"] == "memory" for e in troisieme)
 
 
+def test_memoire_qui_ne_prouve_pas_tout_alfred_ne_dit_pas_que_le_site_a_change(alfred, demo_url, monkeypatch):
+    """Un parcours gardé par une version d'avant ne dit pas quel résultat chaque vérification prouve. Rejoué, il ne prouve
+    pas tout : le modèle complète. Le site, lui, n'a pas changé, et Alfred ne le prétend pas."""
+    (alfred.cases_dir / "CT-02_preuve.md").write_text(
+        f"# CT-02 Page de connexion\nURL : {demo_url}/index.html\n\n## Résultats attendus\n- La page de connexion est affichée\n",
+        encoding="utf-8")
+    parcours = [{"action": "check_url", "args": {"contains": "index", "resultat": 1}},
+                {"action": "finish", "args": {"status": "PASS", "summary": "Page ouverte"}}]
+    monkeypatch.setattr(alfred_server, "make_provider", lambda name: FauxGemini(parcours))
+    corps = {"case": "CT-02_preuve.md", "provider": "gemini"}
+    assert read_events(alfred, request(alfred, "POST", "/api/missions", corps)[1]["id"])[-1]["status"] == "PASS"
+    (garde,) = alfred.missions.memory_dir.glob("*.json")
+    plan = json.loads(garde.read_text(encoding="utf-8"))
+    for etape in plan["steps"]:
+        etape["args"].pop("resultat", None)  # comme l'aurait gardé une version d'avant
+    garde.write_text(json.dumps(plan), encoding="utf-8")
+
+    suite = read_events(alfred, request(alfred, "POST", "/api/missions", corps)[1]["id"])
+    reprise = next(e for e in suite if e["type"] == "heal")
+    assert reprise["incomplet"] is True and reprise["reason"] == "le parcours en mémoire ne prouve pas tous les résultats attendus"
+    assert reprise["say"] == ("Le parcours en mémoire ne prouve pas tous les résultats attendus. "
+                              "Je demande à Gemini de vérifier ce qui manque.")
+    fin = suite[-1]
+    assert fin["status"] == "PASS" and fin["model_calls"] == 2
+    assert fin["say"] == ("Mission accomplie. J'ai complété le parcours en mémoire avec les vérifications qui manquaient. "
+                          "Les tests générés sont prêts.")
+    assert fin["memory"] == ("Parcours rejoué depuis la mémoire, puis complété par le modèle à partir de l'étape 3 : il ne prouvait "
+                             "pas tous les résultats attendus. Le parcours complété est enregistré.")
+    # La fois suivante, la mémoire prouve tout : plus aucun appel au modèle
+    assert read_events(alfred, request(alfred, "POST", "/api/missions", corps)[1]["id"])[-1]["model_calls"] == 0
+
+
 def test_interface_memoire(alfred, pw_page, monkeypatch):
     """Le cas affiche son parcours en mémoire ; le journal signale les étapes rejouées."""
     monkeypatch.setattr(alfred_server, "make_provider", lambda name: FauxGemini(PARCOURS_CT01))
@@ -965,6 +997,7 @@ def test_propositions_de_la_demo(alfred_propositions, demo_url):
         {"action": "fill", "target": "#password", "args": {"text": "mauvais"}},
         {"action": "click", "target": '[data-test="login-button"]'},
         {"action": "check_text", "args": {"text": "Identifiant ou mot de passe incorrect"}},
+        {"action": "check_url", "args": {"contains": "inventory", "absent": True}},
         {"action": "finish", "args": {"status": "PASS", "summary": "Connexion refusée"}},
     ]), encoding="utf-8")
     status, mission = request(alfred, "POST", "/api/missions", {"case": scenarios[1]["id"], "provider": "scripted"})

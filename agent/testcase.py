@@ -11,9 +11,11 @@ Format attendu :
     ## Résultats attendus
     - ...
 
-Seuls le titre, l'URL et quelques lignes facultatives sont lus par le programme.
-Le reste du texte est transmis tel quel au modèle d'IA, qui l'interprète comme
-le ferait un testeur.
+Le programme lit le titre, l'URL, quelques lignes facultatives, et les résultats
+attendus : chaque ligne de la section « Résultats attendus » est numérotée, et ce
+que le testeur y écrit entre guillemets est retenu (resultats_attendus). Le verdict
+s'appuie dessus : voir couverture.py. Le reste du texte est transmis tel quel au
+modèle d'IA, qui l'interprète comme le ferait un testeur.
 
 Deux lignes facultatives, placées avant les sections, servent à la synthèse pour le
 chef de projet (voir synthese.py) :
@@ -50,6 +52,100 @@ _SYNONYMES = {"high": "haute", "elevee": "haute", "forte": "haute", "critique": 
               "low": "basse", "faible": "basse"}
 
 
+# --- Résultats attendus ---------------------------------------------------------------------
+
+_SECTION = re.compile(r"^\s*#{2,}\s*(.*?)\s*:?\s*$")
+_ATTENDUS = re.compile(r"r[ée]sultats?(?:\s+attendus?)?", re.IGNORECASE)
+_GHERKIN = re.compile(r"sc[ée]nario\s+gherkin", re.IGNORECASE)
+_PUCE = re.compile(r"^(?:[-*•–]|\d+[.)])\s+(?:\[[ xX]?\]\s+)?")
+_ALORS = re.compile(r"^(?:alors|then)\b\s*(?:que\s+|qu['’])?", re.IGNORECASE)
+_ET = re.compile(r"^(?:et|mais|and|but)\b\s*(?:que\s+|qu['’])?", re.IGNORECASE)
+_AVANT = re.compile(r"^(?:étant donné|etant donné|etant donne|soit|quand|lorsque|lorsqu['’]|given|when)\b", re.IGNORECASE)
+_DROITS = re.compile(r"\"([^\"]+)\"|“([^”]+)”")
+# Une ligne qui attend une absence : « ne s'affiche pas », « ne contient plus », « aucun message », « a disparu ».
+# Cherché hors des guillemets : « Aucune commande » peut être le message attendu.
+_NEGATION = re.compile(r"(?:\bne\b|\bn['’])[^.;:]*?\b(?:pas|plus|jamais|aucune?|rien|nulle part)\b|\baucune?\b|\bpas d['’e]"
+                       r"|\bdispar|\babsente?s?\b|\bretirée?s?\b|\bsupprimée?s?\b|\beffacée?s?\b", re.IGNORECASE)
+_NOMBRE = re.compile(r"\d+(?:[.,]\d+)*")
+MAX_COURT = 100  # longueur d'un résultat cité dans une phrase (conclusion, message au modèle)
+
+
+@dataclass(frozen=True)
+class Attendu:
+    """Une ligne de « Résultats attendus » : son numéro, son texte, et ce que le testeur y a écrit entre guillemets."""
+
+    numero: int
+    texte: str
+    litteraux: tuple[str, ...] = ()
+    negatif: bool = False  # la ligne attend une absence : « ne s'affiche pas », « ne contient plus »
+    nombres: tuple[str, ...] = ()  # les nombres écrits hors des guillemets : « Le total est de 36.00 »
+
+    def court(self) -> str:
+        """« 2 (L'URL contient « cart ») », coupé s'il est long : pour une conclusion ou un message au modèle."""
+        place = MAX_COURT - len(f"{self.numero} ()")
+        texte = self.texte if len(self.texte) <= place else self.texte[: place - 1].rstrip() + "…"
+        return f"{self.numero} ({texte})"
+
+
+def _entre_guillemets(ligne: str) -> tuple[list[str], str]:
+    """Les textes entre guillemets d'une ligne, et la ligne sans eux. Des guillemets français dans d'autres
+    (« Résultats pour « clavier » : 3 produits ») donnent le texte du dehors, entier."""
+    trouves, reste, debut, niveau = [], [], 0, 0
+    for position, lettre in enumerate(ligne):
+        if lettre == "«":
+            if niveau == 0:
+                debut = position + 1
+            niveau += 1
+        elif lettre == "»" and niveau:
+            niveau -= 1
+            if niveau == 0:
+                trouves.append(ligne[debut:position])
+        elif niveau == 0:
+            reste.append(lettre)
+    dehors = "".join(reste)
+    trouves += [a or b for a, b in _DROITS.findall(dehors)]
+    return [" ".join(texte.split()) for texte in trouves if texte.strip()], _DROITS.sub(" ", dehors)
+
+
+def _attendu(numero: int, ligne: str) -> Attendu:
+    litteraux, reste = _entre_guillemets(ligne)
+    return Attendu(numero, ligne, tuple(dict.fromkeys(litteraux)), bool(_NEGATION.search(reste)),
+                   tuple(dict.fromkeys(_NOMBRE.findall(reste))))
+
+
+def resultats_attendus(text: str) -> list[Attendu]:
+    """Les résultats attendus du cas, numérotés à partir de 1, dans l'ordre où le testeur les a écrits.
+
+    En Markdown : les lignes de la section « Résultats attendus » (une puce, un numéro, ou une ligne simple ; une
+    ligne en retrait continue celle du dessus). En Gherkin : les lignes « Alors », et les « Et » ou « Mais » qui les suivent.
+    """
+    lignes: list[str] = []
+    section, apres_alors = "", False
+    for brute in text.splitlines():
+        titre = _SECTION.match(brute)
+        if titre:
+            nom = titre.group(1)
+            section = "attendus" if _ATTENDUS.fullmatch(nom) else "gherkin" if _GHERKIN.fullmatch(nom) else ""
+            continue
+        ligne = brute.strip()
+        if not ligne or not section:
+            continue
+        if section == "attendus":
+            sans_puce = _PUCE.sub("", ligne)
+            if sans_puce == ligne and brute[:1].isspace() and lignes:  # en retrait, sans puce : la suite du résultat
+                lignes[-1] = f"{lignes[-1]} {ligne}"
+            elif sans_puce:
+                lignes.append(sans_puce)
+        elif _ALORS.match(ligne):
+            lignes.append(_ALORS.sub("", ligne))
+            apres_alors = True
+        elif _AVANT.match(ligne):
+            apres_alors = False
+        elif apres_alors and _ET.match(ligne):
+            lignes.append(_ET.sub("", ligne))
+    return [_attendu(numero, " ".join(ligne.split())) for numero, ligne in enumerate(lignes, 1)]
+
+
 @dataclass
 class TestCase:
     """Un cas de test : son titre, son URL de départ et son texte complet."""
@@ -75,6 +171,11 @@ class TestCase:
         court, pour rester sous les 260 caractères de chemin que Windows accepte.
         """
         return slugify(self.title, 40 if self.origine is not None else 60)
+
+    @property
+    def attendus(self) -> list[Attendu]:
+        """Les résultats attendus du cas, numérotés : ce que le verdict doit prouver (couverture.py)."""
+        return resultats_attendus(self.text)
 
     def attend_un_titre(self, texte: str) -> bool:
         """Le cas parle-t-il de ce texte comme d'un titre, ou du nom d'une page ?

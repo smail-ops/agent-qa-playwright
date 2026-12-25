@@ -125,7 +125,7 @@ def test_cas_de_test_qui_porte_sur_le_bandeau(pw_page, demo_url, tmp_path):
     """« Le bandeau de cookies s'affiche » : le programme n'y touche pas, c'est l'objet du test."""
     text = (DEMO / "CT-92_demo_inscription_lettre.md").read_text(encoding="utf-8").split("## Étapes")[0]
     text += "## Étapes\n1. Ouvrir la page\n\n## Résultats attendus\n- Le bandeau de cookies s'affiche\n"
-    scenario = [{"action": "check_text", "args": {"text": "Ce site demande votre consentement"}},
+    scenario = [{"action": "check_text", "args": {"text": "Ce site demande votre consentement", "resultat": 1}},
                 {"action": "finish", "args": {"status": "PASS", "summary": "Bandeau affiché"}}]
     run = Agent(ScriptedProvider(scenario)).run(pw_page, ct92(demo_url, text), tmp_path / "rapport")
     assert run.status == "PASS" and "cookies" not in [step.action.name for step in run.steps if step.action]

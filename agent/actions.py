@@ -59,10 +59,16 @@ _STATE_ALIASES = {"actif": "enabled", "activé": "enabled", "grisé": "disabled"
 # « text » de wait : le texte dont on attend l'affichage ; « text » de dialog : la saisie d'une fenêtre prompt.
 # « double » et « button » de click : double-clic, clic droit. « ref » de press : la touche est tapée dans cet élément.
 # scroll : « ref » (jusqu'à un élément) ou « to » (bottom, top).
+# « resultat » d'une vérification : le numéro du résultat attendu qu'elle prouve, selon le modèle. Le programme recoupe
+# avec le texte du cas quand il le peut (couverture.py) : dire « résultat 2 » ne suffit pas.
 OPTIONAL_ARGS: dict[str, dict[str, type]] = {
-    "check_text": {"absent": bool, "titre": bool},
-    "check_url": {"absent": bool},
-    "check_value": {"regex": bool},
+    "check_text": {"absent": bool, "titre": bool, "resultat": int},
+    "check_url": {"absent": bool, "resultat": int},
+    "check_value": {"regex": bool, "resultat": int},
+    "check_order": {"resultat": int},
+    "check_count": {"resultat": int},
+    "check_state": {"resultat": int},
+    "check_visual": {"resultat": int},
     "wait": {"text": str},
     "dialog": {"text": str},
     "click": {"double": bool, "button": str},
@@ -264,6 +270,8 @@ def parse_action(raw: str) -> Action:
     vide = verification_vide(name, clean_args)
     if vide:
         raise ValueError(vide)
+    if clean_args.get("resultat", 1) < 1:
+        raise ValueError(f"argument « resultat » invalide pour l'action {name} : le numéro d'un résultat attendu, à partir de 1")
     if name == "check_visual" and not clean_args["expected"].strip():
         raise ValueError("argument « expected » obligatoire pour l'action check_visual : le résultat attendu à vérifier à l'œil")
     if name == "check_state":

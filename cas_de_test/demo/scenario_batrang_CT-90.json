@@ -60,7 +60,7 @@
   {"action": "click", "target": "[data-test=\"cgu\"]", "reason": "Étape 6 : acceptation des conditions générales de vente"},
   {"action": "check_value", "target": "#code-postal", "args": {"value": ""}, "reason": "Étape 7 : le champ Code postal reste vide"},
   {"action": "click", "target": "[data-test=\"continuer\"]", "reason": "Étape 8 : clic sur Continuer, sans code postal"},
-  {"action": "check_text", "args": {"text": "Merci, votre commande est enregistrée", "absent": true}, "reason": "Résultat attendu : la commande n'est pas enregistrée sans code postal"},
+  {"action": "check_text", "args": {"text": "Merci, votre commande est enregistrée", "absent": true, "resultat": 2}, "reason": "Résultat attendu : la commande n'est pas enregistrée sans code postal"},
   {"action": "finish", "args": {"status": "FAIL", "summary": "La commande est enregistrée alors que le code postal est vide"}, "reason": "Une vérification a échoué"},
   {"action": "fill", "target": "#user-name", "args": {"text": "standard_user"}, "reason": "Étape 1 : saisie de l'identifiant"},
   {"action": "fill", "target": "#password", "args": {"text": "[mot de passe]"}, "reason": "Étape 2 : saisie du mot de passe"},
@@ -68,11 +68,11 @@
   {"action": "click", "target": "button:has-text(\"Ajouter au panier\")", "reason": "Étape 4 : ajout du premier produit"},
   {"action": "click", "target": "[data-test=\"checkout\"]", "reason": "Étape 5 : clic sur Commander"},
   {"action": "check_state", "target": "[data-test=\"cgu\"]", "args": {"state": "unchecked"}, "reason": "Étape 6 : la case des conditions reste décochée"},
-  {"action": "check_state", "target": "[data-test=\"continuer\"]", "args": {"state": "disabled"}, "reason": "Résultat attendu : le bouton « Continuer » reste grisé"},
+  {"action": "check_state", "target": "[data-test=\"continuer\"]", "args": {"state": "disabled", "resultat": 1}, "reason": "Résultat attendu : le bouton « Continuer » reste grisé"},
   {"action": "finish", "args": {"status": "PASS", "summary": "Impossible de continuer sans accepter les conditions"}, "reason": "Toutes les vérifications sont passées"},
   {"action": "fill", "target": "#user-name", "args": {"text": "standard_user"}, "reason": "Étape 1 : saisie de l'identifiant"},
   {"action": "click", "target": "[data-test=\"login-button\"]", "reason": "Étapes 2 et 3 : clic sur Connexion, mot de passe vide"},
   {"action": "check_url", "args": {"contains": "inventory", "absent": true}, "reason": "Résultat attendu : la page des produits ne s'ouvre pas"},
-  {"action": "check_text", "args": {"text": "Identifiant ou mot de passe incorrect"}, "reason": "Résultat attendu : un message d'erreur s'affiche"},
+  {"action": "check_text", "args": {"text": "Identifiant ou mot de passe incorrect", "resultat": 2}, "reason": "Résultat attendu : un message d'erreur s'affiche"},
   {"action": "finish", "args": {"status": "PASS", "summary": "La connexion sans mot de passe est refusée"}, "reason": "Toutes les vérifications sont passées"}
 ]

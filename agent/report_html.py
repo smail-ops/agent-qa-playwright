@@ -13,6 +13,7 @@ from datetime import datetime
 from statistics import median
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .anomalie import GRAVITES, NATURES
 from .report import memory_note, oracle_label
 from .resultat import etapes, read_results
@@ -142,6 +143,27 @@ def _lignes_de_la_frise(run: RunResult, liste: list[dict]) -> list[dict]:
     return lignes
 
 
+_ATTENDU = {couverture.VERIFIE: ("e-ok", "✓"), couverture.EN_ECHEC: ("e-ko", "✗"), couverture.NON_VERIFIE: ("e-reserves", "!")}
+
+
+def _attendus(run: RunResult) -> list[str]:
+    """Sous le verdict : chaque résultat attendu du cas, s'il est prouvé, et par quoi (couverture.py)."""
+    e = html.escape
+    lignes = couverture.du_run(run)
+    if not lignes:
+        return []
+    rangees = []
+    for ligne in lignes:
+        couleur, signe = _ATTENDU[ligne.etat]
+        rangees.append(f"<tr><td>{ligne.attendu.numero}</td><td>{e(ligne.attendu.texte)}</td>"
+                       f'<td><span class="etat {couleur}">{signe} {couverture.MOTS[ligne.etat]}</span></td>'
+                       f"<td>{e(couverture.libelle(ligne))}</td></tr>")
+    reserve = couverture.reserve(lignes)
+    return ["<h3>Résultats attendus</h3>",
+            "<table><tr><th>N°</th><th>Résultat attendu</th><th>État</th><th>Preuve</th></tr>" + "".join(rangees) + "</table>",
+            *([f'<p class="meta">{e(reserve)}</p>'] if reserve else [])]
+
+
 def build_report_html(run: RunResult) -> str:
     e = html.escape
     cache = run.coffre.hide if run.coffre is not None else str
@@ -165,6 +187,7 @@ def build_report_html(run: RunResult) -> str:
              f'<p><span class="verdict {classe}">{e(mot)}</span> {e(cache(run.summary or "Aucune conclusion."))}</p>']
     if memory_note(run):
         corps.append(f'<p class="meta">{e(memory_note(run))}</p>')
+    corps += _attendus(run)
     proposees = getattr(run, "proposees", None) or []
     if proposees:  # ce qui a coincé, et ce qui est proposé (solutions.py)
         corps.append('<h3>Solutions proposées</h3><ul class="solutions">' + "".join(

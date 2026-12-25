@@ -2,7 +2,7 @@
   {"action": "fill", "target": "#note", "args": {"text": "Livrer avant midi"}, "reason": "Étape 1 : saisie dans l'éditeur, placé dans un cadre (iframe)"},
   {"action": "check_value", "target": "#note", "args": {"value": "Livrer avant midi"}, "reason": "Résultat attendu : la note contient le texte saisi"},
   {"action": "click", "target": "#generer", "reason": "Étape 2 : le bouton est dans un composant web (Shadow DOM)"},
-  {"action": "check_value", "target": "#code", "args": {"value": "^PROMO-[0-9A-F]{4}-[0-9A-F]{4}$", "regex": true}, "reason": "Résultat attendu : le code suit le format PROMO-XXXX-XXXX"},
+  {"action": "check_value", "target": "#code", "args": {"value": "^PROMO-[0-9A-F]{4}-[0-9A-F]{4}$", "regex": true, "resultat": 2}, "reason": "Résultat attendu : le code suit le format PROMO-XXXX-XXXX"},
   {"action": "check_text", "args": {"text": "Code prêt à copier"}, "reason": "Résultat attendu : message affiché par le composant"},
   {"action": "click", "target": "xpath=//label[normalize-space(.)=\"Rôle\"]/following::div[@tabindex][1]", "reason": "Étape 3 : ouverture de la liste « maison » Rôle, faite de div"},
   {"action": "click", "target": "div[role=\"option\"]:has-text(\"ESS\")", "reason": "Étape 3 : choix de l'option ESS"},

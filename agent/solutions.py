@@ -23,8 +23,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from . import bornes, oracle, site
+from . import bornes, couverture, oracle, site
 from .anomalie import expected_results
+from .testcase import resultats_attendus
 
 if TYPE_CHECKING:
     from .runner import RunResult
@@ -49,6 +50,8 @@ AJOUTER_SITE = ("Si le test passe bien par ce site (connexion d'entreprise, paie
 _LIMITE = re.compile(r"Nombre maximal d'actions atteint \((\d+)\)\.")
 _ERREURS = re.compile(r"(\d+) erreurs de suite : l'agent s'arrête\.")
 _SANS_VERIFICATION = "sans aucune vérification : test non concluant."
+_NON_VERIFIES = re.compile(r"Résultats? attendus? non vérifiés? : ")  # le début de runner.non_verifies
+MODELE_PLUS_FORT = "Choisir un modèle plus fort dans les réglages, puis relancer."
 _INSTALLER = re.compile(r"playwright install (chromium|firefox|webkit)\b")
 
 
@@ -110,6 +113,7 @@ def _reconnues(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str
     if run.status == "BLOQUE":  # un échec, lui, vient d'une vérification : le relancer autrement redonnerait le même
         trouvees += _session(run) + _site_injoignable(run, deja) + _actions(run, deja) + _modele(run, moteurs, deja)
         trouvees += _erreurs(run, reglages, moteurs, deja) + _sans_verification(run, deja)
+        trouvees += _non_verifies(run, moteurs, deja)
     return trouvees + _oracle(run, deja) + _terrain(run)
 
 
@@ -274,7 +278,26 @@ def _sans_verification(run: RunResult, deja: set[str]) -> list[Solution]:
     constat = "Le modèle a conclu sans faire aucune vérification."
     if "relancer" not in deja:
         return [Solution("relancer", constat, "Relancer.", {})]
-    return [Solution("autre_modele", constat, "Choisir un modèle plus fort dans les réglages, puis relancer.")]
+    return [Solution("autre_modele", constat, MODELE_PLUS_FORT)]
+
+
+def _non_verifies(run: RunResult, moteurs: list[str], deja: set[str]) -> list[Solution]:
+    """Le modèle a conclu « réussi » sans prouver chaque résultat attendu (couverture.py) : le verdict l'a refusé."""
+    if not _NON_VERIFIES.match(run.summary or ""):
+        return []
+    attendus = getattr(run, "attendus", None)  # tels que l'agent les a lus ; sinon, relus dans le cas
+    manque = couverture.manquants(list(attendus) if attendus is not None else resultats_attendus(run.case.text), run.steps)
+    combien = "un résultat attendu" if len(manque) <= 1 else f"{len(manque)} résultats attendus"
+    constat = f"Le modèle a conclu sans prouver {combien} du cas."
+    trouvees = [] if "relancer" in deja else [Solution("relancer", constat, "Relancer.", {})]
+    trouvees += _autre(run, moteurs, deja, constat)
+    if not trouvees:
+        trouvees.append(Solution("autre_modele", constat, MODELE_PLUS_FORT))
+    if any(not attendu.litteraux for attendu in manque):  # rien à recouper dans la ligne : tout tient à la parole du modèle
+        ces = "ce résultat" if len(manque) == 1 else "un de ces résultats"
+        trouvees.append(Solution("citer_le_texte", constat, f"Si {ces} se lit dans un texte de la page, l'écrire entre "
+                                 "guillemets dans le cas : le programme le recoupera lui-même."))
+    return trouvees
 
 
 def _oracle(run: RunResult, deja: set[str]) -> list[Solution]:

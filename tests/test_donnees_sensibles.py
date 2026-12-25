@@ -22,12 +22,16 @@ from agent.testcase import parse_test_case
 
 DEMO = Path(__file__).resolve().parent.parent / "cas_de_test" / "demo"
 
-# Comme un vrai modèle : il ne voit que le repère, et le saisit tel quel
+# Comme un vrai modèle : il ne voit que le repère, et le saisit tel quel. Les trois résultats attendus de CT-00 sont
+# vérifiés : un « Réussi » demande une preuve pour chacun.
 CONNEXION = [
     {"action": "fill", "target": "#user-name", "args": {"text": "standard_user"}},
     {"action": "fill", "target": "#password", "args": {"text": "[mot de passe]"}},
     {"action": "click", "target": '[data-test="login-button"]'},
     {"action": "check_url", "args": {"contains": "inventory"}},
+    {"action": "check_text", "args": {"text": "Produits"}},
+    {"action": "click", "target": 'button:has-text("Ajouter au panier")'},
+    {"action": "check_text", "args": {"text": "Panier (1)"}},
     {"action": "finish", "args": {"status": "PASS", "summary": "Connexion réussie"}},
 ]
 
@@ -125,7 +129,7 @@ def test_une_verification_du_mot_de_passe_ne_l_ecrit_nulle_part(pw_page, tmp_pat
                           "## Résultats attendus\n- Le champ Mot de passe affiche le mot de passe saisi\n")
     run = Agent(ScriptedProvider([
         {"action": "fill", "target": "#mdp", "args": {"text": "[mot de passe]"}},
-        {"action": "check_value", "target": "#mdp", "args": {"value": "[mot de passe]"}},
+        {"action": "check_value", "target": "#mdp", "args": {"value": "[mot de passe]", "resultat": 1}},
         {"action": "check_text", "args": {"text": "[mot de passe]"}},
         {"action": "click", "target": "#montrer"},  # la page le redit dans une fenêtre d'alerte
         {"action": "finish", "args": {"status": "PASS", "summary": "Le mot de passe saisi s'affiche"}},

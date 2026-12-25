@@ -146,9 +146,20 @@ REFUS = [
 ]
 
 
+ENVOI_ANNULE = """# CT-91 Démo locale : envoi annulé
+URL : {url}/atelier.html
+
+## Étapes
+1. Cliquer sur « Envoyer la commande », puis annuler dans la fenêtre de confirmation
+
+## Résultats attendus
+- « Envoi annulé » s'affiche
+"""
+
+
 def test_fenetre_refusee_dans_les_tests_generes(pw_page, pw_browser, demo_url, tmp_path):
     """Annuler : Playwright le fait par défaut, Selenium le fait avec « Handle Alert    DISMISS »."""
-    run = Agent(ScriptedProvider(REFUS)).run(pw_page, ct91(demo_url), tmp_path / "rapport")
+    run = Agent(ScriptedProvider(REFUS)).run(pw_page, parse_test_case(ENVOI_ANNULE.format(url=demo_url)), tmp_path / "rapport")
     assert run.status == "PASS", run.summary
     code = generate_script(run)
     assert "page.once('dialog', lambda dialog: dialog.dismiss())" in code

@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .libelles import action_label
 
 if TYPE_CHECKING:
@@ -67,6 +68,10 @@ def summary(run: RunResult) -> dict:
         "exigence": run.case.exigence,
         "statut": run.status,
         "conclusion": run.summary,
+        # Chaque résultat attendu du cas : prouvé, en échec ou non vérifié, à quelles étapes et par quoi (couverture.py)
+        "resultats_attendus": [{"numero": ligne.attendu.numero, "texte": ligne.attendu.texte, "etat": ligne.etat,
+                                "etapes": ligne.etapes, "preuve": ligne.preuve, "par_ia": ligne.par_ia}
+                               for ligne in couverture.du_run(run)],
         "debut": run.started_at.isoformat(timespec="seconds"),
         "duree_s": round(run.duration_s, 1),
         "modele": f"{run.provider} ({run.model})",

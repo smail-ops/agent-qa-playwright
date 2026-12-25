@@ -376,7 +376,10 @@ def test_un_rejeu_qui_ne_reproduit_pas_le_defaut_le_note(chasseur, monkeypatch):
     donnees = json.loads(fichier.read_text(encoding="utf-8"))
     donnees.update(demo=False, modele="gemini (faux modèle)")
     fichier.write_text(json.dumps(donnees, ensure_ascii=False), encoding="utf-8")
-    passe = [{"action": "check_url", "args": {"contains": "index"}}, {"action": "finish", "args": {"status": "PASS", "summary": "Rien à signaler"}}]
+    # Les deux résultats de la variante ne citent aucun texte : le faux modèle rattache une vérification à chacun
+    passe = [{"action": "check_url", "args": {"contains": "index", "resultat": 1}},
+             {"action": "check_url", "args": {"contains": "index", "resultat": 2}},
+             {"action": "finish", "args": {"status": "PASS", "summary": "Rien à signaler"}}]
     monkeypatch.setattr(alfred_server, "make_provider", lambda name: FauxGemini(passe))
     (rejeu,) = suite(chasseur, rejouer(chasseur, origine, 1, provider="gemini")[1]["id"])
     fin = rejeu[-1]

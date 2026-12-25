@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .coffre import Coffre
 from .masquage import mask
+from .testcase import resultats_attendus
 
 if TYPE_CHECKING:
     from .browser import Observation
@@ -43,13 +45,14 @@ Actions disponibles :
 - check_state : {"ref": 4, "state": "enabled" | "disabled" | "checked" | "unchecked"} vérifie qu'un élément est actif, grisé, coché ou décoché
 - check_visual : {"expected": "..."} vérifie un résultat attendu qui ne se voit qu'à l'œil (une image qui s'affiche, une couleur, une mise en page). Tu ne vois pas l'écran : le programme montre la capture à Oracle, une autre IA, qui dit si c'est conforme et ce qu'elle voit. Mets dans « expected » le résultat attendu, tel que le cas de test l'écrit.
 - finish : {"status": "PASS" | "FAIL" | "BLOQUE", "summary": "..."} termine le test
+Toute vérification accepte "resultat": n, le numéro du résultat attendu qu'elle prouve (règle 4).
 
 Règles :
 1. Suis les étapes du cas de test dans l'ordre, sans en ajouter.
 2. Utilise uniquement les numéros « ref » de la liste actuelle : ils changent après chaque action.
 3. Utilise exactement les données de test fournies. N'invente jamais d'identifiant, de mot de passe ou de valeur.
-4. Vérifie chaque résultat attendu avant de terminer, avec la vérification la plus précise : check_order pour un ordre, check_count pour un nombre, check_value pour le contenu d'un champ, check_state pour un bouton grisé ou une case cochée, sinon check_text ou check_url. Garde check_visual pour ce qui ne se lit ni dans le texte, ni dans l'URL, ni dans un élément : l'avis d'Oracle est un avis, pas une mesure. Pour un résultat attendu négatif (« ne s'affiche pas », « ne contient pas »), utilise "absent": true avec check_text ou check_url.
-5. Termine avec finish : PASS si toutes les vérifications ont réussi, FAIL si une vérification a échoué, BLOQUE si une étape est impossible (élément introuvable après deux essais, erreur bloquante).
+4. Chaque résultat attendu doit avoir sa preuve avant de terminer : le message te les donne numérotés, avec ceux qui restent à prouver. Quand la ligne cite un texte entre guillemets, vérifie ce texte-là, tel quel : avec check_text, ou avec check_url si la ligne parle de l'adresse de la page. Le programme reconnaît alors seul le résultat prouvé. Si la ligne cite plusieurs textes entre guillemets, chacun doit être retrouvé par une vérification. Sinon, ajoute "resultat": n à ta vérification pour dire quel résultat elle prouve ; si la ligne cite un nombre, vérifie ce nombre. Choisis la vérification la plus précise : check_order pour un ordre, check_count pour un nombre, check_value pour le contenu d'un champ, check_state pour un bouton grisé ou une case cochée, sinon check_text ou check_url. Garde check_visual pour ce qui ne se lit ni dans le texte, ni dans l'URL, ni dans un élément : l'avis d'Oracle est un avis, pas une mesure. Pour un résultat attendu négatif (« ne s'affiche pas », « ne contient pas »), utilise "absent": true avec check_text ou check_url. Vérifier qu'un texte attendu est absent ne prouve pas son affichage : si ce que le cas attend n'est pas là, c'est un échec.
+5. Termine avec finish : PASS seulement si chaque résultat attendu a sa vérification réussie : le programme refuse un PASS tant qu'il en manque une, et te dit laquelle. FAIL si une vérification a échoué. BLOQUE si une étape est impossible (élément introuvable après deux essais, erreur bloquante) ou si un résultat attendu ne peut pas être vérifié.
 6. Si le cas de test est un scénario Gherkin, les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » (et les « Et » qui les suivent) sont les résultats attendus.
 7. Les éléments d'un cadre (iframe) ou d'un composant web (Shadow DOM) sont dans la liste comme les autres, avec la mention « dans le cadre » ou « dans le composant ». Une zone « éditable » se remplit avec fill et se vérifie avec check_value.
 8. Une liste déroulante « maison », faite de div et non d'un élément select, se manipule avec click : clique sur la liste pour l'ouvrir, puis sur l'option au tour suivant.
@@ -125,7 +128,28 @@ def describe_step(step: Step) -> str:
         status = "ÉCHEC DE LA VÉRIFICATION"
     else:
         status = "OK" if result.ok else "ERREUR"
-    return f"{step.number}. {action.name}{target}{value} -> {status} : {result.detail}"
+    # Le conseil du programme (quoi faire après un refus) n'est écrit qu'ici : les rapports ne gardent que le constat
+    suite = f" {result.conseil}" if result.conseil else ""
+    return f"{step.number}. {action.name}{target}{value} -> {status} : {result.detail}{suite}"
+
+
+_OU_EN_EST = {couverture.VERIFIE: "prouvé", couverture.EN_ECHEC: "en échec"}
+
+
+def resultats_numerotes(texte_du_cas: str, steps: list[Step]) -> str:
+    """Les résultats attendus, numérotés par le programme, avec où en est chacun : le modèle sait ce qu'il lui reste à
+    prouver, et quel numéro donner dans « resultat ». Vide pour un cas sans résultats attendus."""
+    lignes = couverture.bilan(resultats_attendus(texte_du_cas), steps)
+    if not lignes:
+        return ""
+    def etat(ligne):
+        if ligne.etat == couverture.NON_VERIFIE:  # prouvé en partie : le modèle lit quel texte reste à retrouver
+            return f"à prouver : il manque {couverture.cite_et(ligne.manque)}" if ligne.manque else "à prouver"
+        ou = "à l'étape" if len(ligne.etapes) == 1 else "aux étapes"
+        return f"{_OU_EN_EST[ligne.etat]} {ou} {', '.join(str(numero) for numero in ligne.etapes)}"
+
+    numerotes = "\n".join(f"{ligne.attendu.numero}. [{etat(ligne)}] {ligne.attendu.texte}" for ligne in lignes)
+    return f"## Résultats attendus, numérotés par le programme\n{numerotes}\n\n"
 
 
 def build_user_message(case: TestCase, steps: list[Step], observation: Observation) -> str:
@@ -141,6 +165,7 @@ def build_user_message(case: TestCase, steps: list[Step], observation: Observati
     return (
         "## Cas de test\n"
         f"{hide(case.text)}\n\n"
+        f"{resultats_numerotes(hide(case.text), steps)}"
         "## Actions déjà réalisées\n"
         f"{mask(hide(history), case.text)}\n\n"
         "## État actuel de la page\n"

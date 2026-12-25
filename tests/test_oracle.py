@@ -319,7 +319,8 @@ def test_rapports_apres_un_regard_d_oracle(demo_url, tmp_path):
 
 
 def test_rapports_sans_regard(demo_url, tmp_path):
-    run, pilote = mission(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Produits"}}, fin("PASS", "ok")])
+    # Sans Oracle, le pilote rattache une vérification du texte au résultat du cas (« resultat ») : c'est sa parole
+    run, pilote = mission(demo_url, tmp_path, [{"action": "check_text", "args": {"text": "Produits", "resultat": 1}}, fin("PASS", "ok")])
     assert run.status == "PASS" and run.regards == []
     assert "| Oracle | n'a pas regardé l'écran : aucune capture n'est partie à l'IA |" in run.report_path.read_text(encoding="utf-8")
     bilan = json.loads((run.out_dir / "resultat.json").read_text(encoding="utf-8"))
