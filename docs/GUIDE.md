@@ -945,9 +945,30 @@ Choisis un cas, puis clique sur « Batrang : chasser les bugs », sous « Lancer
 - Une fenêtre montre les variantes : ce que chacune cherche, ses étapes, ses résultats attendus, et celles que le programme a écartées.
 - Le coût est annoncé avant de lancer : le plafond d'appels au modèle pour les variantes cochées. Par variante, 20 actions, 5 regards d'Oracle (s'il est permis) et 1 diagnostic en cas d'échec.
 - Décoche ce que tu ne veux pas jouer, puis « Lancer la chasse ». Chaque variante est une mission, suivie en direct comme les autres. « Arrêter » arrête aussi les variantes suivantes.
-- À la fin, le cadran affiche le résultat de la chasse, et « Lire la chasse » ouvre sa page dans la fenêtre d'Alfred.
+- À la fin, le cadran affiche le résultat de la chasse, et « Lire la chasse » ouvre sa page dans la fenêtre d'Alfred. S'il y a des bugs à confirmer, « Décider des bugs » ouvre la fenêtre où tu tranches (voir plus bas).
 
 Pour essayer sans clé d'API : choisis CT-90 avec « Démo sans IA ». Trois variantes écrites d'avance se jouent sur le site de démo. La première trouve un vrai défaut de ce site : la commande est enregistrée sans code postal.
+
+### Après la chasse : confirmer un bug
+
+Une chasse donne des pistes. Pour chaque bug à confirmer, c'est toi qui décides, dans la fenêtre « Bugs à confirmer ». Elle s'ouvre par « Décider des bugs », sous le résultat de la chasse, ou par le bouton « Bugs à confirmer » de la colonne de gauche. Ce bouton n'apparaît que s'il reste un bug à décider, et il en donne le nombre.
+
+| Bouton | Ce qu'il fait |
+|---|---|
+| **Rejouer** | La variante se rejoue seule, fenêtre du navigateur visible, pour que tu voies le défaut. Ce que coûte le rejeu est écrit sous les boutons, avant le clic. À la fin, Alfred dit si le défaut est revenu, et c'est noté dans la chasse. |
+| **Confirmer** | Le bug devient un de tes cas de test, avec le numéro libre suivant (`CT-08_...md`). L'exécution de la variante, sa fiche d'anomalie et ses captures rejoignent tes résultats : le point pour le chef de projet les compte. Le cas échoue tant que le défaut est là, et il réussira quand il sera corrigé. |
+| **Fausse piste** | La variante se trompait : elle sort des bugs à confirmer. « Annuler » revient en arrière. |
+
+- Une décision ne lance rien et n'appelle aucun modèle. Seul « Rejouer » joue quelque chose, et tu vois son coût avant.
+- Un rejeu informe, il ne décide pas : le bug reste à confirmer tant que tu n'as pas tranché. Il est rangé comme une petite chasse à part, avec sa page.
+- Une chasse faite avec un modèle se rejoue avec Gemini ou Claude (la liste « Moteur d'un rejeu » de la fenêtre). Une chasse de la démo se rejoue sans IA.
+- Le cas d'origine doit encore être dans `cas_de_test/` : Alfred y relit son adresse, sa session et son mot de passe, que la chasse ne garde pas. Sans lui, tu peux seulement écarter une piste.
+- La page n'envoie que le nom de la chasse et le numéro du bug. Le texte de la variante est relu sur le disque, puis contrôlé comme le jour de la chasse : une variante qui écrirait l'adresse d'un autre site est refusée.
+- Une chasse jouée sur une autre adresse que celle du cas (champ « Site à tester ») l'affiche dans la fenêtre : un rejeu ira à cette adresse.
+- Le cas créé garde l'adresse où le défaut a été vu, et son premier résultat garde la date de la chasse : il compte dans le point de recette de ce jour-là. Rejoue le cas pour le voir dans celui d'aujourd'hui.
+- Un bug confirmé ne s'annule pas d'un clic : c'est un fichier de `cas_de_test/`, à toi de le garder ou de le supprimer.
+
+La page de la chasse suit tes décisions : « Bugs confirmés par le testeur », « Fausses pistes écartées par le testeur », et ce qu'a donné chaque rejeu, avec le lien vers sa page.
 
 ### En ligne de commande
 
@@ -964,7 +985,7 @@ La commande affiche les variantes et leur coût, demande « Jouer ces 5 variante
 - **La seconde IA n'a pas la main sur le navigateur.** Elle reçoit un texte et rend du texte.
 - **Une variante reste sur le terrain du cas d'origine**, même si elle écrit une autre adresse : le terrain est lu dans ton cas, jamais dans la variante.
 - **Elle ne voit aucun mot de passe** : elle reçoit le repère « [mot de passe] », que le programme remplace au moment de jouer. Le modèle qui joue ne le voit pas non plus, et il n'est écrit dans aucun fichier de la chasse.
-- **Rien ne se joue sans accord.** Alfred ne joue que les variantes que le programme a relues et que tu viens de cocher. La page n'envoie que leurs numéros.
+- **Rien ne se joue sans accord.** Alfred ne joue que les variantes que le programme a relues et que tu viens de cocher. La page n'envoie que leurs numéros. Après la chasse, seul le bouton « Rejouer » relance une variante, une à la fois.
 - **Ce que tu lis est ce qui sera joué.** Le programme retire des variantes les caractères invisibles (sens d'écriture inversé, caractères sans largeur, commandes de terminal).
 - **Le nombre de variantes est plafonné**, et chacune a la limite d'actions d'un cas ordinaire.
 - **Une chasse n'écrit rien dans ton fichier `.env`.** Le test généré d'une variante lit le mot de passe du cas dans la variable qu'une exécution normale du cas y a rangée.
@@ -1153,7 +1174,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/memoire.py` | mémoire des parcours réussis et rejeu sans IA |
 | `agent/cookies.py` | bandeau de cookies : reconnu (outils de consentement courants, bandeau fait par le site) et accepté sans IA |
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
-| `agent/batrang.py` | Batrang, le chasseur de bugs : variantes écrites par une seconde IA, relues par le programme, jouées par l'agent ; page de la chasse et commande |
+| `agent/batrang.py` | Batrang, le chasseur de bugs : variantes écrites par une seconde IA, relues par le programme, jouées par l'agent ; page de la chasse et commande ; décisions du testeur après la chasse (rejouer, confirmer, fausse piste) |
 | `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous, et son regard sur les pages pendant l'analyse d'un site |
 | `agent/solutions.py` | solutions en cas de pépin : les pépins reconnus par le programme, ce qu'il propose pour chacun, la commande qui l'applique |
 | `agent/site.py` | le site ne s'ouvre pas : la panne reconnue à l'ouverture, sans IA (connexion refusée, nom introuvable, délai, certificat) |
@@ -1197,7 +1218,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `alfred/conversation.py` | conversation libre : contexte envoyé au modèle, réponse et action contrôlées |
 | `alfred/static/index.html` | la structure de la page et de ses fenêtres |
 | `alfred/static/css/` | l'apparence, en trois feuilles : la page, le poste d'Alfred, les fenêtres |
-| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js` (la fenêtre des fichiers générés), `couleurs.js` (les couleurs du code qu'elle affiche), `commandes.js`, `conversation.js`, `reglages.js`, `adresses.js`, `redemarrage.js` (mise à jour installée, redémarrage), et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`, `batrang.js`) |
+| `alfred/static/js/` | le comportement, un module par sujet : `alfred.js` (démarrage), `outils.js`, `voix.js`, `cadran.js`, `cas.js`, `moteur.js`, `mission.js`, `journal.js`, `fichiers.js` (la fenêtre des fichiers générés), `couleurs.js` (les couleurs du code qu'elle affiche), `commandes.js`, `conversation.js`, `reglages.js`, `adresses.js`, `redemarrage.js` (mise à jour installée, redémarrage), et une fenêtre par fichier (`smoke.js`, `audit.js`, `tension.js`, `synthese.js`, `propositions.js`, `batrang.js`, `bugs.js` pour les bugs à confirmer) |
 | `Alfred.command` | lanceur d'Alfred pour macOS, en double-clic, dans une fenêtre de Terminal |
 | `Alfred.bat` | lanceur d'Alfred pour Windows, en double-clic, dans une fenêtre d'invite de commandes qui reste ouverte en cas d'erreur |
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
@@ -1277,6 +1298,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.17** : après une chasse de Batrang, tu décides de chaque bug à confirmer. Trois boutons : « Rejouer » (la variante seule, fenêtre visible), « Confirmer » (le bug devient un de tes cas de test, et son exécution rejoint tes résultats) et « Fausse piste » (voir [Après la chasse : confirmer un bug](#après-la-chasse--confirmer-un-bug)).
 
 **Nouveau en version 0.16** : le point pour le PO. La décision, la part des cas réussis, la tendance et chaque question avec la capture de l'échec, sur une page qui s'ouvre dans Alfred, et en PDF à joindre à un mail (voir [Le point pour le PO](#le-point-pour-le-po)).
 

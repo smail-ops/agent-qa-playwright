@@ -17,7 +17,7 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir ce qui a changé depuis hier | **Audit** : vitesse, API, accessibilité, pannes, aspect des pages | non |
 | Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
-| Chercher les bugs autour d'un cas | **Batrang** : une seconde IA écrit des variantes (champ vide, valeur limite...), l'agent les joue | oui |
+| Chercher les bugs autour d'un cas | **Batrang** : une seconde IA écrit des variantes (champ vide, valeur limite...), l'agent les joue. Tu décides de chaque bug : le rejouer, le confirmer (il devient un cas de test) ou l'écarter | oui |
 | Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter. Pour le PO : une page avec chiffres, tendance et captures, et son PDF | non |
 | Partir d'une page blanche | **Proposer** : il lit le site, Oracle regarde ses pages, et il écrit les user stories et les cas de test | oui |
 
@@ -55,7 +55,7 @@ py -m venv .venv
 
 Alfred s'ouvre dans ton navigateur. Choisis **CT-00**, puis **Démo sans IA**, et lance la mission.
 
-Envie de le voir trouver un bug ? Choisis **CT-90**, garde **Démo sans IA**, et clique sur **Batrang : chasser les bugs**. Trois variantes se jouent sur le site de démo, et la première trouve un vrai défaut : la commande passe sans code postal.
+Envie de le voir trouver un bug ? Choisis **CT-90**, garde **Démo sans IA**, et clique sur **Batrang : chasser les bugs**. Trois variantes se jouent sur le site de démo, et la première trouve un vrai défaut : la commande passe sans code postal. Clique ensuite sur **Décider des bugs** : tu peux rejouer la variante, la confirmer ou l'écarter.
 
 Pour tester un vrai site avec l'IA, copie `.env.example` en `.env` et colle ta clé Gemini (gratuite) ou Claude (payante). Bloqué ? Le [pas à pas est dans le guide](docs/GUIDE.md#installation-windows).
 
@@ -108,7 +108,7 @@ Le PO a sa page à lui, sans la partie technique : la décision, la part des cas
 - L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
 - Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle. Tu peux revoir chaque capture qu'il a reçue.
-- Plus de 1 200 tests automatiques vérifient Alfred lui-même.
+- Plus de 1 400 tests automatiques vérifient Alfred lui-même.
 
 ## Son score
 
