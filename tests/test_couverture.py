@@ -57,10 +57,15 @@ def test_le_texte_entre_guillemets_verifie_prouve_le_resultat(verification):
     assert couverture.preuve(PAGE, verification) == couverture.TEXTE
 
 
-def test_une_partie_trop_courte_du_texte_ne_prouve_rien():
+def test_une_partie_du_texte_ne_prouve_rien():
+    """Presque tout le texte n'est pas le texte. Sur une page qui affiche « Votre message a bien été envoyer », chercher
+    « Votre message a bien été envoy » passe : cela ne prouve pas « Votre message a bien été envoyé »."""
+    envoi = attendu("« Votre message a bien été envoyé » s'affiche")
+    assert couverture.preuve(envoi, etape("check_text", text="Votre message a bien été envoy")) is None
+    assert couverture.preuve(envoi, etape("check_text", text="Votre message a bien été envoyé")) == couverture.TEXTE
     message = attendu("Le message « Epic sadface: Username and password do not match any user in this service » s'affiche")
     presque_tout = etape("check_text", text="Username and password do not match any user in this service")
-    assert couverture.preuve(message, presque_tout) == couverture.TEXTE  # le modèle a laissé le préfixe : la preuve tient
+    assert couverture.preuve(message, presque_tout) is None  # le modèle a laissé le début : c'est le texte entier qu'il faut chercher
     assert couverture.preuve(message, etape("check_text", text="do not match")) is None
     assert couverture.preuve(message, etape("check_text", text="user")) is None
     plus_large = etape("check_text", text="Erreur : Epic sadface: Username and password do not match any user in this service.")
@@ -275,6 +280,35 @@ def test_un_element_qui_porte_le_nom_ecrit_par_le_testeur():
     assert couverture.preuve(code, motif) == couverture.ELEMENT
 
 
+def test_un_element_present_ne_prouve_pas_une_absence():
+    """« Le créneau « Lundi 10 h » ne s'affiche plus » : vérifier l'état de l'élément qui porte ce nom, c'est constater
+    qu'il est toujours là."""
+    absent = attendu("Le créneau « Lundi 10 h » ne s'affiche plus dans la liste")
+    toujours_la = etape("check_state", ref=1, state="enabled", element="Lundi 10 h", resultat=1)
+    assert couverture.preuve(absent, toujours_la) is None
+    assert couverture.objection(absent, toujours_la) == (
+        "Cette vérification est vraie, mais elle ne prouve pas le résultat 1 : le cas attend l'absence de « Lundi 10 h », "
+        "et cet élément est là.")
+    assert couverture.conseil(absent, toujours_la) == "Utilise check_text avec \"absent\": true."
+    assert couverture.preuve(absent, etape("check_value", ref=1, value="on", regex=True, element="Lundi 10 h", resultat=1)) is None
+    assert couverture.preuve(absent, etape("check_text", text="Lundi 10 h", absent=True)) == couverture.TEXTE
+    # Une ligne qui attend à la fois une présence et une absence : l'élément nommé peut être celui qui doit rester
+    mixte = attendu("La case « Lettre » reste affichée et « Erreur » ne s'affiche pas")
+    assert couverture.preuve(mixte, etape("check_state", ref=2, state="enabled", element="Lettre", resultat=1)) == couverture.ELEMENT
+    # Une ligne négative qui parle d'un état se prouve par cet état : l'élément est là, c'est son état qui a changé
+    libre = attendu("Le bouton « Continuer » n'est plus grisé")
+    assert couverture.preuve(libre, etape("check_state", ref=2, state="enabled", element="Continuer", resultat=1)) == couverture.ELEMENT
+
+
+def test_un_etat_que_le_programme_ne_mesure_pas_se_declare_autrement():
+    """La ligne parle d'un état, mais ce n'est pas l'état d'un élément que le modèle vérifie : Oracle regarde l'écran,
+    ou un texte le dit. Rien à contredire : la déclaration tient, et le rapport dit que c'est la parole de l'IA."""
+    grise = attendu("Le bouton de paiement est grisé")
+    assert couverture.preuve(grise, etape("check_visual", expected="Le bouton Payer apparaît en gris clair", par_ia=True, resultat=1)) \
+        == couverture.DECLAREE
+    assert couverture.preuve(grise, etape("check_text", text="Paiement indisponible", resultat=1)) == couverture.DECLAREE
+
+
 @pytest.mark.parametrize("ligne, etat, prouve", [
     ("La case « Lettre » est cochée", "checked", True),
     ("La case « Lettre » est cochée", "unchecked", False),
@@ -290,6 +324,23 @@ def test_un_element_qui_porte_le_nom_ecrit_par_le_testeur():
     ("Le bouton « Lettre » est grisé tant que la case est vide, puis il devient actif", "enabled", True),
     ("Le bouton « Lettre » est grisé tant que la case est vide, puis il devient actif", "disabled", True),
     ("Le bouton « Lettre » s'affiche", "enabled", True),  # la ligne ne dit rien de l'état : la déclaration tient
+    # Un état d'une autre nature ne dit rien de celui que la ligne attend : actif n'est pas coché
+    ("La case « Lettre » est cochée", "enabled", False),
+    ("La case « Lettre » est cochée", "disabled", False),
+    ("La case « Lettre » est décochée", "enabled", False),
+    ("Le bouton « Lettre » est grisé", "checked", False),
+    ("Le bouton « Lettre » est actif", "unchecked", False),
+    ("La case « Lettre » est cochée et active", "enabled", True),
+    ("La case « Lettre » est cochée et active", "checked", True),
+    # Un état nié est l'état contraire
+    ("Le bouton « Lettre » n'est pas grisé", "enabled", True),
+    ("Le bouton « Lettre » n'est pas grisé", "disabled", False),
+    ("Le bouton « Lettre » n'est plus désactivé", "enabled", True),
+    ("Le bouton « Lettre » n'est plus désactivé", "disabled", False),
+    ("La case « Lettre » n'est pas décochée", "checked", True),
+    ("La case « Lettre » n'est pas décochée", "unchecked", False),
+    ("La case « Lettre » n'est plus cochée", "unchecked", True),
+    ("La case « Lettre » n'est plus cochée", "checked", False),
 ])
 def test_l_etat_verifie_ne_contredit_pas_la_ligne(ligne, etat, prouve):
     """Le cas attend une case cochée : vérifier qu'elle est décochée, même si c'est vrai, ne prouve pas le résultat."""

@@ -6,11 +6,12 @@ suffisait, même quand aucun résultat attendu n'était vrai. Le programme regar
 
 Quatre preuves, de la plus forte à la plus faible :
 
-- TEXTE : le testeur a écrit un texte entre guillemets, et une vérification vraie cherche ce texte-là. Le modèle
-  n'a rien à déclarer : c'est le programme qui recoupe. Une absence ne prouve pas un affichage (ni l'inverse), et
-  l'adresse de la page ne se prouve que par check_url ;
+- TEXTE : le testeur a écrit un texte entre guillemets, et une vérification vraie cherche ce texte-là, en entier
+  (une partie ne compte pas, même longue). Le modèle n'a rien à déclarer : c'est le programme qui recoupe. Une
+  absence ne prouve pas un affichage (ni l'inverse), et l'adresse de la page ne se prouve que par check_url ;
 - ELEMENT : le modèle dit quel résultat il vérifie (champ « resultat »), et l'élément vérifié porte le nom que le
-  testeur a écrit entre guillemets (« La case « Lettre » est cochée »). L'état vérifié ne doit pas contredire la ligne ;
+  testeur a écrit entre guillemets (« La case « Lettre » est cochée »). L'état vérifié doit être celui que la ligne
+  attend : ni son contraire, ni un état d'une autre nature (une case « active » n'est pas « cochée ») ;
 - NOMBRE : la ligne n'a pas de guillemets mais cite un nombre (« Le panier contient 3 articles »). Le modèle dit
   quel résultat il vérifie, et sa vérification doit chercher ce nombre ;
 - DECLAREE : la ligne ne cite ni texte ni nombre (« Le champ Code postal est vide »). Le programme n'a rien à
@@ -50,17 +51,17 @@ _CONTENU = {"check_text": "text", "check_url": "contains", "check_count": "text"
             "check_visual": "expected"}
 _ADRESSE = re.compile(r"\bURL\b|\badresse\b", re.IGNORECASE)
 _GUILLEMETS = re.compile(r"«[^«»]*»|\"[^\"]*\"|“[^”]*”")
-# L'état qu'une ligne attend d'un élément. L'état contraire est cherché d'abord : « décochée » contient « cochée ».
-_ETATS = {
-    "unchecked": re.compile(r"\bdécoch|\b(?:non|pas)\s+coch", re.IGNORECASE),
-    "checked": re.compile(r"\bcoch", re.IGNORECASE),
-    "disabled": re.compile(r"\bgris|\bdésactiv|\binacti[fv]|\bindisponible|\b(?:non|pas)\s+(?:acti[fv]|cliquable)", re.IGNORECASE),
-    "enabled": re.compile(r"\bacti[fv]|\bcliquable|\bdisponible|\butilisable", re.IGNORECASE),
-}
-_CONTRAIRE = {"checked": "unchecked", "unchecked": "checked", "enabled": "disabled", "disabled": "enabled"}
-# Une vérification qui ne cherche qu'une partie du texte du testeur doit en chercher presque tout : la moitié ne suffit
-# pas, « Sauce Labs » est le début de tous les produits de la boutique.
-PART = 0.7
+# L'état qu'une ligne attend d'un élément, du plus précis au plus simple. Un état nié est l'état contraire (« n'est pas
+# grisé » : actif), et « décochée » contient « cochée » : ce qui est reconnu est retiré de la ligne avant de chercher la suite.
+_NIE = r"\b(?:non|pas|plus)\s+"
+_ETATS = tuple((etat, re.compile(motif, re.IGNORECASE)) for etat, motif in (
+    ("checked", _NIE + r"décoch"),
+    ("unchecked", r"\bdécoch|" + _NIE + r"coch"),
+    ("checked", r"\bcoch"),
+    ("enabled", _NIE + r"(?:gris|désactiv|inacti[fv]|indisponible)"),
+    ("disabled", r"\bgris|\bdésactiv|\binacti[fv]|\bindisponible|" + _NIE + r"(?:acti[fv]|cliquable|disponible|utilisable)"),
+    ("enabled", r"\bacti[fv]|\bcliquable|\bdisponible|\butilisable"),
+))
 MIN_PHRASE = 12  # caractères : plus courte, une ligne ne se reconnaît pas à coup sûr dans la phrase donnée à Oracle
 
 
@@ -79,12 +80,12 @@ def _en_entier(attendu: str, cherche: str) -> bool:
 
 
 def _retrouve(litteral: str, contenu: object) -> bool:
-    """Le texte du testeur est-il ce que la vérification cherche ? Le même texte, un texte qui le contient en entier,
-    ou presque tout ce texte (un message dont le modèle a laissé le début)."""
-    attendu, cherche = _norme(litteral), _norme(contenu)
-    if not attendu or not cherche:
-        return False
-    return _en_entier(attendu, cherche) or (cherche in attendu and len(cherche) >= max(4, len(attendu) * PART))
+    """Le texte du testeur est-il ce que la vérification cherche ? Le même texte, ou un texte qui le contient en entier.
+
+    Une partie du texte ne compte pas, même longue : sur une page qui affiche « Votre message a bien été envoyer »,
+    chercher « Votre message a bien été envoy » passe, et ne prouve pas « Votre message a bien été envoyé ».
+    """
+    return _en_entier(_norme(litteral), _norme(contenu))
 
 
 def numero_vise(step: Step) -> int | None:
@@ -140,17 +141,28 @@ def _mauvais_sens(attendu: Attendu, step: Step) -> str:
     return "presence" if attendu.negatif and len(attendu.litteraux) == 1 else ""
 
 
+def _etats_attendus(attendu: Attendu) -> set[str]:
+    """Les états que la ligne attend d'un élément : coché, décoché, actif, grisé. Vide si elle n'en parle pas."""
+    ligne, attendus = _hors_guillemets(attendu), set()
+    for etat, motif in _ETATS:
+        if motif.search(ligne):
+            attendus.add(etat)
+        ligne = motif.sub(" ", ligne)
+    return attendus
+
+
 def _etat_contredit(attendu: Attendu, step: Step) -> bool:
-    """La ligne attend l'état contraire de celui qui a été vérifié (« est cochée », vérifié « décoché »)."""
-    etat = step.action.args.get("state") if step.action.name == "check_state" else None
-    if etat not in _CONTRAIRE:
-        return False
-    ligne = _hors_guillemets(attendu)
-    trouves = {}
-    for nom in ("unchecked", "checked", "disabled", "enabled"):  # le contraire d'abord, puis ce qu'il reste de la ligne
-        trouves[nom] = bool(_ETATS[nom].search(ligne))
-        ligne = _ETATS[nom].sub(" ", ligne)
-    return trouves[_CONTRAIRE[etat]] and not trouves[etat]
+    """La ligne attend un autre état que celui qui a été vérifié : son contraire (« est cochée », vérifié « décoché »),
+    ou un état d'une autre nature (« est cochée », vérifié « actif » : vrai, et sans rapport). Une ligne qui ne parle
+    d'aucun état n'a rien à redire."""
+    attendus = _etats_attendus(attendu)
+    return step.action.name == "check_state" and bool(attendus) and step.action.args.get("state") not in attendus
+
+
+def _absence_attendue(attendu: Attendu) -> bool:
+    """La ligne attend qu'une chose ne soit plus là (« « Lundi 10 h » ne s'affiche plus »), et pas qu'un élément
+    change d'état (« n'est plus grisé »). Vérifier l'état ou le contenu de l'élément de ce nom, c'est constater qu'il est là."""
+    return attendu.negatif and len(attendu.litteraux) == 1 and not _etats_attendus(attendu)
 
 
 def _porte_ce_nom(litteral: str, nom: str) -> bool:
@@ -207,7 +219,7 @@ def preuve(attendu: Attendu, step: Step) -> str | None:
         if _sans_le_nombre(attendu, step):
             return None
         return NOMBRE if attendu.nombres and _cherche_un_nombre(attendu, step) else DECLAREE
-    return ELEMENT if _nomme_l_element(attendu, step) else None
+    return ELEMENT if _nomme_l_element(attendu, step) and not _absence_attendue(attendu) else None
 
 
 def _retrouve_par(attendu: Attendu, step: Step, litteral: str) -> str | None:
@@ -242,6 +254,9 @@ def _remarque(attendu: Attendu, step: Step) -> tuple[str, str] | None:
     debut = f"Cette vérification est vraie, mais elle ne prouve pas le résultat {attendu.numero} : "
     if _etat_contredit(attendu, step):
         return f"{debut}le cas n'attend pas cet état ({STATE_LABELS[step.action.args['state']]}).", ""
+    if _absence_attendue(attendu) and _nomme_l_element(attendu, step):
+        return (f"{debut}le cas attend l'absence de {_cite(attendu.litteraux)}, et cet élément est là.",
+                "Utilise check_text avec \"absent\": true.")
     if _cherche_le_texte(attendu, step):
         if _mauvais_genre(attendu, step):
             if _parle_d_adresse(attendu):
