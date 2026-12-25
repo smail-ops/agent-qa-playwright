@@ -18,7 +18,7 @@ Il te donne aussi des tests automatisés, que tu rejoues ensuite **sans IA** : g
 | Savoir combien d'utilisateurs il supporte | **Test de tension** : de 1 à 100 utilisateurs en même temps | non |
 | Savoir si un test est fiable | **Test de stabilité** : le même test, 3 à 10 fois de suite | presque pas |
 | Chercher les bugs autour d'un cas | **Batrang** : une seconde IA écrit des variantes (champ vide, valeur limite...), l'agent les joue | oui |
-| Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter | non |
+| Savoir si on peut livrer | **Point pour le chef de projet** : un feu vert, orange ou rouge, les questions pour le PO et ce qu'il reste à traiter. Pour le PO : une page avec chiffres, tendance et captures, et son PDF | non |
 | Partir d'une page blanche | **Proposer** : il lit le site, Oracle regarde ses pages, et il écrit les user stories et les cas de test | oui |
 
 Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : « pourquoi le dernier test a échoué ? »
@@ -89,13 +89,15 @@ L'audit te rend une note par sujet, et te dit ce qui a changé depuis la derniè
 
 ![Le résultat d'un audit](docs/audit.png)
 
-Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA. Il liste les questions à poser au PO et écrit le message à lui envoyer :
+Et pour celui qui décide, une page suffit. Le point pour le chef de projet relit les résultats et propose un feu, sans IA. Il liste les questions à poser au PO :
 
 ![Le point pour le chef de projet, sur une boutique d'exemple](docs/point_de_recette.png)
 
 Sur plusieurs jours, la même page montre la tendance, les cas dont le verdict change et les cas les plus longs. Les deux images viennent d'une boutique inventée pour l'exemple :
 
 ![La tendance sur plusieurs jours de tests](docs/point_de_recette_tendance.png)
+
+Le PO a sa page à lui, sans la partie technique : la décision, la part des cas réussis, la tendance, et chaque question avec la capture de l'échec. Elle se lit dans Alfred, ou se joint à un mail en PDF ([le point pour le PO](docs/GUIDE.md#le-point-pour-le-po)).
 
 ## Pourquoi lui faire confiance
 

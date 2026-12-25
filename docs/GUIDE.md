@@ -1068,12 +1068,37 @@ python -m agent.synthese --depuis 2026-12-20 --jusqua 2026-12-22
 
 La page est écrite dans `rapports/synthese.html`, avec deux versions texte à côté :
 
-- `synthese.txt` : **le message à envoyer**. Du texte simple, sans tableau ni symbole de mise en forme, à coller tel quel dans un mail ou dans Teams : le feu, les questions numérotées, puis une fiche par cas à traiter. Dans Alfred, le bouton « Message à envoyer » l'ouvre avec son bouton « Copier ».
+- `synthese.txt` : **le message à envoyer**. Du texte simple, sans tableau ni symbole de mise en forme, à coller tel quel dans un mail ou dans Teams : le feu, les questions numérotées, puis une fiche par cas à traiter. Dans Alfred, ouvre « Point pour le PO », puis « Copier le texte ».
 - `synthese.md` : la même page en Markdown, pour un outil qui le met en forme (GitHub, GitLab, un wiki).
 
 Le code de sortie suit le feu : 0 vert, 1 rouge, 2 orange. Une chaîne de livraison peut donc s'arrêter dessus.
 
 Limites : la page ne connaît que les cas joués par l'agent. Elle ne lit pas l'état des anomalies dans Jira ou Squash TM, et ses liens mènent aux rapports de cet ordinateur.
+
+### Le point pour le PO
+
+Un PO n'a pas à lire tous les tableaux. Le bouton « Point pour le PO » ouvre, dans Alfred, une page faite pour lui (`rapports/point_po.html`) :
+
+- **la décision proposée**, en tête ;
+- **la part des cas réussis**, en grand, et les quatre chiffres ;
+- **la tendance** : la part des cas réussis, par jour de tests ;
+- **chaque question**, avec les derniers passages du cas et la capture de l'étape qui échoue ;
+- ce qui a changé depuis le passage précédent, et l'état de chaque exigence.
+
+![Le point pour le PO, sur une boutique d'exemple : la décision, les chiffres, la tendance, puis la première question avec sa capture](point_pour_le_po.png)
+
+Mêmes règles fixes que la page complète, sans IA. Rien de technique (durées, appels à l'IA) : cela reste dans la « Page complète ».
+
+Pour l'envoyer :
+
+- « Copier le texte » donne le message à coller dans un mail ;
+- « PDF à joindre » écrit `rapports/point_po.pdf` : la page telle qu'elle s'imprime, fond blanc, captures comprises, chaque point de la courbe avec sa valeur. Aucun lien vers les fichiers de ton ordinateur n'y reste. Relis-le avant de l'envoyer : il montre des captures de l'application testée.
+
+En ligne de commande, le point pour le PO est écrit à chaque fois ; `--pdf` ajoute le PDF :
+
+```bash
+python -m agent.synthese --titre "Boutique v1.2" --pdf
+```
 
 ## Import dans Squash TM
 
@@ -1138,6 +1163,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/resultat.py` | bilan lisible par un programme (`resultat.json`), relu par Alfred |
 | `agent/bilan.py` | bilan d'une campagne : verdicts obtenus comparés aux verdicts attendus, appels au modèle, durée |
 | `agent/campagne.py` | campagne entière en une commande, reprise après le quota du jour |
+| `agent/point_po.py` | le point pour le PO : la décision, la part des cas réussis, la tendance, chaque question avec les derniers passages du cas et la capture de l'échec ; la page et son PDF |
 | `agent/synthese.py` | point pour le chef de projet : feu vert, orange ou rouge, questions pour le PO, règles fixes sans IA, tendance sur plusieurs jours de tests, page HTML, version Markdown et message à envoyer |
 | `agent/codegen.py` | génération du script pytest-playwright |
 | `agent/codegen_robot.py` | génération du test Robot Framework (SeleniumLibrary) |
@@ -1251,6 +1277,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.16** : le point pour le PO. La décision, la part des cas réussis, la tendance et chaque question avec la capture de l'échec, sur une page qui s'ouvre dans Alfred, et en PDF à joindre à un mail (voir [Le point pour le PO](#le-point-pour-le-po)).
 
 **Nouveau en version 0.15** : Oracle regarde les pages pendant l'analyse d'un site, et ses constats rejoignent le relevé (voir [Proposer des user stories et des cas de test](#proposer-des-user-stories-et-des-cas-de-test)). Un site qui ne s'ouvre pas arrête le test tout de suite, avec la solution qui convient. Et Alfred se redémarre depuis sa page pour charger une mise à jour.
 
