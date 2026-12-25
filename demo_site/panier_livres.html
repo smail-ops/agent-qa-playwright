@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Librairie du Marché - Votre panier</title>
+  <style>
+    body { font-family: sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    header { display: flex; justify-content: space-between; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+    td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #ddd; }
+    input { padding: 6px; }
+    input[type=number] { width: 4em; }
+    #total { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="librairie.html">Librairie du Marché</a>
+    <span id="badge">Panier (2)</span>
+  </header>
+  <h1>Votre panier</h1>
+  <table>
+    <thead><tr><th>Livre</th><th>Prix</th><th>Quantité</th><th></th></tr></thead>
+    <tbody id="lignes">
+      <tr data-prix="14.5">
+        <td class="titre">Cuisine rapide</td><td>14,50 €</td>
+        <td><input type="number" min="1" value="1" data-test="quantite-cuisine" aria-label="Quantité de Cuisine rapide"></td>
+        <td><button type="button" data-test="retirer-cuisine" aria-label="Retirer Cuisine rapide">Retirer</button></td>
+      </tr>
+      <tr data-prix="29">
+        <td class="titre">Python pour tous</td><td>29,00 €</td>
+        <td><input type="number" min="1" value="1" data-test="quantite-python" aria-label="Quantité de Python pour tous"></td>
+        <td><button type="button" data-test="retirer-python" aria-label="Retirer Python pour tous">Retirer</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <p id="total">Total : 43,50 €</p>
+  <p>
+    <label for="code">Code promo</label>
+    <input id="code" data-test="code" autocomplete="off">
+    <button type="button" data-test="appliquer">Appliquer</button>
+  </p>
+  <p id="message-code" role="status"></p>
+  <script>
+    const euros = (montant) => montant.toFixed(2).replace('.', ',') + ' €';
+
+    function calculer() {
+      let total = 0;
+      document.querySelectorAll('#lignes tr').forEach((ligne) => { total += Number(ligne.dataset.prix); });
+      document.getElementById('total').textContent = 'Total : ' + euros(total);
+    }
+
+    document.getElementById('lignes').addEventListener('input', calculer);
+    document.getElementById('lignes').addEventListener('click', (event) => {
+      if (event.target.tagName !== 'BUTTON') return;
+      event.target.closest('tr').remove();
+      calculer();
+    });
+    document.querySelector('[data-test=appliquer]').addEventListener('click', () => {
+      const code = document.getElementById('code').value.trim().toUpperCase();
+      document.getElementById('message-code').textContent = code === 'BIENVENUE10' ? 'Code appliqué : -10 %' : 'Code inconnu';
+    });
+  </script>
+</body>
+</html>

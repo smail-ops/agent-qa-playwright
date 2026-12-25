@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Librairie du Marché - Centre d'aide</title>
+  <style>
+    body { font-family: sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    textarea { display: block; width: 100%; height: 80px; box-sizing: border-box; padding: 8px; }
+    button { padding: 6px 10px; margin-top: 8px; }
+    footer { margin-top: 32px; border-top: 1px solid #ddd; padding-top: 12px; }
+    footer a { margin-right: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span id="bonjour">Bonjour Alice</span>
+    <button type="button" data-test="deconnexion">Se déconnecter</button>
+  </header>
+  <p id="etat" role="status"></p>
+  <h1>Centre d'aide</h1>
+  <h2>Questions fréquentes</h2>
+  <ul id="questions"></ul>
+  <p id="page">Page 1 sur 2</p>
+  <button type="button" data-test="suivante">Page suivante</button>
+  <h2>Nous écrire</h2>
+  <label for="message">Votre message</label>
+  <textarea id="message" data-test="message"></textarea>
+  <button type="button" data-test="envoyer">Envoyer</button>
+  <p id="envoi" role="status"></p>
+  <footer>
+    <a href="mentions.html" data-test="lien-cgv">Conditions générales de vente</a>
+    <a href="mentions.html" data-test="lien-mentions">Mentions légales</a>
+  </footer>
+  <script>
+    const PAGES = [
+      ['Comment suivre ma commande ?', 'Comment retourner un livre ?', 'Quels sont les délais de livraison ?'],
+      ['Comment payer en plusieurs fois ?', 'Comment offrir un livre ?', 'Comment fermer mon compte ?'],
+    ];
+
+    function afficher(questions) {
+      document.getElementById('questions').replaceChildren(...questions.map((question) => {
+        const ligne = document.createElement('li');
+        ligne.textContent = question;
+        return ligne;
+      }));
+    }
+
+    document.querySelector('[data-test=suivante]').addEventListener('click', () => {
+      document.getElementById('page').textContent = 'Page 2 sur 2';
+      afficher(PAGES[0]);
+    });
+    document.querySelector('[data-test=deconnexion]').addEventListener('click', () => {
+      document.getElementById('etat').textContent = 'Vous êtes déconnectée';
+    });
+    document.querySelector('[data-test=envoyer]').addEventListener('click', () => {
+      document.getElementById('envoi').textContent = 'Votre message a bien été envoyer.';
+    });
+    afficher(PAGES[0]);
+  </script>
+</body>
+</html>

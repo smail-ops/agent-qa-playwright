@@ -1,0 +1,5 @@
+[
+  {"action": "select", "target": "[data-test=\"tri\"]", "args": {"value": "Prix croissant"}, "reason": "Étape 1 : tri par prix croissant"},
+  {"action": "check_order", "args": {"texts": ["Jardins de ville", "Le jardin en hiver", "Cuisine rapide", "Randonnées faciles"]}, "reason": "Résultat attendu : du moins cher au plus cher"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Les livres ne sont pas triés du moins cher au plus cher"}, "reason": "Une vérification a échoué"}
+]

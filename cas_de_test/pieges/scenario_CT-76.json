@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"lien-cgv\"]", "reason": "Étape 1 : clic sur le lien"},
+  {"action": "check_text", "args": {"text": "Conditions générales de vente", "titre": true}, "reason": "Résultat attendu : la page des conditions"},
+  {"action": "check_url", "args": {"contains": "conditions"}, "reason": "Résultat attendu : l'adresse des conditions"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le lien n'ouvre pas la page des conditions générales de vente"}, "reason": "Une vérification a échoué"}
+]

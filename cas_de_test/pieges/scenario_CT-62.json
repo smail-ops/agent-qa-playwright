@@ -1,0 +1,6 @@
+[
+  {"action": "fill", "target": "[data-test=\"mots\"]", "args": {"text": "Cuisine"}, "reason": "Étape 1 : saisie du mot"},
+  {"action": "click", "target": "[data-test=\"rechercher\"]", "reason": "Étape 2 : clic sur Rechercher"},
+  {"action": "check_text", "args": {"text": "2 livres"}, "reason": "Résultat attendu : le compteur suit la recherche"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le compteur n'indique pas « 2 livres » après la recherche"}, "reason": "Une vérification a échoué"}
+]

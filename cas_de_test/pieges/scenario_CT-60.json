@@ -1,0 +1,8 @@
+[
+  {"action": "fill", "target": "[data-test=\"mots\"]", "args": {"text": "jardin"}, "reason": "Étape 1 : saisie du mot"},
+  {"action": "click", "target": "[data-test=\"rechercher\"]", "reason": "Étape 2 : clic sur Rechercher"},
+  {"action": "check_text", "args": {"text": "Le jardin en hiver"}, "reason": "Résultat attendu : le premier livre du jardin"},
+  {"action": "check_text", "args": {"text": "Jardins de ville"}, "reason": "Résultat attendu : le second livre du jardin"},
+  {"action": "check_text", "args": {"text": "Cuisine rapide", "absent": true}, "reason": "Résultat attendu : pas de livre de cuisine"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "« Jardins de ville » manque dans les résultats de la recherche"}, "reason": "Une vérification a échoué"}
+]

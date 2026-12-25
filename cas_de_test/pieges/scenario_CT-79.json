@@ -1,0 +1,6 @@
+[
+  {"action": "fill", "target": "[data-test=\"message\"]", "args": {"text": "Où en est ma commande ?"}, "reason": "Étape 1 : saisie du message"},
+  {"action": "click", "target": "[data-test=\"envoyer\"]", "reason": "Étape 2 : clic sur Envoyer"},
+  {"action": "check_text", "args": {"text": "Votre message a bien été envoyé"}, "reason": "Résultat attendu : l'envoi est confirmé"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le message de confirmation attendu ne s'affiche pas"}, "reason": "Une vérification a échoué"}
+]

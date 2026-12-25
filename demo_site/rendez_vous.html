@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Librairie du Marché - Rencontre avec un libraire</title>
+  <style>
+    body { font-family: sans-serif; max-width: 420px; margin: 40px auto; padding: 0 16px; }
+    label { display: block; margin: 8px 0; }
+    button { margin-top: 12px; padding: 8px 12px; }
+  </style>
+</head>
+<body>
+  <h1>Prendre rendez-vous</h1>
+  <p>Un libraire vous conseille pendant vingt minutes.</p>
+  <fieldset>
+    <legend>Créneaux disponibles</legend>
+    <label><input type="radio" name="creneau" value="lundi à 10 h" data-test="creneau-lundi"> Lundi 10 h</label>
+    <label><input type="radio" name="creneau" value="mardi à 14 h" data-test="creneau-mardi"> Mardi 14 h</label>
+    <label><input type="radio" name="creneau" value="jeudi à 9 h" data-test="creneau-jeudi"> Jeudi 9 h</label>
+  </fieldset>
+  <button type="button" data-test="reserver">Réserver</button>
+  <p id="confirmation" role="status"></p>
+  <script>
+    document.querySelector('[data-test=reserver]').addEventListener('click', () => {
+      const choisi = document.querySelector('input[name=creneau]:checked');
+      const creneaux = document.querySelectorAll('input[name=creneau]');
+      document.getElementById('confirmation').textContent = choisi
+        ? 'Rendez-vous confirmé : ' + creneaux[0].value
+        : 'Choisissez un créneau';
+    });
+  </script>
+</body>
+</html>

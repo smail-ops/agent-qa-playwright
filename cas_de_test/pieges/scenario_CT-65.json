@@ -1,0 +1,5 @@
+[
+  {"action": "fill", "target": "[data-test=\"quantite-cuisine\"]", "args": {"text": "2"}, "reason": "Étape 1 : deux exemplaires de Cuisine rapide"},
+  {"action": "check_text", "args": {"text": "Total : 58,00 €"}, "reason": "Résultat attendu : le total compte les deux exemplaires"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le total ne tient pas compte de la quantité"}, "reason": "Une vérification a échoué"}
+]

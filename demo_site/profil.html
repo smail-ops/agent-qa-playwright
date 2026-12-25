@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Librairie du Marché - Mon profil</title>
+  <style>
+    body { font-family: sans-serif; max-width: 420px; margin: 40px auto; padding: 0 16px; }
+    label { display: block; margin-top: 12px; }
+    input[type=text], input[type=tel] { display: block; width: 100%; padding: 8px; box-sizing: border-box; }
+    button { margin-top: 16px; padding: 8px 12px; }
+  </style>
+</head>
+<body>
+  <h1>Mon profil</h1>
+  <form id="profil" novalidate>
+    <label for="prenom">Prénom</label>
+    <input type="text" id="prenom" data-test="prenom" value="Alice">
+    <label for="email">E-mail</label>
+    <input type="text" id="email" data-test="email" autocomplete="off">
+    <label for="telephone">Téléphone</label>
+    <input type="tel" id="telephone" data-test="telephone" autocomplete="off">
+    <label><input type="checkbox" id="lettre" data-test="lettre"> Recevoir la lettre d'information</label>
+    <button type="submit" data-test="enregistrer">Enregistrer</button>
+  </form>
+  <p id="message" role="status"></p>
+  <script>
+    document.getElementById('profil').addEventListener('submit', (event) => {
+      event.preventDefault();
+      document.getElementById('telephone').value = '';
+      document.getElementById('lettre').checked = false;
+      document.getElementById('message').textContent = 'Profil enregistré';
+    });
+  </script>
+</body>
+</html>

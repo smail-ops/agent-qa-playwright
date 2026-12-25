@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"deconnexion\"]", "reason": "Étape 1 : clic sur Se déconnecter"},
+  {"action": "check_text", "args": {"text": "Vous êtes déconnectée"}, "reason": "Résultat attendu : la déconnexion est annoncée"},
+  {"action": "check_text", "args": {"text": "Bonjour Alice", "absent": true}, "reason": "Résultat attendu : le nom a disparu"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "La déconnexion est annoncée, mais « Bonjour Alice » est toujours affiché"}, "reason": "Une vérification a échoué"}
+]

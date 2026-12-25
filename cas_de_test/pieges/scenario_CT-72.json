@@ -1,0 +1,7 @@
+[
+  {"action": "click", "target": "[data-test=\"lettre\"]", "reason": "Étape 1 : la case est cochée"},
+  {"action": "click", "target": "[data-test=\"enregistrer\"]", "reason": "Étape 2 : clic sur Enregistrer"},
+  {"action": "check_text", "args": {"text": "Profil enregistré"}, "reason": "Résultat attendu : le profil est enregistré"},
+  {"action": "check_state", "target": "[data-test=\"lettre\"]", "args": {"state": "checked", "resultat": 2}, "reason": "Résultat attendu : la case reste cochée"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "La case de la lettre d'information est décochée après l'enregistrement"}, "reason": "Une vérification a échoué"}
+]

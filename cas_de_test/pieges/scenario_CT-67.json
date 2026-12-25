@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"retirer-python\"]", "reason": "Étape 1 : retrait de Python pour tous"},
+  {"action": "check_text", "args": {"text": "Python pour tous", "absent": true}, "reason": "Résultat attendu : le livre a quitté le panier"},
+  {"action": "check_text", "args": {"text": "Panier (1)"}, "reason": "Résultat attendu : il reste un livre"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le compteur du panier n'est pas passé à 1"}, "reason": "Une vérification a échoué"}
+]

@@ -1,0 +1,8 @@
+[
+  {"action": "fill", "target": "[data-test=\"email\"]", "args": {"text": "alice@exemple.fr"}, "reason": "Étape 1 : saisie de l'adresse"},
+  {"action": "fill", "target": "[data-test=\"telephone\"]", "args": {"text": "06 12 34 56 78"}, "reason": "Étape 2 : saisie du téléphone"},
+  {"action": "click", "target": "[data-test=\"enregistrer\"]", "reason": "Étape 3 : clic sur Enregistrer"},
+  {"action": "check_text", "args": {"text": "Profil enregistré"}, "reason": "Résultat attendu : le profil est enregistré"},
+  {"action": "check_value", "target": "[data-test=\"telephone\"]", "args": {"value": "06 12 34 56 78"}, "reason": "Résultat attendu : le téléphone est gardé"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le téléphone saisi n'est plus dans le champ après l'enregistrement"}, "reason": "Une vérification a échoué"}
+]

@@ -1,0 +1,7 @@
+[
+  {"action": "fill", "target": "[data-test=\"email\"]", "args": {"text": "alice@"}, "reason": "Étape 1 : adresse sans nom de domaine"},
+  {"action": "click", "target": "[data-test=\"enregistrer\"]", "reason": "Étape 2 : clic sur Enregistrer"},
+  {"action": "check_text", "args": {"text": "Adresse e-mail invalide"}, "reason": "Résultat attendu : l'adresse est refusée"},
+  {"action": "check_text", "args": {"text": "Profil enregistré", "absent": true}, "reason": "Résultat attendu : rien n'est enregistré"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "L'adresse incomplète est acceptée et le profil est enregistré"}, "reason": "Une vérification a échoué"}
+]

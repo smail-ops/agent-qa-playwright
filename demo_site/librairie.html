@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Librairie du Marché</title>
+  <style>
+    body { font-family: sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    form, .tri { margin: 12px 0; }
+    input, select, button { padding: 6px; }
+    li { margin: 10px 0; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <h1>Librairie du Marché</h1>
+  <form id="recherche">
+    <label for="mots">Rechercher un livre</label>
+    <input id="mots" data-test="mots" name="mots" placeholder="Un mot du titre" autocomplete="off">
+    <button type="submit" data-test="rechercher">Rechercher</button>
+  </form>
+  <p class="tri">
+    <label for="tri">Trier</label>
+    <select id="tri" data-test="tri">
+      <option value="catalogue">Ordre du catalogue</option>
+      <option value="titre">Titre (A à Z)</option>
+      <option value="prix">Prix croissant</option>
+    </select>
+  </p>
+  <p id="compteur">6 livres</p>
+  <ul id="livres"></ul>
+  <script>
+    const LIVRES = [
+      ['Le jardin en hiver', '12,00'], ['Python pour tous', '29,00'], ['Cuisine rapide', '14,50'],
+      ['Jardins de ville', '9,90'], ['Randonnées faciles', '18,00'], ['Cuisine du monde', '22,00'],
+    ];
+    let affiches = LIVRES.slice();
+
+    function afficher() {
+      const liste = document.getElementById('livres');
+      liste.replaceChildren(...affiches.map(([titre, prix]) => {
+        const ligne = document.createElement('li');
+        const nom = document.createElement('span');
+        nom.className = 'titre';
+        nom.textContent = titre;
+        const cout = document.createElement('span');
+        cout.textContent = prix + ' €';
+        ligne.append(nom, cout);
+        return ligne;
+      }));
+    }
+
+    function trier() {
+      const ordre = document.getElementById('tri').value;
+      if (ordre === 'titre') affiches.sort((a, b) => a[0].localeCompare(b[0], 'fr'));
+      if (ordre === 'prix') affiches.sort((a, b) => a[1].localeCompare(b[1]));
+      if (ordre === 'catalogue') affiches.sort((a, b) => LIVRES.indexOf(a) - LIVRES.indexOf(b));
+      afficher();
+    }
+
+    document.getElementById('recherche').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const mots = document.getElementById('mots').value.trim();
+      affiches = LIVRES.filter(([titre]) => titre.includes(mots));
+      trier();
+    });
+    document.getElementById('tri').addEventListener('change', trier);
+    afficher();
+  </script>
+</body>
+</html>

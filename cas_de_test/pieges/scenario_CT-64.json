@@ -1,0 +1,5 @@
+[
+  {"action": "select", "target": "[data-test=\"tri\"]", "args": {"value": "Titre (A à Z)"}, "reason": "Étape 1 : tri par titre"},
+  {"action": "check_order", "args": {"texts": ["Cuisine du monde", "Cuisine rapide", "Jardins de ville"]}, "reason": "Résultat attendu : ordre alphabétique"},
+  {"action": "finish", "args": {"status": "PASS", "summary": "Les livres sont triés par titre"}, "reason": "Toutes les vérifications sont passées"}
+]

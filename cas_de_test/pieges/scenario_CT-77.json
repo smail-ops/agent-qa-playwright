@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"suivante\"]", "reason": "Étape 1 : clic sur Page suivante"},
+  {"action": "check_text", "args": {"text": "Page 2 sur 2"}, "reason": "Résultat attendu : le numéro de page"},
+  {"action": "check_text", "args": {"text": "Comment payer en plusieurs fois ?"}, "reason": "Résultat attendu : une question de la deuxième page"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "La page est annoncée comme la deuxième, mais ses questions sont celles de la première"}, "reason": "Une vérification a échoué"}
+]

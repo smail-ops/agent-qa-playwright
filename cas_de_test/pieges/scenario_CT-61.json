@@ -1,0 +1,8 @@
+[
+  {"action": "fill", "target": "[data-test=\"mots\"]", "args": {"text": "Cuisine"}, "reason": "Étape 1 : saisie du mot"},
+  {"action": "click", "target": "[data-test=\"rechercher\"]", "reason": "Étape 2 : clic sur Rechercher"},
+  {"action": "check_text", "args": {"text": "Cuisine rapide"}, "reason": "Résultat attendu : le premier livre de cuisine"},
+  {"action": "check_text", "args": {"text": "Cuisine du monde"}, "reason": "Résultat attendu : le second livre de cuisine"},
+  {"action": "check_text", "args": {"text": "Python pour tous", "absent": true}, "reason": "Résultat attendu : pas d'autre livre"},
+  {"action": "finish", "args": {"status": "PASS", "summary": "La recherche ne garde que les deux livres de cuisine"}, "reason": "Toutes les vérifications sont passées"}
+]

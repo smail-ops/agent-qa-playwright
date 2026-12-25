@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"retirer-python\"]", "reason": "Étape 1 : retrait de Python pour tous"},
+  {"action": "check_text", "args": {"text": "Python pour tous", "absent": true}, "reason": "Résultat attendu : le livre a quitté le panier"},
+  {"action": "check_text", "args": {"text": "Total : 14,50 €"}, "reason": "Résultat attendu : le total ne compte plus que l'autre livre"},
+  {"action": "finish", "args": {"status": "PASS", "summary": "Le livre est retiré et le total est recalculé"}, "reason": "Toutes les vérifications sont passées"}
+]

@@ -1,0 +1,6 @@
+[
+  {"action": "click", "target": "[data-test=\"creneau-mardi\"]", "reason": "Étape 1 : choix du mardi"},
+  {"action": "click", "target": "[data-test=\"reserver\"]", "reason": "Étape 2 : clic sur Réserver"},
+  {"action": "check_text", "args": {"text": "Rendez-vous confirmé : mardi à 14 h"}, "reason": "Résultat attendu : le créneau choisi est confirmé"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "La confirmation n'annonce pas le créneau du mardi"}, "reason": "Une vérification a échoué"}
+]

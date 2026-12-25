@@ -1,0 +1,7 @@
+[
+  {"action": "fill", "target": "[data-test=\"code\"]", "args": {"text": "BIENVENUE10"}, "reason": "Étape 1 : saisie du code promo"},
+  {"action": "click", "target": "[data-test=\"appliquer\"]", "reason": "Étape 2 : clic sur Appliquer"},
+  {"action": "check_text", "args": {"text": "Code appliqué : -10 %"}, "reason": "Résultat attendu : le code est accepté"},
+  {"action": "check_text", "args": {"text": "Total : 39,15 €"}, "reason": "Résultat attendu : le total baisse de 10 %"},
+  {"action": "finish", "args": {"status": "FAIL", "summary": "Le code est annoncé comme appliqué, mais le total n'a pas baissé"}, "reason": "Une vérification a échoué"}
+]

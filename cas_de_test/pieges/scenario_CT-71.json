@@ -1,0 +1,7 @@
+[
+  {"action": "fill", "target": "[data-test=\"email\"]", "args": {"text": "alice@exemple.fr"}, "reason": "Étape 1 : saisie de l'adresse"},
+  {"action": "click", "target": "[data-test=\"enregistrer\"]", "reason": "Étape 2 : clic sur Enregistrer"},
+  {"action": "check_text", "args": {"text": "Profil enregistré"}, "reason": "Résultat attendu : le profil est enregistré"},
+  {"action": "check_value", "target": "[data-test=\"email\"]", "args": {"value": "alice@exemple.fr"}, "reason": "Résultat attendu : l'adresse est gardée"},
+  {"action": "finish", "args": {"status": "PASS", "summary": "Le profil est enregistré avec son adresse"}, "reason": "Toutes les vérifications sont passées"}
+]
