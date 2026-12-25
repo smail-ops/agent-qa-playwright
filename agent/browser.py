@@ -855,8 +855,9 @@ def _short_error(exc: Exception) -> str:
 
 MASK_ATTR = "data-agent-masque"  # attribut temporaire posé sur ce qu'il faut cacher sur la capture
 # Marque le plus petit élément qui affiche une donnée personnelle (texte, ou valeur d'un champ), Shadow DOM compris
+# lisibles : seulement ce qui se lit. Un champ de type mot de passe n'affiche que des points : il n'est pas marqué.
 _MARK_JS = r"""
-({values, attr}) => {
+({values, attr, lisibles}) => {
   const wanted = values.map((v) => v.replace(/\s+/g, ' ').toLowerCase());
   const hit = (text) => { const t = (text || '').replace(/\s+/g, ' ').toLowerCase(); return wanted.some((v) => t.includes(v)); };
   let count = 0;
@@ -864,7 +865,7 @@ _MARK_JS = r"""
   const visit = (root) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) if (hit(node.textContent)) mark(node.parentElement);
-    root.querySelectorAll('input, textarea').forEach((el) => { if (hit(el.value)) mark(el); });
+    root.querySelectorAll('input, textarea').forEach((el) => { if (!(lisibles && el.type === 'password') && hit(el.value)) mark(el); });
     root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) visit(el.shadowRoot); });
   };
   visit(document);
@@ -950,12 +951,45 @@ def _montrer(page: Page, action: Action, result: ActionResult, observation: Obse
     return [cadre.locator(f"[{PREUVE_ATTR}]")]
 
 
+# Sur la capture d'une étape, ce qui affiche un mot de passe du cas est couvert de noir : le texte devient transparent
+# sur un fond noir. La feuille de style ne vit que le temps de la capture (option « style » de Playwright).
+_COUVRE = (f"[{MASK_ATTR}], [{MASK_ATTR}] * {{ color: transparent !important; -webkit-text-fill-color: transparent !important; "
+           "text-shadow: none !important; caret-color: transparent !important; } "
+           f"[{MASK_ATTR}] {{ background: #000 !important; }}")
+
+
+def _couvrir(page: Page, secrets) -> bool:
+    """Marque, dans la page et ses cadres, ce qui affiche un mot de passe du cas. Vrai s'il y a quelque chose à couvrir.
+
+    Un cadre qui ne répond pas, alors qu'il est encore dans la page, peut afficher le mot de passe sans qu'on le sache :
+    l'erreur remonte, et la capture ne se fait pas. Mieux vaut une étape sans image qu'un mot de passe sur une image.
+    """
+    values = [secret for secret in secrets or () if isinstance(secret, str) and secret.strip()]
+    if not values:
+        return False
+    trouve = False
+    for cadre in page.frames:
+        for essai in (1, 2):  # un cadre en train de changer de page refuse une fois, puis répond
+            try:
+                trouve = bool(cadre.evaluate(_MARK_JS, {"values": values, "attr": MASK_ATTR, "lisibles": True})) or trouve
+                break
+            except PlaywrightError:
+                if cadre.is_detached():
+                    break
+                if essai == 2:
+                    raise
+    return trouve
+
+
 def step_screenshot(page: Page, path: Path, action: Action | None = None, result: ActionResult | None = None,
-                    observation: Observation | None = None) -> None:
+                    observation: Observation | None = None, secrets=()) -> None:
     """La capture d'une étape. Après une vérification, elle montre ce qui a été vérifié : la page défile jusque-là,
     et un surlignage jaune le marque (ajouté sur l'image seulement, la page testée n'en garde rien).
 
     Vu le 24/12/2026 : un texte vérifié tout en bas de la page n'était pas sur la capture, qui ne prouvait donc rien.
+
+    secrets : les mots de passe du cas. Si la page en affiche un (un champ en clair, un message qui le répète), il est
+    couvert sur l'image : le rapport, la fiche d'anomalie et le point pour le PO reprennent cette capture.
     """
     preuves = []
     if action is not None and result is not None:
@@ -963,19 +997,22 @@ def step_screenshot(page: Page, path: Path, action: Action | None = None, result
             preuves = _montrer(page, action, result, observation)
         except PlaywrightError:  # page en train de changer, cadre fermé : la capture se fait sans surlignage
             preuves = []
+    couvert = False
     try:
+        couvert = _couvrir(page, secrets)
+        options = {"style": _COUVRE} if couvert else {}
         if preuves:
             try:
-                page.screenshot(path=str(path), mask=preuves, mask_color=SURLIGNAGE)
+                page.screenshot(path=str(path), mask=preuves, mask_color=SURLIGNAGE, **options)
                 return
             except PlaywrightError:
                 pass
-        page.screenshot(path=str(path))
+        page.screenshot(path=str(path), **options)
     finally:
-        if preuves:
+        for attribut in ([PREUVE_ATTR] if preuves else []) + ([MASK_ATTR] if secrets else []):
             for cadre in page.frames:
                 try:
-                    cadre.evaluate(_UNMARK_JS, PREUVE_ATTR)
+                    cadre.evaluate(_UNMARK_JS, attribut)
                 except PlaywrightError:
                     continue
 

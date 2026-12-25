@@ -292,7 +292,7 @@ class Agent:
                 pass
         screenshot = f"captures/etape-{number:02d}.png"
         try:  # après une vérification, la capture montre ce qui a été vérifié, surligné
-            step_screenshot(page, out_dir / screenshot, action, result, observation)
+            step_screenshot(page, out_dir / screenshot, action, result, observation, list(self.coffre.secrets.values()))
         except PlaywrightError:
             screenshot = None
         temps = dict(temps or {"debut_s": debut - self._depart})
@@ -364,7 +364,7 @@ class Agent:
         result = cookies.accept(page, banner)
         screenshot = f"captures/etape-{number:02d}.png"
         try:
-            page.screenshot(path=str(out_dir / screenshot))
+            step_screenshot(page, out_dir / screenshot, secrets=list(self.coffre.secrets.values()))
         except PlaywrightError:
             screenshot = None
         self._add(steps, Step(number, action, result, screenshot, source="programme", debut_s=debut - self._depart,
