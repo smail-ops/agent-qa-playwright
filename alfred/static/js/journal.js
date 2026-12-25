@@ -4,7 +4,7 @@ import { $, element, etat, VERDICTS } from "./outils.js";
 import { annoncer, Parole, salutation } from "./voix.js";
 import { Cadran, changerEtat } from "./cadran.js";
 import { majBoutons } from "./moteur.js";
-import { ouvrirFichier, ouvrirPage } from "./fichiers.js";
+import { copier, ouvrirFichier, ouvrirPage } from "./fichiers.js";
 
 function reinitialiserJournal() {
   $("etapes").replaceChildren();
@@ -74,6 +74,7 @@ function surDebut(d) {
   if (d.serie && d.serie.mode === "stabilite") ajouterNote(`Test de stabilité : passage ${d.serie.position} sur ${d.serie.total}.`);
   else if (d.serie && d.serie.note) ajouterNote(d.serie.note);  // solution appliquée : le cas qui enregistre la session, d'abord
   else if (d.serie) ajouterNote(`Relance des tests en échec : test ${d.serie.position} sur ${d.serie.total}, ${d.title}.`);
+  else if (d.note) ajouterNote(d.note);  // le testeur a appliqué une solution : « Solution appliquée : relancer avec 40 actions. »
   if (d.navigateur && (d.navigateur !== "chromium" || d.appareil)) ajouterNote(`Navigateur : ${d.navigateur_libelle}.`);
   annoncer(d.say, { important: true, parler: recent(d) });
 }
@@ -261,6 +262,41 @@ function terminer() {
   majBoutons();
 }
 
+// Ce qu'Alfred propose après un blocage, un échec ou une panne (agent/solutions.py) : ce qui a coincé, puis quoi faire.
+// « Appliquer » relance le même cas avec le réglage changé. La page ne renvoie que deux repères, la mission et le code
+// de la solution : les réglages de la relance restent au serveur.
+function blocSolutions(solutions) {
+  const bloc = element("div", "solutions");
+  bloc.append(element("p", "solutions-titre", "Ce que je propose"));
+  const mission = etat.mission.id;
+  let constat = "";
+  for (const solution of solutions) {
+    const carte = element("div", "solution");
+    carte.dataset.code = solution.code;
+    const avis = solution.source === "ia";  // le conseil du diagnostic : son titre est déjà écrit au-dessus, dans le verdict
+    if (avis) carte.append(element("span", "solution-source", "Avis de l'IA"));
+    // Deux façons de sortir du même pépin : le constat n'est écrit qu'une fois
+    if (!avis && solution.constat && solution.constat !== constat) carte.append(element("p", "solution-constat", solution.constat));
+    constat = solution.constat;
+    carte.append(element("p", "solution-proposition", solution.proposition));
+    if (solution.a_copier) {
+      const bouton = element("button", "bouton-solution", "Copier");
+      bouton.type = "button";
+      bouton.addEventListener("click", () => copier(bouton, solution.a_copier));
+      carte.append(element("code", "solution-copie", solution.a_copier), bouton);
+    }
+    if (solution.applicable) {
+      const bouton = element("button", "bouton-solution appliquer", "Appliquer");
+      bouton.type = "button";
+      bouton.addEventListener("click", () => document.dispatchEvent(
+        new CustomEvent("alfred:solution", { detail: { mission, code: solution.code } })));
+      carte.append(bouton);
+    }
+    bloc.append(carte);
+  }
+  return bloc;
+}
+
 function surFin(d) {
   terminer();
   const [cle, mot] = VERDICTS[d.status] || ["bloque", d.status];
@@ -284,6 +320,7 @@ function surFin(d) {
   }
   if (d.diagnosis) verdict.append(element("p", "verdict-diagnostic",
     `Avis de l'IA : ${d.diagnosis.nature.toLowerCase()}, gravité ${d.diagnosis.gravite.toLowerCase()}. ${d.diagnosis.titre}`));
+  if (d.solutions && d.solutions.length) verdict.append(blocSolutions(d.solutions));
   const fichiers = element("div", "verdict-fichiers");
   for (const [nom, libelle] of [["anomalie", "Fiche d'anomalie"], ["rapport", "Lire le rapport"], ["pytest", "Test pytest"],
                                 ["robot", "Test Robot"], ["gherkin", "Scénario Gherkin"], ["robot_bdd", "Gherkin pour Robot"],
@@ -309,6 +346,9 @@ function surPanne(d) {
   const installation = d.message.match(/python -m playwright install \w+/);
   if (installation) conseil = `Le navigateur manque : lancez ${installation[0]} dans le terminal, puis relancez la mission.`;
   else if (/Executable doesn't exist|playwright install/i.test(d.message)) conseil = "Le navigateur de Playwright manque : lancez playwright install chromium dans le terminal, puis relancez la mission.";
-  verdict.append(element("p", "verdict-mot", "Erreur"), element("p", "verdict-resume", d.message), element("p", "verdict-chiffres", conseil));
+  verdict.append(element("p", "verdict-mot", "Erreur"), element("p", "verdict-resume", d.message));
+  // Une mission seule : Alfred dit quoi faire (navigateur à installer, relance). Dans une série, le conseil habituel
+  if (d.solutions && d.solutions.length) verdict.append(blocSolutions(d.solutions));
+  else verdict.append(element("p", "verdict-chiffres", conseil));
   annoncer(d.say, { important: true, interrompre: true, parler: recent(d) });
 }

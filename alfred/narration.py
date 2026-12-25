@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from agent.actions import key_label
 from agent.libelles import action_label, element_name, is_secret, q, state_word, times  # noqa: F401 (repris par les tests)
 from agent.runner import STOPPED_SUMMARY
+from agent.solutions import phrase
 
 if TYPE_CHECKING:
     from agent.actions import Action
@@ -149,8 +150,8 @@ def start_speech(title: str, provider_label: str) -> str:
     return f"Très bien. Je lance {title}, avec {provider_label}."
 
 
-def done_speech(run: RunResult, stopped: bool) -> str:
-    """Annonce du verdict."""
+def done_speech(run: RunResult, stopped: bool, proposees: list | tuple = ()) -> str:
+    """Annonce du verdict. proposees : les solutions proposées après un blocage ou un échec (agent/solutions.py)."""
     if stopped and run.summary == STOPPED_SUMMARY:
         return "Mission arrêtée, comme demandé. Le rapport des étapes réalisées est prêt."
     if run.status == "PASS" and run.healed_at is not None:
@@ -171,7 +172,7 @@ def done_speech(run: RunResult, stopped: bool) -> str:
         start += "" if start.endswith("…") else "."
     else:
         start = f"{opening} {_sentences(run.summary, room - len(opening) - 1)}".strip()
-    return _fit(start, opinion, sheet if run.diagnosis or run.anomaly_path is not None else "")
+    return _fit(start, opinion, sheet if run.diagnosis or run.anomaly_path is not None else "", proposal_speech(proposees))
 
 
 def _finding(run: RunResult) -> str:
@@ -251,6 +252,43 @@ def relaunch_speech(titles: list[str], skipped: int = 0) -> str:
 
 def nothing_to_relaunch_speech() -> str:
     return "Aucun test en échec dans les derniers résultats : il n'y a rien à relancer."
+
+
+# --- Solutions en cas de pépin (agent/solutions.py) : proposées à la fin, appliquées par le testeur ---
+
+MAX_PROPOSITION = 110  # caractères : au-delà, la proposition se lit mieux qu'elle ne s'écoute
+
+
+def proposal_speech(proposees: list | tuple) -> str:
+    """La fin du verdict : la première solution qu'Alfred peut appliquer, si elle se dit vite. Sinon, elle est à l'écran.
+    L'avis de l'IA, seul, n'ajoute rien : le verdict le dit déjà (« D'après mon analyse... »)."""
+    proposees = [solution for solution in proposees if solution.source == "programme"]
+    if not proposees:
+        return ""
+    premiere = next((solution for solution in proposees if solution.applicable), None)
+    dite = f"Je propose : {_geste(premiere)}" if premiere is not None else ""
+    return dite if dite and len(dite) <= MAX_PROPOSITION else "Ma proposition est à l'écran."
+
+
+def _geste(solution) -> str:
+    """Ce que la solution fait, sans la suite de la proposition (elle est à l'écran) : « Relancer. Si l'erreur revient... »
+    donne « relancer. », « Relancer avec une pause de 2 secondes entre les actions : la page... » s'arrête aux deux-points."""
+    return _lower(phrase(_split_sentences(phrase(solution.proposition))[0].split(" : ")[0]))
+
+
+def solution_speech(solution) -> str:
+    """Le testeur a cliqué sur « Appliquer »."""
+    return f"J'applique la solution : {_geste(solution)}"
+
+
+def solution_note(solution) -> str:
+    """La note du journal, au départ de la relance."""
+    return f"Solution appliquée : {_geste(solution)}"
+
+
+def solution_trace(solution) -> str:
+    """La trace dans le rapport de la relance : ce qui a été appliqué, et le pépin qui l'a demandé."""
+    return f"{phrase(solution.proposition)} Pépin d'avant : {phrase(solution.constat)}"
 
 
 # --- Solution appliquée : la session que le cas reprend n'est pas enregistrée ------------------------

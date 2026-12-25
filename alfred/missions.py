@@ -25,9 +25,10 @@ from agent.anomalie import GRAVITES, NATURES
 from agent.execution import memory_for, new_out_dir, run_case
 from agent.memoire import Memory
 from agent.navigateur import libelle
-from agent.providers import Provider
+from agent.providers import Provider, moteurs_prets
 from agent.report import memory_note
 from agent.runner import STOPPED_SUMMARY, RunResult, Step
+from agent.solutions import pour_une_panne
 from agent.testcase import TestCase
 
 from . import narration, stabilite
@@ -86,6 +87,8 @@ class Options:
     navigateur: str = "chromium"
     appareil: str | None = None
     oracle: bool = True  # l'agent de vision regarde l'écran quand il le faut (False : aucune capture ne part à l'IA)
+    max_steps: int | None = None  # None : le réglage d'Alfred ; un nombre : celui d'une solution appliquée
+    chaine: tuple = ()  # les solutions appliquées, de relance en relance, pour arriver à cette mission
 
 
 class Mission:
@@ -107,6 +110,9 @@ class Mission:
         self.appareil = appareil  # téléphone ou tablette émulé
         self.serie = serie  # relance des tests en échec : la série dont la mission fait partie
         self.position = position  # rang de la mission dans sa série, à partir de 1
+        self.chaine: list = []  # les solutions appliquées pour arriver à cette mission : elles ne sont pas reproposées
+        self.proposees: list = []  # les solutions proposées à la fin de la mission (agent/solutions.py)
+        self.appliquees: set[str] = set()  # celles que le testeur a déjà appliquées : une solution ne joue qu'une fois
         self.stop_event = threading.Event()
         self.events: list[dict] = []
         self.finished = False
@@ -170,9 +176,9 @@ class MissionManager:
         else:
             out_dir = new_out_dir(self.reports_dir, case)
         mission = Mission(case, provider, out_dir, options.headed, options.pause_s,
-                          self.max_steps, memory, options.navigateur, options.appareil, serie, position,
+                          options.max_steps or self.max_steps, memory, options.navigateur, options.appareil, serie, position,
                           oracle=options.oracle, identifiant=identifiant)
-        mission.passage = passage
+        mission.passage, mission.chaine = passage, list(options.chaine)
         mission.out_dir.mkdir(parents=True)  # réserve le nom du dossier
         self.missions[mission.id] = mission
         self.current = mission
@@ -180,8 +186,9 @@ class MissionManager:
 
     def start(self, case: TestCase, provider: Provider, headed: bool = False, pause_s: float = 0.0,
               use_memory: bool = True, navigateur: str = "chromium",
-              appareil: str | None = None, oracle: bool = True) -> Mission:
-        options = Options(headed, pause_s, use_memory, navigateur, appareil, oracle)
+              appareil: str | None = None, oracle: bool = True, max_steps: int | None = None, chaine: tuple = ()) -> Mission:
+        """max_steps et chaine : la relance qui applique une solution (voir agent/solutions.py)."""
+        options = Options(headed, pause_s, use_memory, navigateur, appareil, oracle, max_steps, tuple(chaine))
         with self._lock:
             self._busy()
             mission = self._create(case, provider, options)
@@ -257,6 +264,8 @@ class MissionManager:
                 say = narration.variant_start_speech(mission.position, total, passage.variante.titre)
             else:
                 say = narration.series_start_speech(mission.position, mission.serie.total) + " " + say
+        elif mission.chaine:  # le testeur a appliqué une solution : le journal le dit avant la première étape
+            start["note"] = narration.solution_note(mission.chaine[-1])
         mission.emit(
             "start",
             title=mission.case.title,
@@ -288,9 +297,13 @@ class MissionManager:
                 sessions_dir=self.sessions_dir,
                 oracle=mission.oracle,
                 solutions=self._solutions(mission),
+                deja=[solution.code for solution in mission.chaine],
+                moteurs=moteurs_prets(),
             )
         except Exception as exc:  # navigateur absent, erreur inattendue... : la page doit le savoir
             message = f"{type(exc).__name__} : {exc}".strip()
+            if self._propose(mission):
+                mission.proposees = pour_une_panne(message, mission.navigateur, [solution.code for solution in mission.chaine])
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, "ERREUR"))
                 mission.serie.passages.append({"statut": "ERREUR", "utile": False, "duree_s": 0, "lieu": message[:160], "repare": False})
@@ -302,7 +315,8 @@ class MissionManager:
             following_mission = following() if following is not None else None
             info = self._series_info(mission, following_mission)
             say = "La mission n'a pas pu se dérouler. Le détail est affiché à l'écran."
-            mission.emit("fault", message=message, say=say + (" " + info["serie"].pop("say") if info else ""), **info)
+            mission.emit("fault", message=message, solutions=[solution.to_dict() for solution in mission.proposees],
+                         say=say + (" " + info["serie"].pop("say") if info else ""), **info)
         else:
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, result.status))
@@ -315,6 +329,8 @@ class MissionManager:
                 if mission.passage is not None and self._noter(mission, result):
                     mission.serie.stop.set()
             following_mission = following() if following is not None else None
+            if self._propose(mission):
+                mission.proposees = list(result.proposees or [])
             done = self._done(mission, result)
             info = self._series_info(mission, following_mission)
             if info:  # la phrase du verdict annonce la suite, ou le bilan de la série
@@ -342,11 +358,20 @@ class MissionManager:
 
     @staticmethod
     def _solutions(mission: Mission) -> list[str]:
-        """Ce qu'Alfred a réglé lui-même avant cette mission : le rapport en garde la trace."""
+        """Ce qui a été réglé avant cette mission : les solutions appliquées par le testeur, et la session qu'Alfred
+        a fait enregistrer d'abord. Le rapport en garde la trace."""
+        traces = [narration.solution_trace(solution) for solution in mission.chaine]
         serie = mission.serie
         if serie is not None and serie.mode == "prerequis" and mission.position == 2:
-            return [narration.prerequisite_trace(serie.session, serie.prealable)]
-        return []
+            traces.append(narration.prerequisite_trace(serie.session, serie.prealable))
+        return traces
+
+    @staticmethod
+    def _propose(mission: Mission) -> bool:
+        """Des solutions à la fin de cette mission ? Pas au milieu d'une série, qui s'enchaîne toute seule (stabilité,
+        relance, chasse de Batrang) : seulement pour une mission seule, ou le cas demandé après son cas préalable."""
+        serie = mission.serie
+        return serie is None or (serie.mode == "prerequis" and mission.position == 2)
 
     @staticmethod
     def _series_info(mission: Mission, following: Mission | None) -> dict:
@@ -446,7 +471,7 @@ class MissionManager:
             diagnosis = {"nature": NATURES[result.diagnosis["nature"]], "gravite": GRAVITES[result.diagnosis["gravite"]],
                          "titre": result.diagnosis["titre"]}
         stopped = mission.stop_event.is_set()
-        say, chasse = narration.done_speech(result, stopped), {}
+        say, chasse = narration.done_speech(result, stopped, mission.proposees), {}
         if mission.passage is not None:  # une variante de Batrang : le mot de la chasse, pas « le test a échoué »
             passage, mot = mission.passage, batrang.ETATS[mission.passage.etat][0]
             chasse = {"batrang": {"numero": passage.numero, "etat": passage.etat, "mot": mot, "constat": passage.constat,
@@ -463,6 +488,7 @@ class MissionManager:
             "model_calls": None if result.provider == "scripted" else result.model_calls,  # la démo n'appelle aucun modèle
             "memory": memory_note(result),
             "diagnosis": diagnosis,
+            "solutions": [solution.to_dict() for solution in mission.proposees],  # ce qu'Alfred propose, sous le verdict
             "folder": mission.out_dir.as_posix(),
             "files": {name: mission.url(path.name) for name, path in files.items() if path is not None},
             "stopped": stopped,

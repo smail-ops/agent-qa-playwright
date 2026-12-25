@@ -35,6 +35,9 @@ _PORTS = {"http": 80, "https": 443}
 _HTTP = re.compile(r"(https?)://([a-z0-9.-]+)(?::([0-9]*))?(?:[/?#].*)?", re.ASCII | re.IGNORECASE)
 _WRITTEN = re.compile(r"(?<![a-z0-9])(?:https?|file)://[^\s«»\"'<>()`]+", re.IGNORECASE)  # une adresse dans le texte d'un cas
 _SENDS = ("fill", "press", "upload")  # ce qui envoie au site quelque chose que le modèle a choisi
+# Les deux refus de Bornes.refus(), relus par site_refuse() : à garder ensemble
+_REFUS = re.compile(r"(?:Adresse|Saisie) refusée : (\S+) n'est pas (?:sur )?un site de ce cas de test")
+_HOTE = re.compile(r"[a-z0-9.-]+(?::[0-9]+)?", re.ASCII)
 
 
 def site(url: str) -> str:
@@ -49,6 +52,14 @@ def site(url: str) -> str:
     scheme, host, port = match.group(1).lower(), match.group(2).lower(), match.group(3)
     host = host[4:] if host.startswith("www.") else host
     return host if not port or int(port) == _PORTS[scheme] else f"{host}:{int(port)}"
+
+
+def site_refuse(detail: str) -> str | None:
+    """Le site à la porte duquel une action a été refusée, lu dans le message de Bornes.refus(). None : autre message,
+    ou une adresse qui n'est pas celle d'un site (un fichier, un script)."""
+    trouve = _REFUS.match(detail or "")
+    nom = site(trouve.group(1)) if trouve else ""
+    return nom if _HOTE.fullmatch(nom) else None
 
 
 @dataclass

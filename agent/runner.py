@@ -108,7 +108,10 @@ class RunResult:
     postman_env_path: Path | None = None  # son environnement ({{baseUrl}}, variables secrètes vides)
     regards: list | None = None  # numéros des étapes où Oracle a regardé l'écran : une capture est partie à l'IA
     oracle: str = ""  # le modèle qui a regardé, par exemple « claude (claude-sonnet-5-6) »
-    solutions: list | None = None  # ce que l'agent a réglé lui-même avant ce test (session manquante enregistrée d'abord)
+    solutions: list | None = None  # ce qui a été réglé avant ce test : session enregistrée d'abord, solution appliquée
+    panne: str | None = None  # interruption « modele » : cle, credit, modele_inconnu, reseau, delai, surcharge ou autre
+    reglages: dict | None = None  # avec quoi le test a été lancé : max_steps, pause_s, headed, use_memory, oracle
+    proposees: list | None = None  # solutions proposées après un blocage ou un échec (solutions.py)
 
     @property
     def checks(self) -> list[Step]:
@@ -199,6 +202,7 @@ class Agent:
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
         self.interruption: str | None = None
+        self.panne: str | None = None
         self.case: TestCase | None = None  # le cas en cours, avec la valeur de {unique} de cette exécution
 
     def _emit(self, kind: str, **data) -> None:
@@ -392,7 +396,7 @@ class Agent:
         return "PASS", MEMORY_SUMMARY, None
 
     def run(self, page: Page, case: TestCase, out_dir: Path) -> RunResult:
-        self.model_calls, self.page, self._closed_shadows, self.interruption = 0, page, 0, None
+        self.model_calls, self.page, self._closed_shadows, self.interruption, self.panne = 0, page, 0, None, None
         self._regards, self._oeil = [], None
         # {unique} : une valeur propre à cette exécution. Le modèle lit le cas avec cette valeur (model_case) ;
         # la mémoire et les tests générés, eux, gardent {unique} (case reste le cas tel qu'il est écrit).
@@ -447,6 +451,7 @@ class Agent:
                 else:
                     status, summary = "BLOQUE", f"Le modèle n'a pas pu répondre : {exc}"
                     self.interruption = interruption_of(exc)
+                    self.panne = exc.genre if self.interruption == "modele" else None  # ce qui a manqué (solutions.py)
                 break
 
             temps = self._temps(debut, lu, time.monotonic())
@@ -504,6 +509,7 @@ class Agent:
             coffre=self.coffre,
             unique=self.unique,
             interruption=self.interruption,
+            panne=self.panne,
             conclusion=conclusion,
             regards=list(self._regards),
             oracle=_oracle.libelle(self._oeil) if self._regards and self._oeil is not None else "",

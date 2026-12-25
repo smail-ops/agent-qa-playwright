@@ -28,6 +28,7 @@ from .report import write_report
 from .report_html import write_report_html
 from .resultat import write_result
 from .runner import Agent, RunResult
+from .solutions import proposer
 from .testcase import TestCase
 
 VIEWPORT = DESKTOP_VIEWPORT
@@ -90,6 +91,8 @@ def run_case(
     block_ads: bool = True,
     oracle: bool = True,
     solutions: tuple | list = (),
+    deja: tuple | list = (),
+    moteurs: tuple | list = (),
 ) -> RunResult:
     """Lance le navigateur, exécute le cas de test, puis écrit le rapport et les tests générés.
 
@@ -100,6 +103,8 @@ def run_case(
     (« Enregistrer la session : ») est écrite dans sessions_dir si le test réussit.
     oracle : l'agent de vision regarde l'écran quand un résultat se vérifie à l'œil (False : aucune capture ne part à l'IA).
     solutions : ce qui a été réglé avant ce test pour qu'il puisse se jouer ; le rapport en garde la trace.
+    deja : les solutions déjà appliquées dans cette suite de relances (elles ne sont pas proposées deux fois) ;
+    moteurs : ceux qui ont une clé d'API, pour proposer « relancer avec l'autre moteur » (voir solutions.py).
     """
     navigateur, appareil = choisir(navigateur, appareil)
     blocked = missing_session(case, sessions_dir)
@@ -129,6 +134,8 @@ def run_case(
             result.api_calls = list(recorder.calls)
             result.ads_blocked = blocker.count if blocker is not None else 0
             result.solutions = list(solutions)
+            result.reglages = {"max_steps": max_steps, "pause_s": pause_s, "headed": headed, "use_memory": memory is not None,
+                               "oracle": oracle}
             if case.save_session and result.status == "PASS":  # pour les cas qui commencent connectés
                 path = session_file(case.save_session, sessions_dir)
                 try:
@@ -149,6 +156,7 @@ def run_case(
             on_event("analysis", {})
         diagnosis, missing = diagnose(result, provider)
         write_anomaly(result, diagnosis, missing)
+    result.proposees = proposer(result, deja=deja, moteurs=moteurs)  # après le diagnostic : son conseil en fait partie
     write_report(result)
     write_report_html(result)
     write_result(result)  # resultat.json : le même bilan, lisible par un programme (Alfred, intégration continue)

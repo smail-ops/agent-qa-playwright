@@ -77,7 +77,9 @@ def summary(run: RunResult) -> dict:
         "navigateur": run.navigateur,
         "appareil": run.appareil,
         "valeur_unique": run.unique,
-        "solutions": list(getattr(run, "solutions", None) or []),  # ce que l'agent a réglé lui-même avant ce test
+        "solutions": list(getattr(run, "solutions", None) or []),  # ce qui a été réglé ou appliqué avant ce test
+        # Après un blocage ou un échec : ce qui a coincé et ce qui est proposé (solutions.py)
+        "solutions_proposees": [solution.to_dict() for solution in getattr(run, "proposees", None) or []],
         "interruption": run.interruption,  # quota_jour, quota, modele, refus, arret, session : à relancer, pas un verdict
         "verifications_reussies": sum(1 for step in run.checks if step.result.check),
         "verifications_echouees": [step.result.detail for step in run.checks if step.result.check is False],

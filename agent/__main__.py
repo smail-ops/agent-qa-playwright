@@ -21,8 +21,9 @@ from dotenv import load_dotenv
 from .anomalie import NATURES
 from .execution import memory_for, new_out_dir, run_case
 from .navigateur import NavigateurAbsent, choisir
-from .providers import ProviderError, make_provider
+from .providers import ProviderError, make_provider, moteurs_prets
 from .report import STATUS_LABELS, oracle_label
+from .solutions import commande, phrase
 from .testcase import TestCase, load_test_case
 from .user_stories import feature_cases
 
@@ -121,12 +122,14 @@ def main(argv: list[str] | None = None) -> int:
     elif os.getenv("AGENT_VISION", "").strip().lower() in ("1", "true", "oui"):
         print(f"Note        : le réglage AGENT_VISION n'a plus d'effet (tu peux retirer sa ligne du fichier .env). {suite}")
     codes = []
+    arguments = list(sys.argv[1:] if argv is None else argv)  # pour écrire la commande qui applique une solution
     try:
         for index, case in enumerate(cases, 1):
             if len(cases) > 1:
                 print(f"\n--- Scénario {index} sur {len(cases)} ---")
             provider = make_provider(provider_name, model=args.model, scenario=args.scenario)  # un faux modèle neuf par scénario
-            codes.append(run_one(case, provider, args, pause, navigateur, appareil))
+            seul = arguments + (["--numero", str(index)] if len(cases) > 1 else [])  # relancer ce scénario, pas tout le fichier
+            codes.append(run_one(case, provider, args, pause, navigateur, appareil, seul))
     except NavigateurAbsent as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 3
@@ -137,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, navigateur: str = "chromium",
-            appareil: str | None = None) -> int:
+            appareil: str | None = None, arguments: list[str] | None = None) -> int:
     print(f"Cas de test : {case.title}")
     print(f"Modèle      : {provider.name} ({provider.model})")
     memory = None if args.sans_memoire else memory_for(provider)
@@ -145,7 +148,7 @@ def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, na
         print("Oracle      : interdit pour ce test, aucune capture d'écran ne part à l'IA")
     result = run_case(case, provider, new_out_dir(args.out, case), headed=args.headed, max_steps=args.max_steps,
                       pause_s=pause, on_event=show_events, memory=memory, navigateur=navigateur,
-                      appareil=appareil, oracle=not args.sans_oracle)
+                      appareil=appareil, oracle=not args.sans_oracle, moteurs=moteurs_prets())
     if result.regards:
         print(f"Oracle      : {oracle_label(result)}")
 
@@ -169,7 +172,20 @@ def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, na
     if result.anomaly_path is not None:
         avis = f" (avis de l'IA : {NATURES[result.diagnosis['nature']].lower()})" if result.diagnosis else ""
         print(f"Anomalie    : {result.anomaly_html_path} (à ouvrir dans un navigateur ; en Markdown : {result.anomaly_path.name}){avis}")
+    afficher_solutions(result, arguments)
     return EXIT_CODES.get(result.status, 2)
+
+
+def afficher_solutions(result, arguments: list[str] | None) -> None:
+    """Après un blocage ou un échec : ce qui a coincé, ce qui est proposé, et la commande qui l'applique (solutions.py)."""
+    for solution in result.proposees or []:
+        avis = "(avis de l'IA) " if solution.source == "ia" else ""
+        constat = f"{phrase(solution.constat)} " if solution.constat else ""
+        print(f"Solution    : {avis}{constat}{phrase(solution.proposition)}")
+        if solution.applicable and arguments is not None:
+            print(f"              {commande(arguments, solution.relance)}")
+        elif solution.a_copier:
+            print(f"              {solution.a_copier}")
 
 
 if __name__ == "__main__":

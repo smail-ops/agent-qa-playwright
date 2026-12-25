@@ -42,7 +42,30 @@ RETRY_CODES = {500, 502, 503, 529}  # serveur surchargé : on réessaie après u
 
 
 class ProviderError(RuntimeError):
-    """Erreur côté API (clé absente, quota, réponse inattendue...)."""
+    """Erreur côté API (clé absente, quota, réponse inattendue...).
+
+    genre : ce qui a manqué, pour proposer une solution au testeur (solutions.py) : cle, credit, modele_inconnu,
+    reseau, delai, surcharge, ou autre.
+    """
+
+    genre = "autre"
+
+    def __init__(self, *args, genre: str | None = None):
+        super().__init__(*args)
+        if genre:
+            self.genre = genre
+
+
+def genre_http(code: int, detail: str) -> str:
+    """Le genre d'une erreur HTTP de l'API. Gemini répond 400 pour une clé invalide, Claude 400 pour un crédit épuisé."""
+    texte = detail.lower()
+    if code in (401, 403) or "api key not valid" in texte or "api_key_invalid" in texte:
+        return "cle"
+    if code == 402 or "credit balance" in texte:
+        return "credit"
+    if code == 404:
+        return "modele_inconnu"
+    return "surcharge" if code >= 500 else "autre"
 
 
 class RefusalError(ProviderError):
@@ -176,20 +199,21 @@ def post_json(url: str, headers: dict, payload: dict, timeout: float = 180, retr
             if exc.code in RETRY_CODES and attempt < retries:
                 time.sleep(5 * 2**attempt)  # 5 s, puis 10 s, puis 20 s
                 continue
-            raise ProviderError(f"Erreur API {exc.code} : {detail[:500]}") from exc
+            raise ProviderError(f"Erreur API {exc.code} : {detail[:500]}", genre=genre_http(exc.code, detail)) from exc
         except urllib.error.URLError as exc:
             if attempt < retries:
                 time.sleep(3)
                 continue
-            raise ProviderError(f"Connexion impossible à l'API : {exc.reason}") from exc
+            raise ProviderError(f"Connexion impossible à l'API : {exc.reason}", genre="reseau") from exc
         except TimeoutError as exc:  # réponse trop longue à venir : ne pas relancer une requête déjà facturée
-            raise ProviderError(f"L'API n'a pas répondu en {timeout:.0f} s. Réessaie, ou choisis un modèle plus rapide.") from exc
+            raise ProviderError(f"L'API n'a pas répondu en {timeout:.0f} s. Réessaie, ou choisis un modèle plus rapide.",
+                                genre="delai") from exc
         except (OSError, http.client.HTTPException, ValueError) as exc:  # connexion coupée pendant la réponse
             if attempt < retries:
                 time.sleep(3)
                 continue
             raise ProviderError(f"La connexion à l'API a été coupée avant la fin de la réponse ({type(exc).__name__}). "
-                                "Vérifie le réseau.") from exc
+                                "Vérifie le réseau.", genre="reseau") from exc
     raise ProviderError("Nombre maximal de tentatives atteint")
 
 
@@ -338,6 +362,11 @@ class ScriptedProvider:
         if step.get("error") == "rate_limit":
             raise RateLimitError("quota simulé", step.get("retry_after"), step.get("daily", False))
         return step["raw"] if "raw" in step else json.dumps(step, ensure_ascii=False)
+
+
+def moteurs_prets() -> list[str]:
+    """Les moteurs dont la clé d'API est connue (fichier .env) : seule sa présence est regardée."""
+    return [nom for nom, cle in (("gemini", "GEMINI_API_KEY"), ("claude", "ANTHROPIC_API_KEY")) if os.getenv(cle)]
 
 
 def make_provider(name: str, model: str | None = None, scenario: str | None = None) -> Provider:

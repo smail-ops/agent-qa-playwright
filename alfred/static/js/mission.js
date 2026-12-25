@@ -15,13 +15,19 @@ export function reglagesMission() {
            navigateur: $("option-navigateur").value, appareil: $("option-appareil").value };
 }
 
-export async function lancer() {
+export async function lancer() { return partir({}); }
+
+// « Appliquer » sous le verdict : le même cas repart, avec le réglage que la solution change.
+// choix : { mission, code }, les deux repères de la solution ; le serveur retrouve le reste.
+export async function appliquerSolution(choix) { return partir({ solution: choix }); }
+
+async function partir(plus) {
   if (!peutLancer()) {
     if (etat.mission && !etat.mission.fini) annoncer("Une mission est déjà en cours.");
     else annoncer(raisonBlocage(), { important: true });
     return;
   }
-  const corps = reglagesMission();
+  const corps = { ...reglagesMission(), ...plus };
   if (etat.selection.custom) corps.markdown = $("editeur-texte").value;
   else {
     corps.case = etat.selection.id;

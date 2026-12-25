@@ -20,6 +20,7 @@ Tout le détail est ici. Pour l'essentiel, le [README](../README.md) suffit.
 - [Le bandeau de cookies et les publicités](#le-bandeau-de-cookies-et-les-publicités)
 - [La mémoire des parcours](#la-mémoire-des-parcours)
 - [La fiche d'anomalie](#la-fiche-danomalie)
+- [Les solutions en cas de pépin](#les-solutions-en-cas-de-pépin)
 - [Smoke test d'un site](#smoke-test-dun-site)
 - [Audit d'un site](#audit-dun-site)
 - [Test de stabilité d'un cas](#test-de-stabilité-dun-cas)
@@ -42,7 +43,7 @@ On lui donne l'adresse d'un site, ou un cas de test écrit en français comme da
 | **Concevoir** | À partir d'une URL, il analyse le site et propose des **user stories** avec leurs critères d'acceptation en **Gherkin**, puis les **cas de test** d'une user story. |
 | **Exécuter** | Il exécute un cas de test, en Markdown ou en Gherkin, avec six familles de vérifications (texte, URL, ordre, nombre, valeur d'un champ ou son format, état d'un bouton ou d'une case). Il entre dans les **iframes** et les **composants web (Shadow DOM)**, même fermés, manie les **listes déroulantes maison**, répond aux **fenêtres JavaScript**, accepte le **bandeau de cookies** (même dans un cadre), bloque les **publicités** plein écran et **attend** un chargement lent. Il tape des **touches du clavier**, **survole**, **double-clique**, fait un **clic droit**, **fait défiler** la page, suit un **nouvel onglet**, **joint un fichier** et **glisse-dépose**. Il teste avec **Chromium, Firefox ou WebKit**, et sur un **téléphone émulé**. **Oracle**, un second agent IA, regarde l'écran quand un résultat se vérifie à l'œil, données personnelles cachées. |
 | **Industrialiser** | Chaque exécution génère un test **pytest-playwright** (éléments désignés comme le recommande Playwright, par leur rôle et leur nom), un test **Robot Framework** (SeleniumLibrary), un **scénario Gherkin** exécutable et, si la page appelle son API, une **collection Postman** que **Newman** rejoue. Une **donnée unique** à chaque exécution (`{unique}`) et une **session réutilisée** évitent de recréer un compte ou de se reconnecter. Un parcours réussi est **mémorisé** et rejoué sans IA ; si le site change, l'IA répare le parcours (**auto-réparation**). Les cas de test s'importent dans **Squash TM**. |
-| **Analyser** | Quand un test échoue, il rédige la **fiche d'anomalie** (étapes pour reproduire, résultat obtenu et attendu, capture), avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique, le diagnostic s'appuie sur la **documentation officielle** de Playwright, liens à l'appui. |
+| **Analyser** | Quand un test échoue, il rédige la **fiche d'anomalie** (étapes pour reproduire, résultat obtenu et attendu, capture), avec un diagnostic de l'IA présenté comme un avis à confirmer. Sur une erreur technique, le diagnostic s'appuie sur la **documentation officielle** de Playwright, liens à l'appui. Quand un test reste bloqué, il dit ce qui a coincé et **propose une solution**, à appliquer d'un clic (voir [Les solutions en cas de pépin](#les-solutions-en-cas-de-pépin)). |
 | **Piloter** | **Alfred**, une interface vocale, commente la mission en direct et répond aux questions : « pourquoi le dernier test a échoué ? », « refais le test de connexion sur le site de recette », « relance les tests en échec », « comment gère-t-on une iframe avec Robot Framework ? » (réponse tirée de la documentation officielle, avec le lien). |
 | **Décider** | Un **point pour le chef de projet** : un feu vert, orange ou rouge calculé sans IA à partir des derniers résultats, avec les questions à poser au PO, ce qu'il faut traiter avant de livrer, les cas non testés, les régressions et l'état de chaque exigence. Un message prêt à coller dans un mail l'accompagne. |
 | **Se mesurer** | Une **campagne terrain** de 20 cas sur cinq sites d'entraînement, avec un verdict attendu pour chacun, lancée en **une commande** qui reprend où elle s'était arrêtée quand le quota du jour est épuisé, et un **bilan** qui compte les verdicts justes, les faux PASS, les faux FAIL, les appels au modèle et la durée. |
@@ -809,6 +810,48 @@ Quand l'échec vient d'une erreur technique de Playwright (« Timeout 5000ms exc
 
 Un délai dépassé ne dit pas pourquoi. Le programme ajoute donc la cause que Playwright a notée dans son journal : l'élément est désactivé, n'est pas visible, bouge encore, ou un autre élément reçoit le clic à sa place, et lequel. Le modèle la lit dans l'historique et peut changer d'approche ; le rapport et la fiche d'anomalie la reprennent.
 
+## Les solutions en cas de pépin
+
+Un test bloqué ne laisse plus le testeur chercher quel réglage changer. À la fin d'une mission bloquée ou en échec, Alfred dit ce qui a coincé et ce qu'il propose : dans Alfred, c'est l'encadré « Ce que je propose », sous le verdict ; en ligne de commande, les lignes « Solution » ; dans le rapport, la partie « Solutions proposées ».
+
+Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** :
+
+| Pépin | Ce qu'Alfred propose | Bouton « Appliquer » |
+|---|---|---|
+| Nombre maximal d'actions atteint | relancer avec le double (80 au plus) | oui |
+| Quota du jour épuisé, ou demande déclinée par le modèle | relancer avec l'autre moteur, s'il a une clé | oui |
+| Quota par minute resté dépassé malgré les pauses | relancer : l'agent patiente de nouveau si le quota le demande | oui |
+| Le modèle n'a pas répondu : réseau coupé, délai, service surchargé | relancer ; l'autre moteur aussi, sauf quand c'est le réseau qui manque | oui |
+| Clé refusée, crédit épuisé, modèle inconnu | la ligne du fichier `.env` à vérifier, le compte à recharger, le modèle à changer ; l'autre moteur, s'il a une clé | pour l'autre moteur |
+| Plusieurs actions échouent de suite | relancer sans la mémoire (si le parcours en venait), avec une pause de 2 secondes, ou en montrant la fenêtre du navigateur | oui |
+| Le modèle répond plusieurs fois dans une forme illisible | relancer avec l'autre moteur, ou changer de modèle | pour l'autre moteur |
+| Oracle interdit alors qu'un résultat se vérifie à l'œil | relancer avec Oracle | oui |
+| Saisie ou adresse refusée hors du terrain du cas | la ligne exacte à ajouter au cas | non, à copier |
+| PASS conclu sans aucune vérification | relancer ; ou écrire un résultat attendu, si le cas n'en a pas | selon le cas |
+| Session introuvable | lancer d'abord le cas qui l'enregistre. Alfred le fait seul quand il le trouve (voir [Données uniques et sessions](#données-uniques-et-sessions)) | non |
+| Navigateur absent | la commande `python -m playwright install` qui l'installe | non, à copier |
+
+Pour le reste, l'encadré reprend le conseil du diagnostic de l'IA, déjà rédigé pour la fiche d'anomalie, avec l'étiquette « Avis de l'IA ». Cela ne coûte aucun appel de plus. Et quand rien n'est reconnu et qu'il n'y a pas d'avis, Alfred propose au moins de relancer en montrant la fenêtre du navigateur, pour voir où l'agent bute.
+
+« Appliquer » relance le même cas avec un seul réglage changé. En ligne de commande, la commande qui fait la même chose est écrite sous la solution :
+
+```text
+Solution    : Le test s'est arrêté à la limite de 20 actions, sans avoir conclu. Relancer avec 40 actions.
+              python -m agent cas_de_test/CT-11_commande_complete.md --max-steps 40
+```
+
+Les garde-fous, tenus par le code :
+
+- **Alfred propose, le testeur applique.** Rien ne se relance tout seul. La seule solution qu'Alfred applique sans demander reste la session manquante, qui ne joue que des cas du dossier du testeur.
+- **Une solution ne joue qu'une fois.** Dans une suite de relances, celle qui a déjà été appliquée n'est pas reproposée : après « relancer avec 40 actions », Alfred ne propose pas 80, il dit de revoir le cas.
+- **Une solution ne change qu'un réglage de la relance** : le nombre d'actions, la pause, la fenêtre, la mémoire, Oracle ou le moteur. Elle ne modifie ni le cas de test, ni le fichier `.env`.
+- **Le terrain du cas ne s'élargit pas d'un clic.** Pour un site refusé, Alfred donne la ligne à copier : l'ajouter au cas reste un geste du testeur (voir [Les garde-fous](#les-garde-fous)).
+- **La page ne choisit pas les réglages.** Elle renvoie deux repères, la mission et le code de la solution. Le serveur vérifie que cette solution a bien été proposée pour cette mission et pour ce cas, et applique les réglages qu'il a gardés.
+- **Le rapport garde la trace** : la ligne « Solution appliquée » dit ce qui a été appliqué, et le pépin d'avant.
+- Les mots de passe du cas restent cachés dans une solution, comme dans le rapport.
+
+Au milieu d'une série (test de stabilité, relance des tests en échec, chasse de Batrang), Alfred ne propose rien : les passages s'enchaînent tout seuls. Le rapport de chaque passage, lui, liste ses solutions. Le fichier `resultat.json` les porte aussi (`solutions_proposees`), pour un outil d'intégration continue.
+
 ## Smoke test d'un site
 
 Dans Alfred, le bouton « Smoke test d'un site » vérifie rapidement qu'un site se charge bien : la page de départ et ses liens internes, jusqu'au nombre de pages choisi (25 par défaut). Pour chaque page : code HTTP, temps de chargement, erreurs JavaScript, éléments en échec (images, scripts, feuilles de style). Alfred ne modifie rien sur le site.
@@ -1074,6 +1117,7 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `agent/anomalie.py` | fiche d'anomalie et diagnostic de l'échec par le modèle |
 | `agent/batrang.py` | Batrang, le chasseur de bugs : variantes écrites par une seconde IA, relues par le programme, jouées par l'agent ; page de la chasse et commande |
 | `agent/oracle.py` | Oracle, l'agent de vision : sa consigne, sa réponse contrôlée (conforme, constat), le choix de son modèle, ses garde-fous |
+| `agent/solutions.py` | solutions en cas de pépin : les pépins reconnus par le programme, ce qu'il propose pour chacun, la commande qui l'applique |
 | `agent/documentation.py` | recherche dans la documentation officielle de Playwright, Selenium, Robot Framework, Postman, Appium et pytest-bdd : pages choisies, lecture, extraits, sources citées |
 | `agent/execution.py` | exécution complète d'un cas de test, commune à la ligne de commande et à Alfred |
 | `agent/report.py` | rapport Markdown |
@@ -1118,6 +1162,8 @@ Deux autres jobs complètent la vérification : la collection Postman de la dém
 | `Alfred.app` | Alfred en application macOS : serveur en arrière-plan, fenêtre dédiée, arrêt automatique |
 
 ## Dépannage
+
+Pour un test qui se bloque, Alfred propose lui-même la solution, sous le verdict (voir [Les solutions en cas de pépin](#les-solutions-en-cas-de-pépin)). Ce tableau sert pour ce qui arrive avant ou autour d'un test.
 
 | Message | Solution |
 |---|---|
@@ -1188,6 +1234,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.14** : les solutions en cas de pépin. À la fin d'une mission bloquée ou en échec, Alfred dit ce qui a coincé et ce qu'il propose, avec un bouton « Appliquer » quand un réglage de la relance suffit (voir [Les solutions en cas de pépin](#les-solutions-en-cas-de-pépin)).
 
 **Nouveau en version 0.13** : Oracle est le seul œil. La vision (une capture envoyée au pilote à chaque tour, ou jointe à l'analyse d'un site) est retirée, avec sa case, l'option `--vision` et le réglage `AGENT_VISION`. La fiche d'anomalie existe en page, et les fenêtres des fichiers générés donnent leur mode d'emploi et la commande qui les lance.
 

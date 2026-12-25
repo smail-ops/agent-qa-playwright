@@ -155,6 +155,19 @@ body[data-etat="attente"] .anneau-rotatif { animation: respiration 2.4s ease-in-
 .verdict-mot { font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--etat); letter-spacing: .02em; }
 .verdict-resume { font-size: 15px; }
 .verdict-chiffres { font-size: 13px; color: var(--brume); }
+/* Ce qu'Alfred propose après un blocage, un échec ou une panne */
+.solutions { display: grid; gap: 8px; margin-top: 4px; padding: 12px 14px; border: 1px solid var(--trait-fort); border-radius: 4px; background: var(--holo-voile); }
+.solutions-titre { font-family: var(--instrument); font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--holo); }
+.solution { display: grid; gap: 6px; justify-items: start; }
+.solution + .solution { padding-top: 10px; border-top: 1px solid var(--trait); }
+.solution-constat { font-size: 13.5px; line-height: 1.45; color: var(--brume); }
+.solution-proposition { font-size: 14.5px; line-height: 1.45; color: var(--ivoire); }
+.solution-source { font-family: var(--instrument); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ambre); }
+.solution-copie { font-family: var(--code); font-size: 13px; padding: 6px 9px; border: 1px solid var(--trait); border-radius: 3px; background: var(--abysse); color: var(--glace); overflow-wrap: anywhere; user-select: all; }
+.bouton-solution { background: none; border: 1px solid var(--trait-fort); border-radius: 3px; padding: 7px 14px; font-size: 14px; }
+.bouton-solution:hover { background: var(--holo-voile); border-color: var(--holo); }
+.bouton-solution.appliquer { border-color: var(--holo); color: var(--holo); font-weight: 600; }
+.bouton-solution.appliquer:hover { background: var(--holo); color: var(--abysse); }
 .verdict-fichiers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .bouton-fichier { background: none; border: 1px solid var(--trait-fort); border-radius: 3px; padding: 7px 12px; font-size: 14px; }
 .bouton-fichier:hover { background: var(--holo-voile); border-color: var(--holo); }

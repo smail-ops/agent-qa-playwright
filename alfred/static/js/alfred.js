@@ -5,7 +5,7 @@ import { annoncer, Ecoute, enregistrerMaitre, Parole, saluerAuPremierGeste, salu
 import { Cadran, changerEtat } from "./cadran.js";
 import { chargerCas, ouvrirEditeur } from "./cas.js";
 import { ajusterMoteur, Modele } from "./moteur.js";
-import { arreter, choisirAppareil, lancer, testerStabilite } from "./mission.js";
+import { appliquerSolution, arreter, choisirAppareil, lancer, testerStabilite } from "./mission.js";
 import { accueil, suivre } from "./journal.js";
 import { comprendre, executer } from "./commandes.js";
 import { converser, executerAction } from "./conversation.js";
@@ -22,6 +22,7 @@ import { Adresses } from "./adresses.js";
 // --- Démarrage ----------------------------------------------------------------------
 function brancher() {
   $("bouton-lancer").addEventListener("click", lancer);
+  document.addEventListener("alfred:solution", (e) => appliquerSolution(e.detail));  // bouton « Appliquer » d'une solution
   $("bouton-arret").addEventListener("click", arreter);
   $("bouton-ecrire").addEventListener("click", () => ouvrirEditeur());
   $("dialogue").addEventListener("submit", (e) => {

@@ -25,6 +25,8 @@ Quand un test échoue, il rédige la fiche d'anomalie. Et tu peux lui parler : �
 
 Il règle ses problèmes lui-même. Un résultat qui ne se vérifie qu'à l'œil (une image cassée, une couleur) ? Il le fait regarder par **Oracle**, son second agent IA, au lieu de s'arrêter sur « je ne vois pas l'écran ». Un cas qui reprend une session pas encore enregistrée ? Il lance d'abord le cas qui l'enregistre.
 
+Et quand un test se bloque (trop d'actions, quota épuisé, réseau coupé, clic qui échoue), il dit ce qui a coincé et **propose une solution**. Tu cliques sur « Appliquer », il relance avec le bon réglage.
+
 ## Essaie-le en 5 minutes, sans clé d'API
 
 Il te faut Python 3.10 ou plus.

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from .anomalie import GRAVITES, NATURES
 from .report import memory_note, oracle_label
 from .resultat import etapes, read_results
+from .solutions import phrase
 from .smoke import META_SECURITE, PASSAGE, STYLE_RAPPORT, carre
 
 if TYPE_CHECKING:
@@ -164,6 +165,13 @@ def build_report_html(run: RunResult) -> str:
              f'<p><span class="verdict {classe}">{e(mot)}</span> {e(cache(run.summary or "Aucune conclusion."))}</p>']
     if memory_note(run):
         corps.append(f'<p class="meta">{e(memory_note(run))}</p>')
+    proposees = getattr(run, "proposees", None) or []
+    if proposees:  # ce qui a coincé, et ce qui est proposé (solutions.py)
+        corps.append('<h3>Solutions proposées</h3><ul class="solutions">' + "".join(
+            "<li>" + ("<i>Avis de l'IA.</i> " if solution.source == "ia" else "")
+            + (f"{e(phrase(solution.constat))} " if solution.constat else "") + f"<b>{e(phrase(solution.proposition))}</b>"
+            + (f" À copier : <code>{e(solution.a_copier)}</code>" if solution.a_copier else "") + "</li>"
+            for solution in proposees) + "</ul>")
     if run.anomaly_path is not None:
         corps.append("<h3>Analyse de l'échec</h3><ul>")
         if run.diagnosis:

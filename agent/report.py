@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from . import postman
 from .actions import STATE_LABELS, key_label
 from .anomalie import GRAVITES, NATURES
+from .solutions import phrase
 
 if TYPE_CHECKING:
     from .runner import RunResult, Step
@@ -115,6 +116,20 @@ def _outcome(step: Step) -> str:
     return "OK"
 
 
+def _solutions(run: RunResult) -> list[str]:
+    """Après un blocage ou un échec : ce qui a coincé et ce qui est proposé (solutions.py)."""
+    proposees = getattr(run, "proposees", None) or []
+    if not proposees:
+        return []
+    lines = ["## Solutions proposées", ""]
+    for solution in proposees:
+        avis = "Avis de l'IA : " if solution.source == "ia" else ""
+        constat = f"{phrase(solution.constat)} " if solution.constat else ""
+        copie = f" À copier : `{solution.a_copier}`" if solution.a_copier else ""
+        lines.append(f"- {avis}{constat}**{phrase(solution.proposition)}**{copie}")
+    return lines + [""]
+
+
 def build_report(run: RunResult) -> str:
     lines = [
         f"# Rapport : {run.case.title}",
@@ -154,6 +169,7 @@ def build_report(run: RunResult) -> str:
         "",
         f"**Conclusion :** {run.summary or 'aucune'}",
         "",
+        *_solutions(run),
         "## Étapes",
         "",
         "| N° | Action | Cible | Résultat | Raison donnée par l'agent | Capture |",

@@ -45,6 +45,7 @@ import socket
 import sys
 import threading
 import time
+from dataclasses import replace
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -74,6 +75,7 @@ from agent.providers import (
     make_provider,
 )
 from agent.resultat import read_results
+from agent.solutions import MAX_ACTIONS
 from agent.testcase import TestCase, parse_test_case, slugify
 from agent.user_stories import UserStory, feature_cases, story_from_dict
 
@@ -97,6 +99,9 @@ MISSION_ID = r"[\w.-]+"
 CASE_CODE = re.compile(r"\s*([A-Z]{2,}-\d+)\b")
 MAX_BODY = 200_000  # octets
 MAX_PAUSE = 30.0  # secondes
+# Une solution appliquée (agent/solutions.py) change un réglage de la relance : son nom là-bas, puis dans la demande de la page.
+# Le nombre d'actions n'y est pas : la page n'a pas ce réglage, il va droit dans les options de la mission.
+SURCHARGES = {"provider": "provider", "pause_s": "pause", "use_memory": "memoire", "headed": "headed", "oracle": "oracle"}
 TEXT = "text/plain; charset=utf-8"
 MISSION_FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".md": TEXT, ".py": TEXT, ".robot": TEXT, ".feature": TEXT,
                       ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8"}
@@ -487,8 +492,15 @@ class AlfredHandler(BaseHTTPRequestHandler):
             case, scenario = self._case_from(body)
             if body.get("url"):  # champ « Site à tester » : même cas, autre adresse
                 case = case.with_url(str(body["url"]))
+            # « Appliquer » une solution proposée à la fin d'une mission : ses réglages priment sur ceux de la page
+            solution, origine = self._solution(body, case)
+            if solution is not None:
+                body = {**body, **{cle: solution.relance[nom] for nom, cle in SURCHARGES.items() if nom in solution.relance}}
             provider = self._provider_from(body.get("provider", "gemini"), scenario)
             options = self._options(body)
+            if solution is not None:
+                actions = min(int(solution.relance.get("max_steps") or 0), MAX_ACTIONS) or None
+                options = replace(options, max_steps=actions, chaine=(*origine.chaine, solution))
             # Le cas reprend une session qui n'est pas encore enregistrée : Alfred joue d'abord le cas qui l'enregistre
             prealable = None if body.get("url") else self._prealable(case, str(body.get("provider") or "gemini"))
             if prealable is not None:
@@ -498,16 +510,42 @@ class AlfredHandler(BaseHTTPRequestHandler):
                 mission = self.server.missions.start(case, provider, headed=options.headed, pause_s=options.pause_s,
                                                      use_memory=options.use_memory,
                                                      navigateur=options.navigateur, appareil=options.appareil,
-                                                     oracle=options.oracle)
+                                                     oracle=options.oracle, max_steps=options.max_steps, chaine=options.chaine)
+            if solution is not None:
+                origine.appliquees.add(solution.code)  # la relance est partie : cette solution ne jouera pas deux fois
         except MissionBusy as exc:
             return self._json(409, {"error": str(exc)})
         except (ValueError, TypeError, ProviderError) as exc:
             return self._json(400, {"error": str(exc)})
         reponse = {"id": mission.id, "events": f"/api/missions/{mission.id}/events"}
+        if solution is not None:
+            reponse["appliquee"], reponse["say"] = solution.to_dict(), narration.solution_speech(solution)
         if prealable is not None:
             reponse["solution"] = {"session": case.session, "prealable": prealable[0].title, "demande": case.title}
             reponse["say"] = narration.prerequisite_speech(case.session, prealable[0].title, case.title)
         self._json(201, reponse)
+
+    def _solution(self, body: dict, case: TestCase):
+        """La solution que le testeur applique, et la mission qui la proposait. (None, None) : une mission ordinaire.
+
+        La page ne renvoie que deux repères : la mission et le code de la solution. Les réglages de la relance sont
+        ceux que le serveur a gardés : rien de ce que la page écrirait à leur place n'est lu.
+        """
+        demande = body.get("solution")
+        if demande is None:
+            return None, None
+        origine = self.server.missions.missions.get(str(demande.get("mission"))) if isinstance(demande, dict) else None
+        if origine is None:
+            raise ValueError("Cette solution n'est plus disponible : relancez la mission pour en avoir de nouvelles.")
+        code = demande.get("code") if isinstance(demande.get("code"), str) else ""
+        if code in origine.appliquees:
+            raise ValueError("Cette solution a déjà été appliquée.")
+        solution = next((proposee for proposee in origine.proposees if proposee.code == code and proposee.applicable), None)
+        if solution is None:
+            raise ValueError("Cette solution n'est pas proposée pour cette mission.")
+        if origine.case.title != case.title:
+            raise ValueError(f"Cette solution vaut pour {origine.case.title} : choisissez ce cas pour l'appliquer.")
+        return solution, origine
 
     def _prealable(self, case: TestCase, name: str):
         """Le cas du dossier qui enregistre la session que ce cas reprend, si elle manque : (cas, modèle), sinon None.
