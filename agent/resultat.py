@@ -80,7 +80,7 @@ def summary(run: RunResult) -> dict:
         "solutions": list(getattr(run, "solutions", None) or []),  # ce qui a été réglé ou appliqué avant ce test
         # Après un blocage ou un échec : ce qui a coincé et ce qui est proposé (solutions.py)
         "solutions_proposees": [solution.to_dict() for solution in getattr(run, "proposees", None) or []],
-        "interruption": run.interruption,  # quota_jour, quota, modele, refus, arret, session : à relancer, pas un verdict
+        "interruption": run.interruption,  # quota_jour, quota, modele, refus, arret, session, site : à relancer, pas un verdict
         "verifications_reussies": sum(1 for step in run.checks if step.result.check),
         "verifications_echouees": [step.result.detail for step in run.checks if step.result.check is False],
         "diagnostic": run.diagnosis,

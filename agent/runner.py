@@ -33,7 +33,7 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from . import cookies
+from . import cookies, site
 from .actions import Action, parse_action
 from .bornes import Bornes
 from .coffre import Coffre
@@ -97,7 +97,7 @@ class RunResult:
     coffre: Coffre | None = None  # mots de passe du cas : les étapes ne gardent que leur repère
     secrets: dict | None = None  # repère -> variable du fichier .env, pour les tests générés
     unique: str | None = None  # valeur de {unique} pour cette exécution (voir donnees.py)
-    interruption: str | None = None  # quota_jour, quota, modele, refus, arret ou session : l'exécution n'a pas pu conclure
+    interruption: str | None = None  # quota_jour, quota, modele, refus, arret, session ou site : l'exécution n'a pas pu conclure
     navigateur: str = "chromium"  # chromium, firefox ou webkit
     appareil: str | None = None  # téléphone ou tablette émulé, par exemple « iPhone 15 »
     session_saved: Path | None = None  # fichier de la session enregistrée (ligne « Enregistrer la session »)
@@ -109,7 +109,9 @@ class RunResult:
     regards: list | None = None  # numéros des étapes où Oracle a regardé l'écran : une capture est partie à l'IA
     oracle: str = ""  # le modèle qui a regardé, par exemple « claude (claude-sonnet-5-6) »
     solutions: list | None = None  # ce qui a été réglé avant ce test : session enregistrée d'abord, solution appliquée
-    panne: str | None = None  # interruption « modele » : cle, credit, modele_inconnu, reseau, delai, surcharge ou autre
+    # interruption « modele » : cle, credit, modele_inconnu, reseau, delai, surcharge ou autre ;
+    # interruption « site » (le site ne s'est pas ouvert, voir site.py) : refus, nom, hors_ligne, delai, certificat, https ou autre
+    panne: str | None = None
     reglages: dict | None = None  # avec quoi le test a été lancé : max_steps, pause_s, headed, use_memory, oracle
     proposees: list | None = None  # solutions proposées après un blocage ou un échec (solutions.py)
 
@@ -414,15 +416,21 @@ class Agent:
         # Première étape : ouvrir l'URL du cas de test, sans solliciter le modèle.
         opening = Action("goto", {"url": model_case.url}, "Ouverture de l'URL indiquée dans le cas de test")
         steps: list[Step] = []
-        self._add(steps, self._do(page, opening, None, out_dir, number=1))
+        ouverture = self._add(steps, self._do(page, opening, None, out_dir, number=1)).result
+        # Le site ne s'est pas ouvert (rien n'écoute, nom introuvable, pas de connexion) : il n'y a pas de page à tester
+        coupure = site.injoignable(ouverture.ok, ouverture.detail, self.page.url)
         self.bornes.depart(self.page.url)  # là où l'adresse du cas mène d'elle-même (renvoi vers la page de connexion)
         # Le bandeau de cookies s'affiche souvent juste après la page : on l'attend s'il y a un outil de consentement
         self._cookies_on = self.accept_cookies and cookies.wanted(case.text)
-        self._cookies(self.page, steps, out_dir, cookies.WAIT_S)
+        if coupure is None:
+            self._cookies(self.page, steps, out_dir, cookies.WAIT_S)
 
         status, summary, errors, healed_at = None, "", 0, None
         if self.blocked:  # la session que le cas reprend n'a pas encore été enregistrée
             status, summary, self.interruption = "BLOQUE", self.blocked, "session"
+        elif coupure is not None:  # ni mémoire rejouée, ni modèle appelé : leurs actions échoueraient sur une page vide
+            status, summary = "BLOQUE", site.resume(coupure, model_case.url, ouverture.detail)
+            self.interruption, self.panne = "site", coupure
         plan = self.memory.load(case) if self.memory is not None and status is None else None
         if plan is not None:
             status, summary, healed_at = self._replay(self.page, plan, steps, out_dir)

@@ -202,7 +202,7 @@ ETATS = {"bug": ("Bug à confirmer", "KO", "✗"), "a_revoir": ("Variante à rev
          "a_relancer": ("À relancer", "neutre", "?"), "non_lancee": ("Non lancée", "neutre", "○")}
 SANS_REPONSE = ("a_revoir", "non_testee", "a_relancer", "non_lancee")  # ni défaut trouvé, ni bonne réaction constatée
 # Le modèle ne répondra pas mieux à la variante suivante : la chasse s'arrête là
-_ARRETS = ("quota_jour", "refus", "modele", "arret", "session")
+_ARRETS = ("quota_jour", "refus", "modele", "arret", "session", "site")
 
 
 @dataclass

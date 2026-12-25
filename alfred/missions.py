@@ -321,7 +321,7 @@ class MissionManager:
             if mission.serie is not None:
                 mission.serie.results.append((mission.case.title, result.status))
                 mission.serie.passages.append(stabilite.passage(result))
-                if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session", "refus"):
+                if mission.serie.mode == "stabilite" and result.interruption in ("quota_jour", "session", "refus", "site"):
                     mission.serie.stop.set()  # inutile d'insister : le passage suivant s'arrêterait au même point
                 if mission.serie.mode == "prerequis" and mission.position == 1 and result.status != "PASS":
                     mission.serie.stop.set()  # la session n'est pas enregistrée : le cas demandé se bloquerait au même endroit

@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlsplit
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from . import bornes, oracle
+from . import bornes, oracle, site
 from .anomalie import expected_results
 
 if TYPE_CHECKING:
@@ -40,6 +41,8 @@ REVOIR = ("Regarder les dernières étapes du rapport : si l'agent répète la m
           "sinon, découper le cas en deux.")
 AUTRE_MODELE = "Choisir un autre modèle dans les réglages, puis relancer."
 A_L_ECRAN = "Relancer en montrant la fenêtre du navigateur, pour voir où l'agent bute."
+CONNEXION = "Vérifier la connexion (Wi-Fi, partage de connexion, VPN) avant de relancer."
+DANS_LE_NAVIGATEUR = "Vérifier que l'adresse s'ouvre dans votre navigateur"
 AJOUTER_SITE = ("Si le test passe bien par ce site (connexion d'entreprise, paiement), ajouter cette ligne au cas, puis "
                 "relancer. Sinon, ne rien ajouter : c'est la page qui l'y envoyait.")
 
@@ -105,7 +108,7 @@ def phrase(texte: str) -> str:
 def _reconnues(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str]) -> list[Solution]:
     trouvees: list[Solution] = []
     if run.status == "BLOQUE":  # un échec, lui, vient d'une vérification : le relancer autrement redonnerait le même
-        trouvees += _session(run) + _actions(run, deja) + _modele(run, moteurs, deja)
+        trouvees += _session(run) + _site_injoignable(run, deja) + _actions(run, deja) + _modele(run, moteurs, deja)
         trouvees += _erreurs(run, reglages, moteurs, deja) + _sans_verification(run, deja)
     return trouvees + _oracle(run, deja) + _terrain(run)
 
@@ -135,6 +138,39 @@ def _session(run: RunResult) -> list[Solution]:
     nom = run.case.session
     return [Solution("session", f"La session « {nom} » n'est pas enregistrée.",
                      f"Lancer d'abord le cas qui contient la ligne « Enregistrer la session : {nom} », puis relancer celui-ci.")]
+
+
+def _site_injoignable(run: RunResult, deja: set[str]) -> list[Solution]:
+    """Le site ne s'est pas ouvert (site.py). Le modèle n'y est pour rien : ni pause, ni fenêtre, ni autre moteur."""
+    if run.interruption != "site":
+        return []
+    url, panne = run.case.url, getattr(run, "panne", None) or "autre"
+    nom = site.hote(url)
+    if panne == "refus" and site.local(url):
+        return [Solution("site_local", f"Rien ne répond à l'adresse {url} : l'application n'est pas démarrée sur cet ordinateur, "
+                         "ou elle écoute un autre port.", "Démarrer l'application, ou corriger le port dans l'adresse, puis relancer.")]
+    if panne == "refus":
+        return [Solution("site_arrete", f"{nom} refuse la connexion : le site est arrêté, ou l'adresse n'est pas la bonne.",
+                         f"{DANS_LE_NAVIGATEUR}. Si oui, relancer ; sinon, corriger l'adresse du cas ou attendre que le site revienne.")]
+    if panne == "nom":
+        return [Solution("site_introuvable", f"Le nom « {urlsplit(url).hostname or nom} » est introuvable.",
+                         "Vérifier l'orthographe de l'adresse. Si le site est interne (recette), connecter le VPN ou le réseau de "
+                         "l'entreprise, puis relancer.")]
+    if panne == "hors_ligne":
+        return [Solution("connexion", "Cet ordinateur n'a pas de connexion à Internet.", CONNEXION)]
+    if panne == "delai":
+        constat = f"{nom} n'a pas répondu dans le délai."
+        if "relancer" not in deja:
+            return [Solution("relancer", constat, "Relancer : le site était peut-être lent à ce moment-là.", {})]
+        return [Solution("site_lent", constat, f"{DANS_LE_NAVIGATEUR}. Si le site est interne (recette), connecter le VPN, puis relancer.")]
+    if panne == "certificat":
+        return [Solution("certificat", f"Le navigateur refuse le certificat de sécurité de {nom}.",
+                         "Sur un environnement de recette, le certificat est souvent auto-signé ou expiré : demander un certificat "
+                         "valide à l'équipe, ou l'adresse en http si elle existe.")]
+    if panne == "https" and url.lower().startswith("https://"):
+        return [Solution("essayer_http", f"{nom} ne répond pas en https à cette adresse.",
+                         "Essayer la même adresse en http, dans le champ « Site à tester », puis relancer.", None, "http://" + url[8:])]
+    return [Solution("site_injoignable", run.summary or "Le site ne s'est pas ouvert.", f"{DANS_LE_NAVIGATEUR}, puis relancer.")]
 
 
 def _actions(run: RunResult, deja: set[str]) -> list[Solution]:
@@ -185,7 +221,7 @@ def _modele(run: RunResult, moteurs: list[str], deja: set[str]) -> list[Solution
         if "relancer" not in deja:
             premiere = Solution("relancer", constat, "Relancer.", {})
         elif panne == "reseau":
-            premiere = Solution("connexion", constat, "Vérifier la connexion (Wi-Fi, partage de connexion, VPN) avant de relancer.")
+            premiere = Solution("connexion", constat, CONNEXION)
         else:
             premiere = Solution("plus_tard", constat, "Relancer plus tard, ou choisir un autre modèle dans les réglages.")
     # Le réseau coupé manquerait aussi à l'autre moteur : il n'est proposé que pour les autres pannes

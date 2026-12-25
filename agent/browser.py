@@ -35,6 +35,7 @@ REF_ATTR = "data-agent-ref"  # attribut temporaire posé sur chaque élément ob
 DATA_DIR = Path(__file__).resolve().parent.parent / "donnees_de_test"  # fichiers que l'agent peut joindre (upload)
 POPUP_WAIT_MS = 300  # après un clic, délai laissé à un nouvel onglet pour s'ouvrir
 CHECK_TIMEOUT_MS = 3000  # délai laissé à la page pour atteindre l'état attendu par une vérification
+GOTO_TIMEOUT_MS = 15000  # délai laissé à une adresse pour s'ouvrir et finir de se charger
 MAX_FRAMES = 6  # cadres observés au plus : au-delà, ce sont surtout des publicités et des traceurs
 MAX_FRAME_DEPTH = 3
 # Cadres de publicité ou de mesure d'audience : ignorés, ils noieraient les vrais éléments de la page
@@ -1321,7 +1322,7 @@ def _run(page: Page, action: Action, observation: Observation | None, timeout_ms
     args = action.args
     try:
         if action.name == "goto":
-            page.goto(args["url"], wait_until="load", timeout=15000)
+            page.goto(args["url"], wait_until="load", timeout=GOTO_TIMEOUT_MS)
             return ActionResult(True, f"Page ouverte : {page.url}")
 
         if action.name in ("click", "fill", "select", "check_value", "check_state", "hover", "upload", "drag") \

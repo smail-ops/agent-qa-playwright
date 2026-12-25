@@ -193,7 +193,7 @@ class Execution:
     echecs: list[str] = field(default_factory=list)  # vérifications en échec
     diagnostic: dict | None = None  # avis de l'IA sur l'échec
     modele: str = ""
-    interruption: str = ""  # quota_jour, quota, modele, refus, arret ou session (resultat.json depuis la version 0.10)
+    interruption: str = ""  # quota_jour, quota, modele, refus, arret, session ou site (resultat.json depuis la version 0.10)
     titre: str = ""  # titre complet du cas, pour la synthèse du chef de projet (voir synthese.py)
     url: str = ""
     priorite: str = ""  # haute, moyenne ou basse, si le cas le dit
@@ -203,7 +203,8 @@ class Execution:
 
     @property
     def interrompue(self) -> bool:
-        """Arrêt demandé, modèle muet (quota du jour, réseau) ou session à enregistrer d'abord : pas un verdict de l'agent."""
+        """Arrêt demandé, modèle muet (quota du jour, réseau), session à enregistrer d'abord ou site qui ne s'est pas ouvert :
+        pas un verdict de l'agent."""
         coupee = bool(self.interruption) or self.conclusion == STOPPED_SUMMARY or self.conclusion.startswith(MODEL_ERROR)
         return self.statut == "BLOQUE" and coupee
 
