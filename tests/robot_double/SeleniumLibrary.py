@@ -35,6 +35,10 @@ _KEYS = {"ENTER": "Enter", "RETURN": "Enter", "ESCAPE": "Escape", "TAB": "Tab", 
          "CTRL": "Control", "CONTROL": "Control", "SHIFT": "Shift", "ALT": "Alt", "COMMAND": "Meta", "META": "Meta"}
 
 
+class NoSuchElementException(Exception):
+    """Comme dans Selenium : l'élément cherché a disparu avec son cadre, entre sa recherche et la question suivante."""
+
+
 class _Driver:
     """Le peu du pilote Selenium dont se servent les tests générés : une commande de Chrome (CDP) et les cookies."""
 
@@ -92,6 +96,7 @@ class SeleniumLibrary:
         self._implicit_wait_ms = timestr_to_secs(implicit_wait) * 1000
         self._playwright = self._browser = self._page = None
         self._frame = None  # cadre sélectionné (Select Frame), None pour la page
+        self._frame_perdu = None  # cadre retiré par la page, dont la course a déjà été jouée (voir _course_du_cadre)
         self._alerts: list[str] = []  # messages des fenêtres JavaScript pas encore traitées par Handle Alert
         self._dom_count = 0
         self._pages: list = []  # fenêtres (onglets), dans l'ordre d'ouverture
@@ -247,7 +252,26 @@ class SeleniumLibrary:
                 raise AssertionError(error or f"Element '{locator}' not visible after {delay:g} seconds.")
             self._page.wait_for_timeout(100)
 
+    def _course_du_cadre(self):
+        """Le pire cas, à chaque fois : la page retire le cadre sélectionné pendant que le test y vérifie quelque chose.
+
+        Avec le vrai Selenium, l'élément trouvé disparaît alors avant la question « est-il affiché ? », qui lève
+        NoSuchElementException : « Wait Until Element Is Not Visible » ne rattrape pas cette erreur (source :
+        SeleniumLibrary 6.9, _wait_until_worker), et le test échoue. Vu dans GitHub Actions le 25/12/2026, une fois
+        sur une dizaine de passages. Ici, l'erreur est levée une fois pour chaque cadre retiré : un test généré doit y survivre.
+        """
+        cadre = self._frame
+        if cadre is None or cadre is self._frame_perdu:
+            return
+        end = time.monotonic() + 0.5  # le retrait suit le clic de peu : la page reçoit d'abord le message du cadre
+        while not cadre.is_detached() and time.monotonic() < end:
+            self._page.wait_for_timeout(50)
+        if cadre.is_detached():
+            self._frame_perdu = cadre
+            raise NoSuchElementException("Message: no such element: element not found")
+
     def wait_until_element_is_not_visible(self, locator: str, timeout=None, error=None):
+        self._course_du_cadre()
         delay = timestr_to_secs(timeout) if timeout else self._timeout_ms / 1000
         end = time.monotonic() + delay
         while self._visible(locator):

@@ -112,6 +112,17 @@ def test_scenario_gherkin_du_cadre(run98, tmp_path):
     assert result.returncode == 0, result.stdout
 
 
+def test_bandeau_retire_avec_son_cadre_pendant_la_verification(run98):
+    """Vu sur GitHub le 25/12/2026, une fois sur une dizaine de passages : la page retire le cadre du bandeau dès le clic.
+    Si c'est pendant que Selenium vérifie que le bouton a disparu, il lève NoSuchElementException, que « Wait Until
+    Element Is Not Visible » ne rattrape pas, et le test généré échoue à tort. L'attente est donc reprise : au second
+    essai, le bandeau a disparu. (Le double de SeleniumLibrary joue ce pire cas à chaque fois : voir robot_double.)"""
+    for code in (generate_robot(run98), generate_bdd_robot(run98)):
+        assert ("        Wait Until Keyword Succeeds    ${DELAI}    200ms    Wait Until Element Is Not Visible    ${bouton}\n"
+                "        Set Selenium Implicit Wait    ${attente}\n") in code
+        assert "\n        Wait Until Element Is Not Visible    ${bouton}\n" not in code  # jamais sans reprise
+
+
 # --- « Absent » : ni dans la page, ni dans ses cadres, dans les tests générés aussi -----------------------
 
 

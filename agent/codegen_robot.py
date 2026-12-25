@@ -406,9 +406,11 @@ _COOKIES = """Accepter le bandeau de cookies
     ${affiche}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${bouton}    ${DELAI}
     IF    ${affiche}
         Click Element    ${bouton}
-        # Sans attente implicite : une fois le bouton disparu, Selenium ne le cherche pas pendant tout le délai
+        # Sans attente implicite : une fois le bouton disparu, Selenium ne le cherche pas pendant tout le délai.
+        # L'attente est reprise si elle échoue : quand la page retire le bandeau avec son cadre pendant la vérification,
+        # Selenium lève NoSuchElementException ; au second essai, le bandeau a disparu.
         ${attente}=    Set Selenium Implicit Wait    0s
-        Wait Until Element Is Not Visible    ${bouton}
+        Wait Until Keyword Succeeds    ${DELAI}    200ms    Wait Until Element Is Not Visible    ${bouton}
         Set Selenium Implicit Wait    ${attente}
     END
 """
