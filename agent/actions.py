@@ -191,6 +191,37 @@ def _convert(value: object, arg_type: type) -> object:
     return arg_type(value)
 
 
+_N_IMPORTE_QUOI = "\x00¤Ω\n"  # une valeur qu'aucun motif sérieux n'attend
+
+
+def verification_vide(name: str, args: dict) -> str | None:
+    """La raison de refuser une vérification qui ne vérifie rien, ou None.
+
+    Un texte vide est « présent » sur toute page, toute adresse « contient » le vide, et un motif comme « .* »
+    accepte n'importe quelle valeur : comptées comme vraies, ces vérifications donnaient un « Réussi » sans preuve.
+    Appelée à la lecture de la réponse du modèle, puis à l'exécution (un parcours gardé en mémoire).
+    """
+    if name == "check_text" and not str(args.get("text") or "").strip():
+        return "argument « text » vide pour l'action check_text : indique le texte attendu, tel que le cas de test l'écrit"
+    if name == "check_url" and not str(args.get("contains") or "").strip():
+        return "argument « contains » vide pour l'action check_url : indique la partie de l'adresse attendue"
+    if name == "check_count" and not str(args.get("text") or "").strip():
+        return "arguments invalides pour l'action check_count (texte non vide, nombre positif ou nul)"
+    if name == "check_order":
+        texts = args.get("texts")
+        if not isinstance(texts, list) or len(texts) < 2 or any(not str(text or "").strip() for text in texts):
+            return "argument « texts » invalide pour l'action check_order : au moins deux textes non vides, dans l'ordre"
+    if name == "check_value" and args.get("regex"):
+        try:
+            motif = re.compile(str(args.get("value") or ""))
+        except re.error:
+            return None  # un motif invalide a son propre message
+        if motif.search("") and motif.search(_N_IMPORTE_QUOI):
+            return (f"motif « {args.get('value')} » refusé pour l'action check_value : il accepte n'importe quelle valeur, "
+                    "même vide. Écris le format attendu, par exemple ^CMD-\\d{6}$")
+    return None
+
+
 def parse_action(raw: str) -> Action:
     """Transforme la réponse texte du modèle en Action validée.
 
@@ -230,6 +261,9 @@ def parse_action(raw: str) -> Action:
 
     if name == "check_count" and (clean_args["count"] < 0 or not clean_args["text"].strip()):
         raise ValueError("arguments invalides pour l'action check_count (texte non vide, nombre positif ou nul)")
+    vide = verification_vide(name, clean_args)
+    if vide:
+        raise ValueError(vide)
     if name == "check_visual" and not clean_args["expected"].strip():
         raise ValueError("argument « expected » obligatoire pour l'action check_visual : le résultat attendu à vérifier à l'œil")
     if name == "check_state":
@@ -291,3 +325,4 @@ def parse_action(raw: str) -> Action:
         clean_args["summary"] = str(args.get("summary", "")).strip()
 
     return Action(name=name, args=clean_args, reason=str(data.get("reason", "")).strip())
+

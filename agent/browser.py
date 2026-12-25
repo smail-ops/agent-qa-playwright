@@ -29,7 +29,7 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, expect
 
-from .actions import STATE_LABELS, Action, key_label
+from .actions import STATE_LABELS, Action, key_label, verification_vide
 
 REF_ATTR = "data-agent-ref"  # attribut temporaire posé sur chaque élément observé
 DATA_DIR = Path(__file__).resolve().parent.parent / "donnees_de_test"  # fichiers que l'agent peut joindre (upload)
@@ -1357,6 +1357,11 @@ def execute(page: Page, action: Action, observation: Observation | None, timeout
 
 def _run(page: Page, action: Action, observation: Observation | None, timeout_ms: int, watcher: DialogWatcher) -> ActionResult:
     args = action.args
+    # Second verrou : la lecture de la réponse du modèle refuse déjà une vérification vide (actions.py). Un parcours
+    # gardé en mémoire avant ce contrôle peut en contenir une : elle ne compte pas comme vraie.
+    vide = verification_vide(action.name, args)
+    if vide:
+        return ActionResult(False, f"Vérification refusée : {vide}")
     try:
         if action.name == "goto":
             page.goto(args["url"], wait_until="load", timeout=GOTO_TIMEOUT_MS)
