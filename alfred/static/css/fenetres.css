@@ -13,6 +13,12 @@ dialog::backdrop { background: rgba(2, 7, 12, .72); }
 .fenetre-corps { padding: 18px; }
 dialog pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(86vh - 64px); font: 13px/1.55 var(--code); white-space: pre; }
 #fenetre-reglages { width: min(460px, 94vw); }
+/* Une rangée par réglage : un bouton et la note qui le suit ne se chevauchent pas */
+#fenetre-reglages .fenetre-corps { display: grid; gap: 12px; max-height: calc(86vh - 64px); overflow-y: auto; }
+#fenetre-reglages .reglage, #fenetre-reglages .reglage-note, #fenetre-reglages p { margin: 0; }
+#fenetre-reglages .message:empty { display: none; }
+#fenetre-reglages button { justify-self: start; }
+#reglage-version { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--trait); }
 /* La fenêtre d'un fichier : le titre et le mode d'emploi restent en vue, le texte défile dessous et lui seul cède de la place */
 #fenetre-fichier { width: min(1100px, 96vw); max-height: 92vh; }
 #fenetre-fichier[open] { display: flex; flex-direction: column; }

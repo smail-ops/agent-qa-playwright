@@ -37,6 +37,11 @@
   </div>
 </header>
 
+<div class="bandeau-maj" id="bandeau-maj" role="status" hidden>
+  <span id="bandeau-maj-texte"></span>
+  <button class="bouton-fichier" id="bandeau-maj-redemarrer" type="button" hidden>Redémarrer</button>
+</div>
+
 <div class="arret" id="arret" role="status" hidden>
   <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="5.2 3.4"/><circle cx="16" cy="16" r="3.6" fill="currentColor"/></svg>
   <p class="arret-titre">Alfred est arrêté.</p>
@@ -243,6 +248,10 @@
     <p class="reglage-note">Les adresses que vous lancez sont proposées sous les champs d'adresse. Elles restent dans ce navigateur, sans leurs paramètres.</p>
     <p><button class="bouton-fichier" id="reglage-oublier-adresses" type="button">Oublier ces adresses</button></p>
     <p class="message" id="reglage-adresses-message" role="status"></p>
+    <p class="reglage-note" id="reglage-version"></p>
+    <p class="reglage-note" id="reglage-redemarrer-note" hidden>Redémarrer recharge le programme, par exemple après une mise à jour. La page revient toute seule. Impossible pendant une mission.</p>
+    <p><button class="bouton-fichier" id="reglage-redemarrer" type="button" hidden>Redémarrer Alfred</button></p>
+    <p class="message" id="reglage-version-message" role="status"></p>
   </div>
 </dialog>
 

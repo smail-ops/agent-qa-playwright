@@ -18,6 +18,7 @@ import { Batrang } from "./batrang.js";
 import { Propositions } from "./propositions.js";
 import { majBoutonVoix, majRole, Reglages } from "./reglages.js";
 import { Adresses } from "./adresses.js";
+import { Redemarrage } from "./redemarrage.js";
 
 // --- Démarrage ----------------------------------------------------------------------
 function brancher() {
@@ -79,7 +80,10 @@ function brancher() {
     for (const zone of document.querySelectorAll("main > section")) zone.scrollTop = 0;
     window.scrollTo(0, 0);
   });
-  $("bouton-reglages").addEventListener("click", () => Reglages.ouvrir());
+  $("bouton-reglages").addEventListener("click", () => { Redemarrage.reglages(); Reglages.ouvrir(); });
+  // Redémarrer pour charger une mise à jour : depuis le bandeau qui l'annonce, ou depuis les réglages
+  $("bandeau-maj-redemarrer").addEventListener("click", () => Redemarrage.demander((raison) => annoncer(raison, { important: true })));
+  $("reglage-redemarrer").addEventListener("click", () => Redemarrage.demander((raison) => { $("reglage-version-message").textContent = raison; }));
   $("bouton-quitter").addEventListener("click", quitter);
   $("reglages-fermer").addEventListener("click", () => $("fenetre-reglages").close());
   const surEntree = (champ, action) => champ.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); action(); } });
@@ -135,6 +139,8 @@ function signalerPresence() {
 // Alfred a redémarré depuis le chargement de cette page (mise à jour, relance) : ses scripts datent d'avant. La page se
 // recharge seule ; si une fenêtre est ouverte (un cas en cours de rédaction), elle prévient au lieu de tout fermer.
 function verifierDepart(signal) {
+  if (etat.statut && signal.depart === etat.statut.depart) Redemarrage.signaler(signal.mise_a_jour);  // installée depuis le chargement
+  if (Redemarrage.enCours) return;  // la page attend déjà le nouvel Alfred, et se rechargera elle-même
   if (!signal.depart || !etat.statut || !etat.statut.depart || signal.depart === etat.statut.depart) return;
   if (document.querySelector("dialog[open]")) {
     return annoncer("Alfred a redémarré : rechargez cette page (touche F5) pour retrouver sa dernière version.", { parler: false });
@@ -191,6 +197,7 @@ async function demarrer() {
   $("bouton-micro").hidden = !Ecoute.disponible;
   try {
     etat.statut = await api("/api/status");
+    Redemarrage.signaler(etat.statut.mise_a_jour);  // une mise à jour installée depuis le démarrage d'Alfred : à charger
     etat.maxEtapes = etat.statut.max_steps;
     Cadran.construire(etat.maxEtapes);
     Cadran.allumer();
@@ -216,5 +223,6 @@ async function demarrer() {
 }
 
 // Utilisé par les tests de l'interface
-window.Alfred = { comprendre, executer, etat, Propositions, Smoke, Audit, Tension, Synthese, Batrang, Modele, Adresses, converser, executerAction };
+window.Alfred = { comprendre, executer, etat, Propositions, Smoke, Audit, Tension, Synthese, Batrang, Modele, Adresses, Redemarrage, converser,
+                  executerAction };
 demarrer();

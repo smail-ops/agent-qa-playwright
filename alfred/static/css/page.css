@@ -82,6 +82,14 @@ h2, h3, h4, p { margin: 0; }
 .arret-titre { margin: 0; font-family: var(--voix); font-style: italic; font-size: 34px; color: var(--ivoire); }
 .arret-texte { margin: 0; max-width: 42ch; font-size: 15px; }
 #bouton-voix[aria-pressed="false"] { color: var(--brume); }
+/* Une mise à jour est installée : l'annonce se pose sous la barre, sans déplacer la page */
+.bandeau-maj {
+  position: fixed; top: calc(var(--barre) + 10px); left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(92vw, 540px); padding: 10px 14px;
+  background: var(--nuit, var(--abysse)); border: 1px solid var(--holo); border-radius: 3px; font-size: 14px; color: var(--ivoire);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+}
+.bandeau-maj[hidden] { display: none; }
 
 /* Trois zones : les cas, le poste d'Alfred, le journal */
 main {

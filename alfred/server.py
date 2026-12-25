@@ -20,6 +20,7 @@ Routes :
     POST /api/missions/<id>/stop        demande l'arrêt de la mission
     POST /api/presence                  la page est ouverte : signal envoyé toutes les 30 secondes
     POST /api/quitter                   arrête la mission en cours, puis Alfred
+    POST /api/redemarrer                relance Alfred pour charger une mise à jour (jamais pendant une mission)
     GET  /missions/<id>/<fichier>       captures, rapport et tests générés
     GET  /rapports/<dossier>/<fichier>  fichiers d'une exécution passée (Alfred les ouvre quand on les lui demande)
     POST /api/synthese                  prépare le point pour le chef de projet (feu vert, orange ou rouge), sans IA
@@ -55,6 +56,7 @@ from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 
+import agent
 from agent import batrang, documentation, oracle, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
 from agent.bilan import lire_executions
@@ -90,6 +92,8 @@ from .smoke import SmokeBusy, SmokeManager
 from .tension import TensionManager
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+CODE_DIR = Path(__file__).resolve().parent.parent  # le dossier du projet : agent/ et alfred/, tels qu'ils sont sur le disque
+VERSION = agent.__version__  # la version chargée par ce programme, à son démarrage
 # Les fichiers de la page, par dossier : le nom attendu et le type annoncé au navigateur. Le type du JavaScript est
 # écrit ici, car celui de Windows vient du registre et peut être faux : le navigateur refuserait alors le fichier.
 STATIC_FILES = {
@@ -227,6 +231,10 @@ class AlfredServer(ServeurDiscret):
         # Change à chaque lancement : un onglet resté ouvert pendant une mise à jour voit qu'il date d'avant, et se recharge
         self.depart = f"{time.time_ns():x}"
         self.arrete = threading.Event()
+        # Mise à jour et redémarrage : la version chargée, l'heure du démarrage, et le dossier du code sur le disque
+        self.version, self.demarre, self.code = VERSION, time.time(), CODE_DIR
+        self.redemarrable = False  # posé par le lanceur quand un veilleur relancera Alfred (relance.py)
+        self.relance_demandee = False
         self.cases_dir = Path(cases_dir)
         self.env_path = Path(env_path)  # le .env de cet ordinateur : clés d'API et prénom du maître
         self.missions = MissionManager(Path(reports_dir), max_steps, memory_dir, self.env_path)
@@ -295,6 +303,29 @@ class AlfredServer(ServeurDiscret):
         self.arreter_mission()
         threading.Thread(target=self.shutdown, name="arret", daemon=True).start()
 
+    def redemarrer(self) -> None:
+        """Arrête le serveur pour que le veilleur relance Alfred : le lanceur rend alors le code de relance."""
+        self.relance_demandee = True
+        self.quitter()
+
+    def mise_a_jour(self) -> dict | None:
+        """Le code sur le disque n'est plus celui qui tourne : {"version": celle du disque, ou None si elle n'a pas changé}.
+
+        Alfred charge son code au démarrage. Une mise à jour installée ensuite ne sert donc qu'après un redémarrage :
+        elle se reconnaît à un numéro de version différent, ou à un fichier de code écrit depuis le démarrage.
+        """
+        try:
+            texte = (self.code / "agent" / "__init__.py").read_text(encoding="utf-8")
+            sources = [chemin for dossier in ("agent", "alfred") for chemin in (self.code / dossier).rglob("*.py")]
+            recent = max((chemin.stat().st_mtime for chemin in sources), default=0.0)
+        except OSError:
+            return None  # dossier illisible un instant (synchronisation en cours) : pas de fausse alerte
+        trouve = re.search(r'^__version__\s*=\s*"([^"]+)"', texte, re.MULTILINE)
+        version = trouve.group(1) if trouve else self.version
+        if version != self.version:
+            return {"version": version}
+        return {"version": None} if recent > self.demarre else None
+
     def attendre_mission(self, delai: float) -> None:
         """Après l'arrêt du serveur : la mission arrêtée a le temps d'écrire son rapport avant la fin du programme."""
         fin = time.monotonic() + delai
@@ -328,6 +359,9 @@ class AlfredServer(ServeurDiscret):
             "identite": maitre.identite(nom),
             "saluer": saluer,  # la page doit dire la salutation à voix haute (pas de voix système sur cet ordinateur)
             "depart": self.depart,
+            "version": self.version,
+            "mise_a_jour": self.mise_a_jour(),  # le code sur le disque a changé depuis le démarrage : à charger en redémarrant
+            "redemarrage": self.redemarrable,  # la page peut demander le redémarrage (bouton « Redémarrer »)
         }
 
 
@@ -430,13 +464,29 @@ class AlfredHandler(BaseHTTPRequestHandler):
         if path == "/api/presence":
             self._vider()
             self.server.presence()
-            return self._json(200, {"ok": True, "depart": self.server.depart})
+            return self._json(200, {"ok": True, "depart": self.server.depart, "mise_a_jour": self.server.mise_a_jour()})
+        if path == "/api/redemarrer":
+            return self._redemarrer()
         if path == "/api/quitter":
             self._vider()
             stopping = self.server.mission_en_cours()
             self._json(202, {"arret": True, "mission_arretee": stopping})
             return self.server.quitter()
         self._json(404, {"error": "Adresse inconnue."})
+
+    def _redemarrer(self):
+        """Relancer Alfred pour charger une mise à jour : seulement s'il a un veilleur, et jamais au milieu d'un travail."""
+        self._vider()
+        if not self.server.redemarrable:
+            return self._json(409, {"error": "Alfred ne peut pas se relancer seul ici : fermez-le, puis relancez-le "
+                                             "(Alfred.bat, Alfred.app ou python -m alfred)."})
+        occupe = self.server.occupe()
+        if occupe is None and self.server.proposing.locked():
+            occupe = "Je prépare des propositions : attendez qu'elles arrivent avant de redémarrer."
+        if occupe is not None:
+            return self._json(409, {"error": occupe})
+        self._json(202, {"redemarrage": True, "depart": self.server.depart})
+        return self.server.redemarrer()
 
     # --- Protections -----------------------------------------------------------
 

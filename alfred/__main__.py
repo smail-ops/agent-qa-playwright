@@ -2,6 +2,10 @@
 
 Alfred sert aussi le site de démo sur http://localhost:8000, pour que le cas
 CT-00 fonctionne sans ouvrir un second terminal.
+
+`python -m alfred` lance d'abord un veilleur (relance.py), qui lance Alfred et
+le relance quand la page le demande : une mise à jour se charge d'un clic sur
+« Redémarrer », sans retaper la commande.
 """
 
 from __future__ import annotations
@@ -12,16 +16,18 @@ import http.server
 import os
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from . import maitre
+from . import maitre, relance
 from .server import AlfredServer, ServeurDiscret
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEMO_PORT = 8000
+ATTENTE_PORT_S = 15.0  # après une relance : le temps que l'ancien Alfred libère son port
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -40,6 +46,18 @@ def serve_demo_site(port: int = DEMO_PORT) -> http.server.ThreadingHTTPServer | 
     return server
 
 
+def ouvrir_le_serveur(port: int, max_steps: int, arret_auto: float | None, attente_s: float = 0.0) -> AlfredServer:
+    """Le serveur d'Alfred sur son port. attente_s : combien de temps réessayer si le port est encore pris (relance)."""
+    limite = time.monotonic() + attente_s
+    while True:
+        try:
+            return AlfredServer(("127.0.0.1", port), "cas_de_test", "rapports", max_steps, arret_auto=arret_auto)
+        except OSError:
+            if time.monotonic() >= limite:
+                raise
+            time.sleep(0.2)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m alfred", description="Alfred, l'interface de l'agent QA.")
     parser.add_argument("--port", type=int, default=8765, help="port d'Alfred (8765 par défaut)")
@@ -49,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--arret-auto", nargs="?", const=3.0, type=float, default=None, metavar="MINUTES",
                         help="s'arrêter seul quand aucune fenêtre Alfred n'est ouverte depuis MINUTES "
                              "(3 par défaut), sauf pendant une mission : c'est le mode d'Alfred.app")
+    # Posées par le veilleur (relance.py), jamais à la main : ce processus est Alfred, lancé ou relancé par lui
+    parser.add_argument(relance.ENFANT, action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--apres-relance", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.arret_auto is not None and args.arret_auto <= 0:
         parser.error("--arret-auto attend un nombre de minutes positif, par exemple --arret-auto 3")
@@ -58,13 +79,15 @@ def main(argv: list[str] | None = None) -> int:
 
     arret_auto = args.arret_auto * 60 if args.arret_auto is not None else None
     try:
-        server = AlfredServer(("127.0.0.1", args.port), "cas_de_test", "rapports", args.max_steps,
-                              arret_auto=arret_auto)
+        server = ouvrir_le_serveur(args.port, args.max_steps, arret_auto, ATTENTE_PORT_S if args.apres_relance else 0.0)
     except OSError:
         print(f"Le port {args.port} est déjà utilisé : Alfred tourne peut-être déjà.", file=sys.stderr)
         print(f"Ouvrez http://127.0.0.1:{args.port} ou choisissez un autre port avec --port.", file=sys.stderr)
         return 1
 
+    if args.enfant:  # lancé par le veilleur : la page peut demander un redémarrage, et Alfred ne lui survit pas
+        server.redemarrable = True
+        relance.veiller_le_parent(server.quitter)
     demo = serve_demo_site()
     print(f"Alfred est prêt : {server.url}")
     if demo is not None:
@@ -89,14 +112,22 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print()
     finally:
-        print("Alfred s'arrête. À bientôt.", flush=True)
+        print("Alfred redémarre pour charger sa dernière version." if server.relance_demandee else "Alfred s'arrête. À bientôt.",
+              flush=True)
         server.arreter_mission()
         server.attendre_mission(20)  # la mission arrêtée termine son rapport avant la fin du programme
         server.server_close()
         if demo is not None:
             demo.shutdown()
-    return 0
+    return relance.CODE_RELANCE if server.relance_demandee else 0
+
+
+def lancer(argv: list[str]) -> int:
+    """`python -m alfred` : le veilleur d'abord. Alfred lui-même (lancé par le veilleur) et l'aide s'en passent."""
+    if relance.ENFANT in argv or relance.sous_veilleur() or "-h" in argv or "--help" in argv:
+        return main(argv)
+    return relance.superviser(argv)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(lancer(sys.argv[1:]))
