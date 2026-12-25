@@ -108,7 +108,9 @@ def test_etapes_dans_le_resultat(pw_page, demo_url, tmp_path):
     saisie = etapes[1]
     assert saisie["action"] == "fill" and saisie["raison"] == "Étape 1 : saisie de l'identifiant"
     assert saisie["technique"] == "#user-name ← « standard_user »" and saisie["capture"] == "captures/etape-02.png"
-    assert saisie["ia_s"] >= 0.15 and saisie["action_s"] > 0 and saisie["observation_s"] > 0 and saisie["debut_s"] > 0
+    assert saisie["ia_s"] >= 0.15 and saisie["action_s"] > 0 and saisie["debut_s"] > 0
+    # Une page lue en moins de 5 ms s'écrit 0.0 : le temps se vérifie sur l'étape, et le résumé le reprend à deux décimales
+    assert run.steps[1].observation_s > 0 and saisie["observation_s"] == round(run.steps[1].observation_s, 2)
     assert etapes[0]["ia_s"] == 0  # la page du cas est ouverte par le programme
     assert bilan["conclusion_ia"]["ia_s"] >= 0.15
     assert "secret_sauce" not in json.dumps(bilan, ensure_ascii=False)  # le mot de passe n'est écrit nulle part
