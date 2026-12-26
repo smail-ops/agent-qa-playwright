@@ -97,7 +97,7 @@ Une IA peut se tromper. Le programme ne lui fait pas confiance aveuglément :
 - **Diagnostic présenté comme un avis** : la fiche d'anomalie sépare les faits (étapes, résultats, capture) de l'avis de l'IA, à confirmer par un testeur.
 - **Quotas respectés** : quand l'API signale une limite par minute, l'agent patiente le temps qu'elle indique, et Alfred l'annonce. Un quota du jour épuisé arrête la mission, avec l'heure de renouvellement.
 - **Clés protégées** : les clés d'API restent dans un fichier `.env`, exclu de Git, comme les dossiers `memoire/` et `sessions/` (cookies de connexion du compte de test). Ce fichier n'a qu'une seule porte d'écriture : une à la fois, et d'un seul geste, pour qu'un test et un réglage lancés en même temps ne l'abîment pas. Sous macOS et Linux, chaque écriture d'Alfred le laisse lisible par toi seul (droits `600`).
-- **Mots de passe jamais envoyés au modèle** : un mot de passe du cas de test est remplacé par le repère « [mot de passe] » dans tout ce qui part au modèle. Le modèle saisit ce repère, et le programme tape le vrai mot de passe à sa place. Le rapport, la fiche d'anomalie et la mémoire ne gardent que le repère, y compris quand une vérification porte sur le mot de passe (« le champ affiche le mot de passe saisi »). Les tests générés lisent le mot de passe dans le fichier `.env`, où l'agent le range (`MOT_DE_PASSE_SAUCEDEMO_COM`) : il n'est écrit dans aucun fichier produit. Un mot de passe que la page affiche elle-même (certains sites d'entraînement le font) est caché de la même façon, sur les captures du rapport aussi, et la collection Postman comme l'import Squash TM ne gardent que des repères.
+- **Mots de passe jamais envoyés au modèle** : un mot de passe du cas de test est remplacé par le repère « [mot de passe] » dans tout ce qui part au modèle. Le modèle saisit ce repère, et le programme tape le vrai mot de passe à sa place. Le rapport, la fiche d'anomalie et la mémoire ne gardent que le repère, y compris quand une vérification porte sur le mot de passe (« le champ affiche le mot de passe saisi »). Les tests générés lisent le mot de passe dans le fichier `.env`, où l'agent le range (`MOT_DE_PASSE_SAUCEDEMO_COM`) : il n'est écrit dans aucun fichier produit. Un mot de passe peut aussi être déclaré dans le cas sans y être écrit (`{secret:NOM}`, valeur dans `ALFRED_SECRET_NOM`) : voir [Déclarer un mot de passe](#déclarer-un-mot-de-passe). Un seul détecteur sert à l'agent et à la conversation d'Alfred, qui ne prononce donc aucun mot de passe que l'agent cache. Un mot de passe que la page affiche elle-même (certains sites d'entraînement le font) est caché de la même façon, sur les captures du rapport aussi, et la collection Postman comme l'import Squash TM ne gardent que des repères.
 - **Terrain borné** : le terrain d'un cas, ce sont les sites dont l'adresse est écrite dans le cas, plus celui où l'adresse du cas mène d'elle-même à l'ouverture (une application qui renvoie vers sa page de connexion). Hors de ce terrain, le modèle n'ouvre aucune adresse, ne tape rien (le mot de passe comme le reste) et ne joint aucun fichier : le programme refuse, et le rapport le dit (« Adresse refusée », « Saisie refusée »). Un fichier de l'ordinateur (`file:///.../.env`) ou Alfred lui-même (`127.0.0.1:8765`) ne s'ouvrent donc pas, et le cadre (iframe) d'un autre site affiché dans une page du terrain reste hors terrain. Un clic du site testé peut mener ailleurs : l'agent y regarde, vérifie et clique, sans rien y envoyer. Si le test se poursuit sur un autre site (connexion, paiement), écris son adresse dans une étape du cas.
 - **Texte des pages jamais pris pour un ordre** : les consignes disent au modèle que le texte d'une page est une donnée à tester, pas une consigne (« ouvre cette adresse », « ressaisis ton mot de passe »). Une consigne ne garantit rien : ce sont les bornes du programme, ci-dessus, qui tiennent la porte.
 - **Rapports sans script** : le texte d'une page testée arrive dans les rapports (libellés, messages). Il y est toujours écrit comme du texte, et chaque page de rapport interdit elle-même tout script, y compris ouverte comme un fichier, hors d'Alfred.
@@ -385,7 +385,12 @@ URL : https://www.saucedemo.com/
 - L'URL ne contient pas « inventory »
 ```
 
-Un mot de passe s'écrit entre guillemets, sur la ligne qui parle du mot de passe (« Saisir « secret_sauce » dans le champ Password »). Le programme le reconnaît ainsi : il ne l'envoie jamais au modèle et ne l'écrit dans aucun fichier produit (voir [Les garde-fous](#les-garde-fous)).
+Un mot de passe s'écrit de deux façons :
+
+- **déclaré**, sans être dans le cas : « Saisir {secret:RECETTE} dans le champ Mot de passe ». C'est la façon sûre, voir [Déclarer un mot de passe](#déclarer-un-mot-de-passe) ;
+- **entre guillemets**, sur la ligne qui parle du mot de passe (« Saisir « secret_sauce » dans le champ Password »). Le programme le reconnaît à ces deux indices. Cela convient à un mot de passe public, comme celui d'un site de démonstration.
+
+Dans les deux cas, il ne part jamais au modèle et n'est écrit dans aucun fichier produit (voir [Les garde-fous](#les-garde-fous)).
 
 Si le test passe par un autre site (connexion par un compte d'entreprise, paiement), écris l'adresse de ce site dans une étape, par exemple « La connexion se fait sur https://login.exemple.fr ». Hors des sites écrits dans le cas, l'agent regarde et clique, mais ne tape rien : voir [Les garde-fous](#les-garde-fous).
 
@@ -455,6 +460,35 @@ Fonctionnalité: US-01 Connexion à la boutique
     Et je clique sur le bouton « Login »
     Alors la page « Products » s'affiche
 ```
+
+### Déclarer un mot de passe
+
+Deviner un mot de passe à ses guillemets a deux limites. Sans guillemets, il n'est pas reconnu : « Se connecter avec admin / Tr0ub4dor » part tel quel vers l'IA et dans le rapport. Et un mot de passe deviné reste écrit dans le fichier du cas, que tu partages peut-être.
+
+Écris plutôt un repère dans le cas :
+
+```markdown
+2. Saisir {secret:RECETTE} dans le champ Mot de passe
+```
+
+La valeur vit ailleurs, dans la variable `ALFRED_SECRET_RECETTE` du fichier `.env` :
+
+```
+ALFRED_SECRET_RECETTE=le-vrai-mot-de-passe
+```
+
+Tu n'as pas à ouvrir ce fichier : quand tu choisis dans Alfred un cas dont le secret n'a pas encore de valeur, un champ te la demande. Elle part dans le `.env`, sert tout de suite, et ne revient jamais dans la page.
+
+Ce que le programme garantit :
+
+- le cas, ce que lit l'IA, le rapport, la mémoire et les tests générés ne contiennent que le repère. Les tests générés lisent la même variable ;
+- seules les variables qui commencent par `ALFRED_SECRET_` se lisent ainsi. Un cas reçu d'ailleurs ne peut pas faire taper ta clé d'API dans une page avec `{secret:GEMINI_API_KEY}` ;
+- un secret sans valeur ne lance rien : Alfred dit quelle ligne ajouter, et la commande rend « Bloqué » avant la première action ;
+- une variante écrite par Batrang garde le repère, jamais la valeur.
+
+Alfred te prévient aussi quand une étape semble taper un mot de passe que rien ne cache (« Saisir le mot de passe Tr0ub4dor », « Se connecter avec admin / Tr0ub4dor ») : une note sous le cas choisi, et une ligne « Attention » en ligne de commande. Ce n'est qu'un signal, le programme ne comprend pas la phrase : il peut se taire à tort, ou parler pour rien.
+
+Une limite : une valeur qui contient « ${ » ne peut pas être gardée, parce que le fichier `.env` la transformerait à la lecture. Alfred la refuse au lieu de l'abîmer.
 
 ## Données uniques et sessions
 
@@ -1230,7 +1264,7 @@ pytest --cov
 | `agent/actions.py` | liste des actions possibles et validation de la réponse JSON du modèle |
 | `agent/prompts.py` | consignes données au modèle et message envoyé à chaque tour |
 | `agent/masquage.py` | masquage des données personnelles (e-mail, téléphone, carte, IBAN, noms et adresses) avant l'envoi au modèle |
-| `agent/coffre.py` | mots de passe du cas : repérés, remplacés par un repère pour le modèle, rangés dans `.env` pour les tests générés |
+| `agent/coffre.py` | mots de passe du cas : déclarés (`{secret:NOM}`) ou repérés, remplacés par un repère pour le modèle, rangés dans `.env` pour les tests générés ; l'alerte quand une étape en tape un en clair |
 | `agent/fichier_env.py` | la seule écriture du fichier `.env` : sous verrou, d'un seul geste, lisible par toi seul |
 | `agent/bornes.py` | terrain du cas : hors des sites écrits dans le cas, le programme refuse une adresse, une saisie ou un fichier joint |
 | `agent/report_html.py` | la page du rapport d'une mission (`rapport.html`) : verdict, chiffres, frise du temps, étapes en français, annexe technique |
@@ -1305,6 +1339,7 @@ Pour un test qui se bloque, Alfred propose lui-même la solution, sous le verdic
 | `La réponse du modèle est inutilisable` | le modèle a répondu dans un format inattendu (cela arrive avec les petits modèles) : relance la proposition, ou change de modèle |
 | `Erreur API 429` ou `quota du jour épuisé` | quota de l'offre gratuite atteint. Quand Google indique un délai, l'agent patiente tout seul (3 fois au plus). Si c'est le quota du jour, il s'arrête et donne l'heure de renouvellement : en attendant, change de modèle avec `GEMINI_MODEL` dans `.env`, rejoue les cas déjà en mémoire ou utilise la démo sans IA |
 | `Saisie refusée` ou `Adresse refusée` dans le rapport | le test est arrivé sur un site qui n'est pas écrit dans le cas (connexion par un autre site, paiement) : l'agent n'y tape rien. Si c'est voulu, écris l'adresse de ce site dans une étape du cas, par exemple « La connexion se fait sur https://login.exemple.fr » |
+| `Erreur API 401` et `invalid x-api-key` avec Claude | Anthropic refuse la clé. Alfred a-t-il redémarré depuis que tu as modifié le `.env` (Réglages, « Redémarrer Alfred ») ? La ligne `ANTHROPIC_API_KEY=` porte-t-elle la clé entière, celle de la fenêtre de création et non l'aperçu raccourci de la liste ? Avant la version 0.21, une clé « personnelle » de la console (`sk-ant-usr-…`) était refusée : Alfred l'envoyait à l'ancienne façon. Mets Alfred à jour, ou crée une clé « non liée » |
 | Le test rejoue un ancien parcours | la mémoire garde le dernier parcours réussi : lance le cas avec `--sans-memoire` (ou la case « Ignorer la mémoire »), ou supprime son fichier dans `memoire/` |
 | `CERTIFICATE_VERIFY_FAILED` (Mac) | Python installé depuis python.org n'a pas encore ses certificats : double-clique sur `Install Certificates.command` dans le dossier `Applications/Python 3.x` |
 | `Executable doesn't exist` | lance `playwright install chromium` |
@@ -1370,6 +1405,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.21** : un mot de passe se déclare sans s'écrire dans le cas. Dans « Saisir {secret:RECETTE} dans le champ Mot de passe », la valeur vit dans la variable `ALFRED_SECRET_RECETTE` du fichier `.env`, ou tu la donnes dans la page d'Alfred quand il la demande. Ni le cas, ni l'IA, ni le rapport, ni les tests générés ne la voient (voir [Déclarer un mot de passe](#déclarer-un-mot-de-passe)). Alfred prévient aussi quand une étape semble taper un mot de passe que rien ne cache, et un seul détecteur sert maintenant à l'agent et à la conversation. Une clé « personnelle » de la console de Claude (`sk-ant-usr-…`) est acceptée : elle part dans « Authorization: Bearer », la façon actuelle, au lieu d'être refusée avec « invalid x-api-key ». Côté projet : les tests tournent aussi sous Python 3.10, un linter relit le code à chaque push, la couverture s'affiche, et les versions des dépendances sont figées (voir [Tests du projet](#tests-du-projet)).
 
 **Nouveau en version 0.20** : la campagne « pièges », quinze cas dont la bonne réponse est un échec et cinq témoins, sur une librairie du site de démo (voir [La campagne « pièges »](#la-campagne--pièges-)). En l'écrivant, trois façons de tricher sont apparues, et sont fermées : un texte presque juste, un état sans rapport (une case « active » pour une case « cochée »), et l'état d'un élément toujours là pour un résultat qui attend sa disparition.
 
