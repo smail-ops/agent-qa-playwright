@@ -1,0 +1,10 @@
+# Les mêmes fins de ligne pour tous : un clone sous Windows ne change pas les fichiers. Des tests comparent des fichiers
+# octet pour octet (exemples de la doc, scénarios), et le lanceur Mac doit rester en « LF ».
+* text=auto eol=lf
+# Le lanceur Windows reste tel qu'il est écrit (CRLF), y compris dans l'archive ZIP de GitHub
+*.bat -text
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.xlsx binary

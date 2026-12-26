@@ -1,0 +1,4 @@
+# Linter : les erreurs que le programme lève à coup sûr (nom inconnu, import inutile, variable jamais lue),
+# et toute écriture que Python 3.10 ne comprend pas. La longueur des lignes n'est pas contrôlée.
+target-version = "py310"
+extend-exclude = ["rapports", "docs", "memoire", "propositions", "sessions"]

@@ -1,0 +1,4 @@
+# Couverture des tests : le programme (pas les tests), y compris ce qui tourne dans les fils des missions
+[run]
+source = agent, alfred
+concurrency = greenlet, thread
