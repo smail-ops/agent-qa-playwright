@@ -50,6 +50,25 @@ jobs:
         if: failure()
         run: python .github/pytest_echecs.py resultats-pytest/junit.xml
 
+  # Alfred tourne sous Windows chez son auteur : les mêmes tests, sur Windows
+  windows:
+    name: Tests sous Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+      - name: Installer Chromium pour Playwright
+        run: python -m playwright install chromium
+      - name: Lancer les tests
+        run: pytest -q -rfE --tb=short --junitxml=resultats-pytest/junit.xml
+      - name: Afficher les tests en échec sur la page du run
+        if: failure()
+        run: python .github/pytest_echecs.py resultats-pytest/junit.xml
+
   linter:
     name: Linter (ruff)
     runs-on: ubuntu-latest

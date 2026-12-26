@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from playwright.sync_api import expect
 
 from agent import __version__
@@ -19,6 +20,8 @@ from test_alfred import request
 RACINE = Path(__file__).resolve().parent.parent
 APP = RACINE / "Alfred.app"
 URL = "http://127.0.0.1:8765/"
+# Alfred.app est le lanceur du Mac : son script (/bin/sh, osascript, open) ne s'exécute pas sous Windows
+lanceur_mac = pytest.mark.skipif(sys.platform == "win32", reason="Alfred.app est le lanceur du Mac : pas de /bin/sh sous Windows")
 
 
 def demarrer(tmp_path, **options):
@@ -105,7 +108,7 @@ def test_arret_auto_refuse_une_duree_nulle():
     assert resultat.returncode == 2 and "nombre de minutes positif" in resultat.stderr
 
 
-def test_bouton_quitter_de_la_page(alfred, pw_page):  # noqa: F811
+def test_bouton_quitter_de_la_page(alfred, pw_page):
     errors = []
     pw_page.on("pageerror", lambda exc: errors.append(str(exc)))
     avant = alfred.derniere_presence
@@ -177,6 +180,7 @@ def _trace(traces: Path, outil: str) -> str:
     return chemin.read_text(encoding="utf-8").strip() if chemin.exists() else ""
 
 
+@lanceur_mac
 def test_alfred_app_demarre_alfred_et_ouvre_sa_fenetre(tmp_path):
     app, projet, traces, maison, env = _lanceur(tmp_path)
     resultat = _lancer(app, env)
@@ -188,6 +192,7 @@ def test_alfred_app_demarre_alfred_et_ouvre_sa_fenetre(tmp_path):
     assert (maison / "Library" / "Logs" / "Alfred.log").read_text(encoding="utf-8").startswith("\n--- ")
 
 
+@lanceur_mac
 def test_alfred_app_rouvre_seulement_la_fenetre_si_alfred_tourne(tmp_path):
     app, _, traces, _, env = _lanceur(tmp_path, deja_lance=True)
     assert _lancer(app, env).returncode == 0
@@ -195,12 +200,14 @@ def test_alfred_app_rouvre_seulement_la_fenetre_si_alfred_tourne(tmp_path):
     assert _trace(traces, "open") == f"-na Google Chrome --args --app={URL}"
 
 
+@lanceur_mac
 def test_alfred_app_sans_chrome_ouvre_le_navigateur_par_defaut(tmp_path):
     app, _, traces, _, env = _lanceur(tmp_path, chrome=False)
     assert _lancer(app, env).returncode == 0
     assert _trace(traces, "open") == URL
 
 
+@lanceur_mac
 def test_alfred_app_sans_installation_previent(tmp_path):
     app, _, traces, _, env = _lanceur(tmp_path, venv=False)
     assert _lancer(app, env).returncode == 1
@@ -208,6 +215,7 @@ def test_alfred_app_sans_installation_previent(tmp_path):
     assert _trace(traces, "open") == ""
 
 
+@lanceur_mac
 def test_alfred_app_copiee_ailleurs_retrouve_le_projet(tmp_path):
     app, projet, traces, maison, env = _lanceur(tmp_path, app_ailleurs=True)
     reglage = maison / "Library" / "Application Support" / "Alfred" / "projet"

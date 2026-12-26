@@ -222,7 +222,7 @@ def test_mission_complete_en_direct(alfred):
     status, robot = request(alfred, "GET", done["files"]["robot"])
     assert status == 200 and "La page a pour titre    Produits" in robot.decode()  # le cas dit « La page « Produits » »
     status, feature = request(alfred, "GET", done["files"]["gherkin"])
-    assert status == 200 and feature.decode().startswith("# language: fr\n")
+    assert status == 200 and feature.decode().splitlines()[0] == "# language: fr"
     status, bdd = request(alfred, "GET", done["files"]["robot_bdd"])
     assert status == 200 and "Alors la page affiche" in bdd.decode()
     status, image = request(alfred, "GET", steps[1]["screenshot"])

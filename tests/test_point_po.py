@@ -673,7 +673,7 @@ def test_interface_le_point_pour_le_po_s_ouvre_en_page(alfred, pw_page):
     expect(copier).to_have_text("Copier le texte")
     copier.click()
     expect(copier).to_have_text("Copié")
-    message = pw_page.evaluate("navigator.clipboard.readText()")
+    message = pw_page.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n")  # écrit sous Windows : fins de ligne CRLF
     assert message.startswith("Point de recette : Boutique v1.2\n") and "QUESTIONS POUR LE PO\n1. CT-02 Panier : anomalie majeure" in message
     pw_page.click("#fichier-fermer")
     expect(pw_page.locator("#fenetre-synthese")).to_be_visible()  # la fenêtre du point est restée ouverte dessous

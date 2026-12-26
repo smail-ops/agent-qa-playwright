@@ -786,7 +786,7 @@ def test_api_synthese(alfred):  # noqa: F811
     lien = re.search(r'<a href="([^"]+anomalie\.md)">', page.decode()).group(1)  # relatif à la page : il mène au rapport du cas
     assert data["fichiers"]["page"].rsplit("/", 1)[0] + "/" + lien == "/rapports/20261222-091000_ct_02/anomalie.md"
     status, texte = request(alfred, "GET", data["fichiers"]["texte"])
-    assert status == 200 and texte.decode().startswith("# Point de recette : Boutique v1.2\n")
+    assert status == 200 and texte.decode().splitlines()[0] == "# Point de recette : Boutique v1.2"
     # Les questions pour le PO, et le message à coller dans un mail
     assert data["questions"] == [
         "CT-02 Panier : anomalie majeure « Le total du panier est faux ». On corrige avant de livrer, ou on livre avec cette "

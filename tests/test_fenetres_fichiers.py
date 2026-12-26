@@ -259,7 +259,7 @@ def test_fenetre_du_test_pytest(alfred, pw_page):
     with pw_page.expect_download() as telechargement:
         pw_page.click("#fichier-telecharger")
     assert telechargement.value.suggested_filename == "test_ct_00_demo_locale_connexion_et_panier.py"
-    assert Path(telechargement.value.path()).read_text(encoding="utf-8") == brut
+    assert Path(telechargement.value.path()).read_bytes().decode("utf-8") == brut  # octet pour octet, fins de ligne comprises
     expect(pw_page.locator("#fichier-onglet")).to_be_hidden()
     expect(pw_page.locator("#fichier-appels")).to_be_hidden()
     expect(pw_page.locator("#fichier-plus")).to_be_hidden()

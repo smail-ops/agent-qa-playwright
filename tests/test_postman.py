@@ -63,7 +63,7 @@ def test_collection_rejouee_comme_avec_newman(catalogue):
     if shutil.which("node") is None:
         pytest.skip("Node.js n'est pas installé ici")
     command = ["node", str(NEWMAN_DOUBLE), str(catalogue.postman_path), str(catalogue.postman_env_path)]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60)  # Node écrit en UTF-8
     assert result.returncode == 0, result.stdout + result.stderr
     assert "9 tests, 0 en échec" in result.stdout and "✓ Champs de la réponse : id, nom, prix, stock" in result.stdout
 
