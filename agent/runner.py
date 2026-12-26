@@ -244,7 +244,9 @@ class Agent:
         self._closed_shadows = 0
         self.coffre = Coffre()  # mots de passe du cas de test en cours
         self.bornes = Bornes()  # sites du cas de test en cours : l'agent n'en sort pas (bornes.py)
-        self._depart = time.monotonic()  # début de l'exécution en cours : les étapes notent leur temps depuis là
+        # L'horloge fine : sous Windows, avant Python 3.13, time.monotonic n'avance que par pas de 15,6 ms, et une
+        # lecture de page plus courte valait 0 s dans le rapport
+        self._depart = time.perf_counter()  # début de l'exécution en cours : les étapes notent leur temps depuis là
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
         self.interruption: str | None = None
@@ -301,7 +303,7 @@ class Agent:
     def _do(self, page: Page, action: Action, observation: Observation | None, out_dir: Path, number: int, raw: str = "",
             source: str = "", temps: dict | None = None) -> Step:
         """temps : ce que l'étape a déjà pris avant l'action (debut_s, observation_s, ia_s), voir _temps."""
-        debut = time.monotonic()
+        debut = time.perf_counter()
         # {unique} recopié tel quel (par le modèle, ou par la mémoire) : la valeur de cette exécution
         action = remplacer_action(action, self.unique)
         # L'étape garde le repère « [mot de passe] » ; seule l'action exécutée porte le vrai mot de passe
@@ -315,9 +317,9 @@ class Agent:
         if refus:
             result = ActionResult(False, refus)
         elif action.name == "check_visual":  # ce qui se vérifie à l'œil : Oracle regarde, le programme note son avis
-            avant = time.monotonic()
+            avant = time.perf_counter()
             result, vu = self._regard(page, action, observation, out_dir, number)
-            regard_s = time.monotonic() - avant
+            regard_s = time.perf_counter() - avant
         else:
             result = execute(page, self.coffre.reveal_action(action), observation)
         # Comme l'action, le résultat ne garde que le repère : une vérification qui porte sur le mot de passe
@@ -342,7 +344,7 @@ class Agent:
             screenshot = None
         temps = dict(temps or {"debut_s": debut - self._depart})
         temps["ia_s"] = temps.get("ia_s", 0.0) + regard_s  # le regard d'Oracle est du temps d'IA, pas de navigateur
-        return Step(number, action, result, screenshot, raw, source, action_s=time.monotonic() - debut - regard_s, vu=vu,
+        return Step(number, action, result, screenshot, raw, source, action_s=time.perf_counter() - debut - regard_s, vu=vu,
                     **temps)
 
     def _redire(self, action: Action, result: ActionResult, number: int) -> None:
@@ -427,7 +429,7 @@ class Agent:
         number = len(steps) + 1
         action = Action("cookies", banner.args(), "Bandeau de cookies accepté par le programme, comme le ferait un testeur")
         self._emit("phase", phase="act", number=number, action=action, observation=None)
-        debut = time.monotonic()
+        debut = time.perf_counter()
         result = cookies.accept(page, banner)
         screenshot = f"captures/etape-{number:02d}.png"
         try:
@@ -435,7 +437,7 @@ class Agent:
         except PlaywrightError:
             screenshot = None
         self._add(steps, Step(number, action, result, screenshot, source="programme", debut_s=debut - self._depart,
-                              action_s=time.monotonic() - debut))
+                              action_s=time.perf_counter() - debut))
 
     def _replay(self, page: Page, plan: dict, steps: list[Step], out_dir: Path) -> tuple[str | None, str, int | None]:
         """Rejoue le parcours mémorisé. Renvoie (statut, conclusion, étape de rupture).
@@ -449,14 +451,14 @@ class Agent:
             self._cookies(self.page, steps, out_dir)
             number = len(steps) + 1
             self._emit("phase", phase="observe", number=number)
-            debut = time.monotonic()
+            debut = time.perf_counter()
             observation = self._observe(self.page)
             action, problem = replay_action(entry, observation)
             if action is None:
                 self._emit("heal", number=number, reason=problem)
                 return None, "", number
             step = self._add(steps, self._do(self.page, action, observation, out_dir, number, source="memoire",
-                                             temps=self._temps(debut, time.monotonic())))
+                                             temps=self._temps(debut, time.perf_counter())))
             if not step.result.ok:  # l'action n'a pas abouti : le site a changé
                 self._emit("heal", number=number, reason=step.result.detail)
                 return None, "", number
@@ -479,7 +481,7 @@ class Agent:
         watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
         out_dir = Path(out_dir)
         (out_dir / "captures").mkdir(parents=True, exist_ok=True)
-        started_at, start = datetime.now(), time.monotonic()
+        started_at, start = datetime.now(), time.perf_counter()
         self._depart, conclusion = start, None
 
         # Première étape : ouvrir l'URL du cas de test, sans solliciter le modèle.
@@ -522,11 +524,11 @@ class Agent:
                 break
             self._cookies(self.page, steps, out_dir)
             self._emit("phase", phase="observe", number=len(steps) + 1)
-            debut = time.monotonic()
+            debut = time.perf_counter()
             observation = self._observe(self.page)
             user_message = build_user_message(model_case, steps, observation)
             self._emit("phase", phase="think", number=len(steps) + 1)
-            lu = time.monotonic()
+            lu = time.perf_counter()
             try:
                 raw = self._ask_model(user_message, observation)
             except ProviderError as exc:
@@ -538,7 +540,7 @@ class Agent:
                     self.panne = exc.genre if self.interruption == "modele" else None  # ce qui a manqué (solutions.py)
                 break
 
-            temps = self._temps(debut, lu, time.monotonic())
+            temps = self._temps(debut, lu, time.perf_counter())
             try:
                 action = parse_action(raw)
             except ValueError as exc:
@@ -589,7 +591,7 @@ class Agent:
             summary=summary,
             steps=steps,
             started_at=started_at,
-            duration_s=time.monotonic() - start,
+            duration_s=time.perf_counter() - start,
             out_dir=out_dir,
             model_calls=self.model_calls,
             memory_replayed=replayed,

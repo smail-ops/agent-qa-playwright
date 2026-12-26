@@ -36,10 +36,15 @@ PROFILS = {
 
 _OBSERVER = """(() => {
   if (window.top !== window) return;
-  const m = window.__alfred = { lcp: null, cls: 0, blocage: 0 };
+  const m = window.__alfred = { lcp: null, cls: 0, blocage: 0, vider: [] };
   let somme = 0, debut = 0, fin = -1e9;
   const suivre = (type, lire) => {
-    try { new PerformanceObserver(l => l.getEntries().forEach(lire)).observe({ type, buffered: true }); } catch {}
+    try {
+      const observateur = new PerformanceObserver(l => l.getEntries().forEach(lire));
+      observateur.observe({ type, buffered: true });
+      // Le navigateur remet les entrées un peu après coup : la lecture des mesures prend d'abord celles qui attendent
+      m.vider.push(() => observateur.takeRecords().forEach(lire));
+    } catch {}
   };
   suivre('largest-contentful-paint', e => { m.lcp = e.startTime; });
   suivre('layout-shift', e => {
@@ -57,6 +62,7 @@ _LIRE_MESURES = """() => {
   const nav = performance.getEntriesByType('navigation')[0] || {};
   const fcp = performance.getEntriesByName('first-contentful-paint')[0];
   const m = window.__alfred || {};
+  (m.vider || []).forEach(vider => vider());
   return { ttfb: nav.responseStart ? Math.round(nav.responseStart) : null, fcp: fcp ? Math.round(fcp.startTime) : null,
            lcp: m.lcp ? Math.round(m.lcp) : null, cls: Math.round((m.cls || 0) * 1000) / 1000,
            blocage: Math.round(m.blocage || 0), charge: nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null };
