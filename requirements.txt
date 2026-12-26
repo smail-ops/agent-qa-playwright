@@ -1,9 +1,13 @@
-playwright>=1.45
-python-dotenv>=1.0
-pytest>=8.0
-pytest-playwright>=0.5
+# Ce qu'il faut pour faire tourner Alfred et rejouer les tests qu'il génère.
+# Versions figées : celles avec lesquelles tous les tests passent sur GitHub (Ubuntu, Python 3.10 et 3.12).
+# Pour en changer une : modifier sa ligne, pousser, et regarder les tests.
+playwright==1.66.1
+python-dotenv==1.2.4
+# Les tests générés sont des tests pytest : ils se rejouent avec ces deux-là
+pytest==9.2.0
+pytest-playwright==0.10.0
 # Pour rejouer les tests Robot Framework générés (Selenium télécharge seul le pilote de Chrome)
-robotframework>=7.0
-robotframework-seleniumlibrary>=6.0
+robotframework==7.5.1
+robotframework-seleniumlibrary==6.9.0
 # Pour préparer l'import des cas de test dans Squash TM (fichier Excel)
-openpyxl>=3.1
+openpyxl==3.1.5

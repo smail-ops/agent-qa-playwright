@@ -1,0 +1,5 @@
+# Pour développer Alfred : en plus de requirements.txt, la couverture de ses tests et le linter.
+#     pip install -r requirements-dev.txt
+-r requirements.txt
+pytest-cov==7.1.0
+ruff==0.17.8
