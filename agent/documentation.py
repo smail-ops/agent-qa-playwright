@@ -336,7 +336,7 @@ class _Sections(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag in self.HEADINGS and self.heading is not None and not self.skip:
-            title = " ".join("".join(self.heading).replace("​", "").split())
+            title = " ".join("".join(self.heading).replace("\u200b", "").split())
             anchor, self.heading, self.last_id = self.heading_id or self.last_id, None, ""
             for sections in (self.all, self.inside) if self.main else (self.all,):
                 sections.append(Section(title, anchor))

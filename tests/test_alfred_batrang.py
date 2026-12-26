@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from test_alfred import FauxGemini, alfred, politique, read_events, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import FauxGemini, politique, read_events, request
 from test_solutions import suite
 
 from agent import batrang

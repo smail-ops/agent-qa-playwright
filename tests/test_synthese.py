@@ -769,7 +769,7 @@ def test_commande_sortie_redirigee_vers_un_fichier_windows(tmp_path, monkeypatch
 
 from playwright.sync_api import expect  # noqa: E402
 
-from test_alfred import alfred, request  # noqa: E402, F401  (alfred : le serveur des tests, avec ses cas de démo)
+from test_alfred import request  # noqa: E402
 
 
 def test_api_synthese(alfred):  # noqa: F811

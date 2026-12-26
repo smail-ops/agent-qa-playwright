@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from test_alfred import alfred, read_events, request  # noqa: F401 (fixture partagée)
+from test_alfred import read_events, request
 from test_industrialisation import demo_case, demo_text, in_thread, scenario
 
 from agent.coffre import Coffre

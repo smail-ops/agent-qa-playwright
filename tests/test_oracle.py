@@ -390,7 +390,7 @@ def test_ligne_de_commande_sans_oracle(demo_url, tmp_path, capsys):
 # --- Dans Alfred --------------------------------------------------------------------------------------
 
 from playwright.sync_api import expect  # noqa: E402
-from test_alfred import FauxGemini, alfred, read_events, request  # noqa: E402, F401  (alfred : le serveur des tests)
+from test_alfred import FauxGemini, read_events, request  # noqa: E402
 
 from alfred import server as alfred_server  # noqa: E402
 

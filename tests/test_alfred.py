@@ -4,7 +4,6 @@ import http.client
 import json
 import re
 import shutil
-import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +16,6 @@ from agent.browser import Element
 from agent.providers import ScriptedProvider
 from alfred import maitre, narration
 from alfred import server as alfred_server
-from alfred.server import AlfredServer
 
 DEMO_DIR = Path(__file__).resolve().parent.parent / "cas_de_test" / "demo"
 
@@ -102,30 +100,6 @@ def test_attente_fenetre_et_nouveaux_elements_racontes():
 
 
 # --- Serveur -------------------------------------------------------------------------
-
-
-@pytest.fixture
-def alfred(tmp_path, demo_url, monkeypatch):
-    """Alfred avec un dossier de cas de test : la démo pointe vers le site de démo des tests."""
-    monkeypatch.delenv("ALFRED_MAITRE", raising=False)  # chaque test commence sans maître enregistré
-    cases = tmp_path / "cas_de_test"
-    (cases / "demo").mkdir(parents=True)
-    text = (DEMO_DIR / "CT-00_demo_locale.md").read_text(encoding="utf-8")
-    (cases / "demo" / "CT-00_demo_locale.md").write_text(text.replace("http://localhost:8000", demo_url), encoding="utf-8")
-    shutil.copy(DEMO_DIR / "scenario_CT-00.json", cases / "demo")
-    (cases / "CT-01_autre.md").write_text(f"# CT-01 Autre cas\nURL : {demo_url}/index.html\n", encoding="utf-8")
-    # CT-05 : la démo, avec une erreur de quota simulée au premier appel du modèle
-    (cases / "demo" / "CT-05_quota.md").write_text(f"# CT-05 Quota atteint\nURL : {demo_url}/index.html\n", encoding="utf-8")
-    (cases / "demo" / "scenario_CT-05.json").write_text(json.dumps([
-        {"error": "rate_limit", "retry_after": 2},
-        {"action": "check_url", "args": {"contains": "index"}},
-        {"action": "finish", "args": {"status": "PASS", "summary": "Reprise après la pause"}},
-    ]), encoding="utf-8")
-    server = AlfredServer(("127.0.0.1", 0), cases, tmp_path / "rapports", env_path=tmp_path / ".env")
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield server
-    server.shutdown()
-    server.server_close()
 
 
 def request(server, method, path, body=None, headers=None):

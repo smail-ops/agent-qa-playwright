@@ -19,13 +19,13 @@ DOCUSAURUS = """<html><head><script>var analytics = 1;</script></head><body>
 <main class="docMainContainer"><div class="row"><div class="col"><article>
 <nav class="theme-doc-breadcrumbs"><ul><li>Guides</li></ul></nav>
 <header><h1>Input</h1></header>
-<h2 class="anchor" id="introduction">Introduction<a class="hash-link" href="#introduction">​</a></h2>
+<h2 class="anchor" id="introduction">Introduction<a class="hash-link" href="#introduction">\u200b</a></h2>
 <p>Playwright can interact with HTML Input elements such as text inputs, checkboxes, radio buttons and select options.</p>
-<h2 class="anchor" id="text-input">Text input<a class="hash-link" href="#text-input">​</a></h2>
+<h2 class="anchor" id="text-input">Text input<a class="hash-link" href="#text-input">\u200b</a></h2>
 <p>Using locator.fill() is the easiest way to fill out the form fields. It focuses the element and triggers an input
 event with the entered text. It works for &lt;input&gt;, &lt;textarea&gt; and [contenteditable] elements.</p>
 <pre><code>page.get_by_role("textbox").fill("Peter")</code></pre>
-<h2 class="anchor" id="hover">Hover<a class="hash-link" href="#hover">​</a></h2>
+<h2 class="anchor" id="hover">Hover<a class="hash-link" href="#hover">\u200b</a></h2>
 <p>Use locator.hover() to move the mouse over an element.</p>
 <footer class="theme-doc-footer docusaurus-mt-lg"><a href="https://github.com/microsoft/playwright/edit/main/docs/src/input.md">Edit this page</a></footer>
 </article></div><div class="col col--3"><div class="tableOfContents"><ul class="table-of-contents">

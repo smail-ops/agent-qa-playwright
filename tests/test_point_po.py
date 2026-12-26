@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import request
 from test_industrialisation import in_thread
 from test_synthese import avis, campagne_d_exemple, campagne_sur_trois_jours, execution
 

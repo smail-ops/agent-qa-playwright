@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import request
 
 import agent
 from alfred import __main__ as alfred_main

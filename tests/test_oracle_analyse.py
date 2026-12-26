@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import request
 from test_finitions import _PAGE_PERSONNELLE, _couleur, _jaune, _noir
 from test_oracle import Pilote, dimensions
 from test_propositions import Fake

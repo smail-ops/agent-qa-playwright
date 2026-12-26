@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import FauxGemini, alfred, read_events, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import FauxGemini, read_events, request
 
 from alfred import server as alfred_server
 

@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import alfred, read_events, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import read_events, request
 from test_industrialisation import in_thread
 from test_oracle import Pilote, fin
 
-from agent import batrang, bilan, browser, site, solutions
+from agent import batrang, bilan, browser, site
 from agent.__main__ import main as agent_main
 from agent.actions import Action
 from agent.anomalie import needs_analysis

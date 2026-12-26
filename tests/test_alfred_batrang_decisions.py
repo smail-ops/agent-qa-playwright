@@ -13,7 +13,7 @@ import re
 from datetime import datetime
 
 import pytest
-from test_alfred import FauxGemini, alfred, read_events, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import FauxGemini, request
 from test_alfred_batrang import CONSTAT, CT90, DEMO, TITRE, chasser, chasseur, proposer  # noqa: F401
 from test_batrang_decisions import MAJUSCULES, SOURCE, chasse_ecrite, section
 from test_solutions import suite

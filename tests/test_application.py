@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 
 from agent import __version__
 from alfred.server import AlfredServer
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests avec les cas de démo)
+from test_alfred import request
 
 RACINE = Path(__file__).resolve().parent.parent
 APP = RACINE / "Alfred.app"

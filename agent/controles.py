@@ -577,7 +577,7 @@ def tester_chaos(navigateur, url: str, options: dict, reference: str, erreurs_re
         retenues, touchees = [], []
 
         coupeur = _coupeur(scenario, hote, touchees, retenues)
-        essai = Chargement(navigateur, url, "ordinateur", options, preparer=lambda page: page.route("**/*", coupeur),
+        essai = Chargement(navigateur, url, "ordinateur", options, preparer=lambda page: page.route("**/*", coupeur),  # noqa: B023 (appelée dans ce tour de boucle)
                            attendre_calme=False)
         try:
             if essai.erreur:

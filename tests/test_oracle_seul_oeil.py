@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_agent import make_case
-from test_alfred import alfred, read_events, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import read_events, request
 from test_oracle import DIAGNOSTIC, Pilote, avis, commande, fin, mission, regard
 
 from agent import analyse, bilan, browser, prompts, propositions, runner

@@ -10,7 +10,7 @@ import json
 
 import pytest
 from playwright.sync_api import expect
-from test_alfred import PARCOURS_CT01, FauxGemini, alfred, conversation, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import PARCOURS_CT01, FauxGemini, conversation, request
 
 from alfred import server as alfred_server
 from alfred.conversation import PROMPT, adresse_donnee, converse, parse_reply

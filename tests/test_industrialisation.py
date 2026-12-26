@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
-from test_alfred import alfred, read_events, request  # noqa: F401 (fixture partagée)
+from test_alfred import read_events, request
 from test_atelier_genere import run_on_new_page
 from test_robot import run_robot
 

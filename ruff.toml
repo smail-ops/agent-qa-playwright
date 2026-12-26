@@ -1,0 +1,11 @@
+# Linter : seulement ce qui est une erreur à coup sûr. Pas de règle de style, pas de longueur de ligne.
+# - E9, F : erreur de syntaxe, nom inconnu, import ou variable inutile, nom défini deux fois (deux tests du même nom :
+#   le premier ne tournerait jamais) ;
+# - B023 : une fonction qui garde la variable d'une boucle ;
+# - PLE : entre autres, un caractère invisible écrit tel quel dans le code.
+# Et toute écriture que Python 3.10 ne comprend pas (target-version).
+target-version = "py310"
+extend-exclude = ["rapports", "docs", "memoire", "propositions", "sessions"]
+
+[lint]
+select = ["E9", "F", "B023", "PLE"]

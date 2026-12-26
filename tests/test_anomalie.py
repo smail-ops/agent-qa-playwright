@@ -214,7 +214,7 @@ def test_erreur_technique_eclairee_par_la_documentation(pw_page, demo_url, tmp_p
     fiche = build_anomaly(run, diagnosis)
     assert "**Dans la documentation officielle :**" in fiche and f"({INPUT}#text-input)" in fiche
     run.anomaly_path, run.diagnosis = tmp_path / "anomalie.md", diagnosis
-    assert f"Documentation officielle : [Playwright : Input" in build_report(run)
+    assert "Documentation officielle : [Playwright : Input" in build_report(run)
 
 
 def test_echec_fonctionnel_sans_documentation(echec):

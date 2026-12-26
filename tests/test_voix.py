@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from alfred import maitre
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests, avec ses cas de démo)
+from test_alfred import request
 
 HORTENSE, JULIE, PAUL = ("Microsoft Hortense - French (France)", "Microsoft Julie - French (France)",
                          "Microsoft Paul - French (France)")

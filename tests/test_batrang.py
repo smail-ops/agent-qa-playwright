@@ -320,7 +320,6 @@ def test_variante_en_echec_que_l_ia_attribue_au_test(demo_url, tmp_path):
 
 import html as html_lib  # noqa: E402
 from datetime import datetime  # noqa: E402
-from pathlib import Path  # noqa: E402
 
 from agent.smoke import META_SECURITE  # noqa: E402
 

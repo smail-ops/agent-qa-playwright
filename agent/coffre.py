@@ -79,7 +79,7 @@ def _values(case_text: str) -> list[str]:
             if not value or value.startswith("[") or _KEYWORD.fullmatch(value):
                 return False
             if _KEYWORD.search(value):  # « Mot de passe incorrect » ; le nom du champ quand le mot n'est qu'entre guillemets
-                return bool(outside) and not re.search(r"\s", value)
+                return bool(outside) and not re.search(r"\s", value)  # noqa: B023 (appelée dans ce tour de boucle)
             return True
 
         candidates = [(start, value) for start, _, value in quoted if usable(value)]

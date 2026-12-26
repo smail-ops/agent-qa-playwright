@@ -4,7 +4,7 @@ import http.client
 import json
 
 import pytest
-from test_alfred import alfred, request  # noqa: F401  (alfred : le serveur des tests)
+from test_alfred import request
 
 
 @pytest.mark.parametrize("longueur", ["-1", "-200000", "beaucoup", "1e3", "12 34"])
