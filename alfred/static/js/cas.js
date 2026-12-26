@@ -3,6 +3,7 @@
 import { $, api, element, etat, memoire } from "./outils.js";
 import { ajusterMoteur, majBoutons } from "./moteur.js";
 import { accueil } from "./journal.js";
+import { annoncer } from "./voix.js";
 import { Adresses } from "./adresses.js";
 
 // --- Cas de test --------------------------------------------------------------------
@@ -57,10 +58,49 @@ export function choisirCas(cas) {
   detail.hidden = false;
   detail.append(element("h3", "", cas.title), champSite(cas));
   if (cas.memory) detail.append(element("p", "detail-memoire", texteMemoire(cas.memory)));
+  // Avant de lancer : une étape qui tape un mot de passe en clair, un secret déclaré ({secret:NOM}) sans valeur
+  for (const alerte of cas.alertes || []) detail.append(element("p", "detail-alerte", alerte));
+  if ((cas.secrets_manquants || []).length) detail.append(element("p", "detail-alerte", texteSecrets(cas.secrets_manquants)));
+  for (const variable of cas.secrets_manquants || []) detail.append(champSecret(cas, variable));
   rendreTexteCas(cas.text, detail);
   for (const b of $("liste-cas").querySelectorAll(".carte-cas")) b.setAttribute("aria-pressed", String(b.dataset.id === cas.id));
   ajusterMoteur();
   majSite();
+}
+
+// Le cas ne se lancera pas avant : la valeur se donne juste en dessous, sans ouvrir le fichier .env
+function texteSecrets(variables) {
+  const liste = variables.length === 1 ? variables[0] : `${variables.slice(0, -1).join(", ")} et ${variables[variables.length - 1]}`;
+  return variables.length === 1
+    ? `Ce cas attend la valeur d'un secret, ${liste}. Donnez-la ici : elle ira dans le fichier .env de cet ordinateur, et ne sera plus affichée.`
+    : `Ce cas attend la valeur de ${variables.length} secrets, ${liste}. Donnez-les ici : elles iront dans le fichier .env de cet ordinateur, et ne seront plus affichées.`;
+}
+
+// Le testeur donne ici la valeur d'un secret déclaré : elle part dans le fichier .env, et ne revient jamais dans la page.
+function champSecret(cas, variable) {
+  const bloc = element("form", "secret");
+  const saisie = element("input", "secret-valeur");
+  Object.assign(saisie, { type: "password", autocomplete: "new-password", spellcheck: false });
+  saisie.setAttribute("aria-label", `Valeur de ${variable}`);
+  const bouton = element("button", "bouton-trait secret-enregistrer", "Enregistrer");
+  bouton.type = "submit";
+  const note = element("p", "champ-url-note");
+  bloc.append(saisie, bouton, note);
+  bloc.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    bouton.disabled = true;
+    try {
+      await api("/api/secrets", { method: "POST", corps: { nom: variable.replace(/^ALFRED_SECRET_/, ""), valeur: saisie.value } });
+      saisie.value = "";
+      annoncer(`Le secret ${variable} est enregistré dans le fichier .env.`);
+      await chargerCas(cas.id);  // le cas est relu : son alerte disparaît, il peut se lancer
+    } catch (erreur) {
+      note.dataset.ton = "alerte";
+      note.textContent = erreur.message;
+      bouton.disabled = false;
+    }
+  });
+  return bloc;
 }
 
 // Champ « Site à tester » : le même cas sur une autre adresse (recette, autre version, adresse IP).

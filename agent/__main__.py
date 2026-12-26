@@ -18,6 +18,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import coffre
 from .anomalie import NATURES
 from .execution import memory_for, new_out_dir, run_case
 from .navigateur import NavigateurAbsent, choisir
@@ -142,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
 def run_one(case: TestCase, provider, args: argparse.Namespace, pause: float, navigateur: str = "chromium",
             appareil: str | None = None, arguments: list[str] | None = None) -> int:
     print(f"Cas de test : {case.title}")
+    for alerte in coffre.alertes(case.text):  # une étape qui tape un mot de passe que rien ne cache
+        print(f"Attention   : {alerte}")
     print(f"Modèle      : {provider.name} ({provider.model})")
     memory = None if args.sans_memoire else memory_for(provider)
     if args.sans_oracle:

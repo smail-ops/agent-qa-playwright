@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from . import bornes, couverture, oracle, site
 from .anomalie import expected_results
+from .coffre import variable as variable_du_secret
 from .testcase import resultats_attendus
 
 if TYPE_CHECKING:
@@ -111,7 +112,7 @@ def phrase(texte: str) -> str:
 def _reconnues(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str]) -> list[Solution]:
     trouvees: list[Solution] = []
     if run.status == "BLOQUE":  # un échec, lui, vient d'une vérification : le relancer autrement redonnerait le même
-        trouvees += _session(run) + _site_injoignable(run, deja) + _actions(run, deja) + _modele(run, moteurs, deja)
+        trouvees += _session(run) + _secret(run) + _site_injoignable(run, deja) + _actions(run, deja) + _modele(run, moteurs, deja)
         trouvees += _erreurs(run, reglages, moteurs, deja) + _sans_verification(run, deja)
         trouvees += _non_verifies(run, moteurs, deja)
     return trouvees + _oracle(run, deja) + _terrain(run)
@@ -142,6 +143,22 @@ def _session(run: RunResult) -> list[Solution]:
     nom = run.case.session
     return [Solution("session", f"La session « {nom} » n'est pas enregistrée.",
                      f"Lancer d'abord le cas qui contient la ligne « Enregistrer la session : {nom} », puis relancer celui-ci.")]
+
+
+def _secret(run: RunResult) -> list[Solution]:
+    """Le cas écrit {secret:NOM}, et la variable ALFRED_SECRET_NOM n'a pas de valeur : au testeur de la donner."""
+    manquants = list(getattr(getattr(run, "coffre", None), "manquants", None) or [])
+    if not manquants:
+        return []
+    noms = [variable_du_secret(nom) for nom in manquants]
+    if len(noms) == 1:
+        return [Solution("secret", f"La variable {noms[0]} n'a pas de valeur.",
+                         f"Ajouter la ligne {noms[0]}=… dans le fichier .env, relancer Alfred, puis relancer le cas.",
+                         a_copier=f"{noms[0]}=")]
+    liste = ", ".join(noms[:-1]) + f" et {noms[-1]}"
+    return [Solution("secret", f"Les variables {liste} n'ont pas de valeur.",
+                     "Ajouter une ligne pour chacune dans le fichier .env (NOM=…), relancer Alfred, puis relancer le cas.",
+                     a_copier="\n".join(f"{nom}=" for nom in noms))]
 
 
 def _site_injoignable(run: RunResult, deja: set[str]) -> list[Solution]:

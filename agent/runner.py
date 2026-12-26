@@ -497,6 +497,8 @@ class Agent:
         status, summary, errors, healed_at, refus, incomplet = None, "", 0, None, 0, False
         if self.blocked:  # la session que le cas reprend n'a pas encore été enregistrée
             status, summary, self.interruption = "BLOQUE", self.blocked, "session"
+        elif self.coffre.manquants:  # un secret déclaré ({secret:NOM}) sans valeur : rien à taper à sa place
+            status, summary, self.interruption = "BLOQUE", self.coffre.manque(), "secret"
         elif coupure is not None:  # ni mémoire rejouée, ni modèle appelé : leurs actions échoueraient sur une page vide
             status, summary = "BLOQUE", site.resume(coupure, model_case.url, ouverture.detail)
             self.interruption, self.panne = "site", coupure

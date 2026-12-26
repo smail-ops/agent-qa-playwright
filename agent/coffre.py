@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 
 PLACEHOLDER = "[mot de passe]"
 ENV_PREFIX = "MOT_DE_PASSE_"
+# Un secret déclaré par le testeur : {secret:NOM}, dont la valeur se lit dans la variable ALFRED_SECRET_NOM (fichier .env).
+# Le préfixe est imposé : un cas ne peut pas faire lire une clé d'API, ni une autre variable de l'ordinateur.
+ENV_SECRET = "ALFRED_SECRET_"
+_DECLARE = re.compile(r"\{secret:([A-Za-z][A-Za-z0-9_]*)\}")
 _KEYWORD = re.compile(r"mots? de passe|password|passwd|\bmdp\b|passcode|code secret|code pin|\bpin\b", re.IGNORECASE)
 _QUOTED = re.compile(r"«\s*([^«»]+?)\s*»|\"([^\"]+)\"|“([^”]+)”")
 _ARGS = ("text", "value")  # arguments d'une action qui peuvent contenir un mot de passe (fill, check_value)
@@ -76,8 +80,8 @@ def _values(case_text: str) -> list[str]:
             continue  # le mot n'est que dans un message affiché, ou dans un mot plus long : pas de mot de passe ici
 
         def usable(value: str) -> bool:
-            if not value or value.startswith("[") or _KEYWORD.fullmatch(value):
-                return False
+            if not value or value.startswith("[") or _KEYWORD.fullmatch(value) or _DECLARE.fullmatch(value):
+                return False  # vide, déjà un repère ([mot de passe], {secret:NOM}), ou le nom du champ
             if _KEYWORD.search(value):  # « Mot de passe incorrect » ; le nom du champ quand le mot n'est qu'entre guillemets
                 return bool(outside) and not re.search(r"\s", value)  # noqa: B023 (appelée dans ce tour de boucle)
             return True
@@ -91,16 +95,64 @@ def _values(case_text: str) -> list[str]:
     return found
 
 
+# Une étape qui tape un mot de passe (« Saisir le mot de passe Tr0ub4dor ») ou qui connecte un compte en donnant ses
+# identifiants (« Se connecter avec admin / Tr0ub4dor »), sans guillemets ni repère : le programme ne sait pas quoi cacher.
+_TAPE = re.compile(r"\b(?:saisi[rsteaz]*|tap(?:e[rsz]?|ant)|entre[rz]?|renseigne[rz]?|rempli[rstz]*|[ée]cri(?:re|s|t|vez)|"
+                   r"mett(?:re|ez)|type|enter|fill|input)\b", re.IGNORECASE)
+_CONNECTE = re.compile(r"(?:\bse connecter|\bconnecte[zr]?-(?:toi|vous)|\bconnexion|\bs'identifier|\bs'authentifier|"
+                       r"\blog ?in|\bsign ?in)\s+(?:avec|with|en tant qu[e']|as)\s*\S", re.IGNORECASE)
+_PUCE = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s*")
+ALERTE = ("Étape « {etape} » : je n'y vois aucun mot de passe à cacher. S'il est écrit sans guillemets, il part en clair "
+          "vers l'IA et dans le rapport. Écrivez {{secret:NOM}} à sa place, avec sa valeur dans le fichier .env.")
+
+
+def alertes(case_text: str) -> list[str]:
+    """Les étapes du cas qui semblent taper un mot de passe que rien ne cache. Une phrase par étape, pour le testeur.
+
+    Ce n'est qu'un signal : le programme ne comprend pas la phrase. Une connexion « avec » des identifiants n'est
+    signalée que si le cas ne cache aucun mot de passe : sinon, il est sans doute donné à une autre étape.
+    """
+    from .testcase import resultats_attendus  # ici : testcase.py n'a pas besoin du coffre, et l'inverse est rare
+
+    cache_deja = bool(_values(case_text)) or _DECLARE.search(case_text) is not None
+    attendus = [" ".join(attendu.texte.split()) for attendu in resultats_attendus(case_text)]
+    trouvees = []
+    for line in case_text.splitlines():
+        if _DECLARE.search(line) or _values(line):
+            continue  # un mot de passe y est déclaré, ou deviné : il est caché
+        contenu = " ".join(_PUCE.sub("", line).split())
+        if contenu and any(attendu and (attendu in contenu or contenu in attendu) for attendu in attendus):
+            continue  # un résultat attendu décrit ce qu'on doit voir : personne n'y tape rien
+        dehors = _QUOTED.sub(" ", line)
+        tape = _TAPE.search(dehors) and any(_isolated(dehors, mot) for mot in _KEYWORD.finditer(dehors))
+        connecte = not cache_deja and _CONNECTE.search(dehors)
+        if tape or connecte:
+            trouvees.append(ALERTE.format(etape=_PUCE.sub("", line).strip()))
+    return trouvees
+
+
 def _word(value: str) -> re.Pattern:
     """La valeur en mot entier : le mot de passe « admin » ne touche pas à « administrateur »."""
     return re.compile(rf"(?<![\w]){re.escape(value)}(?![\w])")
 
 
+def variable(nom: str) -> str:
+    """La variable du fichier .env qui garde la valeur de {secret:NOM} : ALFRED_SECRET_NOM."""
+    return ENV_SECRET + nom.upper()
+
+
 @dataclass
 class Coffre:
-    """Les mots de passe d'un cas de test : repère -> valeur."""
+    """Les mots de passe d'un cas de test : repère -> valeur.
+
+    Deux sortes de repères. « [mot de passe] » : un mot de passe écrit dans le cas, que le programme a deviné (un
+    mot-clé et des guillemets sur la ligne). « {secret:NOM} » : un secret que le testeur déclare ; le cas ne contient
+    que ce repère, la valeur vient de la variable ALFRED_SECRET_NOM.
+    """
 
     secrets: dict[str, str] = field(default_factory=dict)
+    declares: dict[str, str] = field(default_factory=dict)  # repère {secret:NOM} -> variable qui garde sa valeur
+    manquants: list[str] = field(default_factory=list)  # les NOM déclarés dont la variable n'a pas de valeur
 
     @classmethod
     def from_case(cls, case_text: str, *autres: str) -> Coffre:
@@ -109,8 +161,19 @@ class Coffre:
         for texte in autres:
             values += [value for value in _values(texte) if value not in values]
         if len(values) == 1:
-            return cls({PLACEHOLDER: values[0]})
-        return cls({f"[mot de passe {index}]": value for index, value in enumerate(values, 1)})
+            secrets = {PLACEHOLDER: values[0]}
+        else:
+            secrets = {f"[mot de passe {index}]": value for index, value in enumerate(values, 1)}
+        declares, manquants = {}, []
+        for texte in (case_text, *autres):
+            for match in _DECLARE.finditer(texte):
+                repere, nom = match.group(0), match.group(1)
+                valeur = os.environ.get(variable(nom), "")
+                if valeur.strip():
+                    secrets[repere], declares[repere] = valeur, variable(nom)
+                elif nom.upper() not in (autre.upper() for autre in manquants):
+                    manquants.append(nom)
+        return cls(secrets, declares, manquants)
 
     @classmethod
     def du_cas(cls, case) -> Coffre:
@@ -126,10 +189,30 @@ class Coffre:
         return text
 
     def reveal(self, text: str) -> str:
-        """Le texte, avec le vrai mot de passe à la place de chaque repère."""
+        """Le texte d'un cas, tel que le testeur l'aurait écrit : un mot de passe deviné y retourne (il y était), un
+        secret déclaré y reste un repère. Ce texte peut être écrit dans un fichier (une variante de chasse)."""
+        for placeholder, value in self.secrets.items():
+            if placeholder not in self.declares:
+                text = text.replace(placeholder, value)
+        return text
+
+    def _a_taper(self, text: str) -> str:
+        """Ce qui est tapé dans la page : la vraie valeur à la place de chaque repère, deviné ou déclaré."""
         for placeholder, value in self.secrets.items():
             text = text.replace(placeholder, value)
         return text
+
+    def manque(self) -> str:
+        """La phrase qui dit quel secret déclaré n'a pas de valeur, et quoi faire. Vide s'il n'en manque aucun."""
+        if not self.manquants:
+            return ""
+        noms = [variable(nom) for nom in self.manquants]
+        if len(noms) == 1:
+            return (f"Secret manquant : le cas écrit {{secret:{self.manquants[0]}}}, mais la variable {noms[0]} n'a pas de valeur. "
+                    f"Ajoutez la ligne {noms[0]}=… dans le fichier .env, puis relancez Alfred.")
+        liste = ", ".join(noms[:-1]) + f" et {noms[-1]}"
+        return (f"Secrets manquants : les variables {liste} n'ont pas de valeur. Ajoutez une ligne pour chacune dans le "
+                "fichier .env (NOM=…), puis relancez Alfred.")
 
     def _with(self, action: Action, change) -> Action:
         args = {name: change(value) if name in _ARGS and isinstance(value, str) else value for name, value in action.args.items()}
@@ -141,7 +224,7 @@ class Coffre:
 
     def reveal_action(self, action: Action) -> Action:
         """L'action telle qu'elle est exécutée : avec le vrai mot de passe."""
-        return self._with(action, self.reveal)
+        return self._with(action, self._a_taper)
 
     def placeholders_in(self, text: str) -> list[str]:
         return [placeholder for placeholder in self.secrets if placeholder in text]
@@ -170,8 +253,51 @@ def _variables(texte: str) -> dict[str, str]:
 
 def _env_line(name: str, value: str) -> str:
     if "'" not in value:
-        return f"{name}='{value}'"  # entre apostrophes : ni échappement, ni ${...} interprété
+        return f"{name}='{value}'"  # entre apostrophes : aucun échappement (mais python-dotenv y remplace encore « ${NOM} »)
     return f'{name}="' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+_NOM_DE_SECRET = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
+MAX_SECRET = 200  # caractères
+
+
+def enregistrer(nom: str, valeur: object, env_path: Path | str = ".env") -> str:
+    """Donne sa valeur à un secret déclaré ({secret:NOM}) : la ligne ALFRED_SECRET_NOM du fichier .env, et la variable
+    de ce programme (le cas se lance tout de suite, sans relancer Alfred). Renvoie le nom de la variable.
+
+    Le nom est imposé (préfixe ALFRED_SECRET_) : cette porte ne peut pas réécrire une clé d'API. La valeur tient sur
+    une ligne : un retour à la ligne y glisserait une autre variable.
+    """
+    nom = str(nom or "").strip()
+    if not _NOM_DE_SECRET.fullmatch(nom):
+        raise ValueError("Nom de secret invalide : une lettre, puis des lettres, des chiffres ou des tirets bas (40 caractères au plus).")
+    if not isinstance(valeur, str) or not valeur.strip():
+        raise ValueError("Donnez une valeur au secret.")
+    if valeur.splitlines() != [valeur] or any(ord(caractere) < 32 or ord(caractere) == 127 for caractere in valeur):
+        raise ValueError("La valeur d'un secret tient sur une ligne, sans caractère invisible.")
+    if len(valeur) > MAX_SECRET:
+        raise ValueError(f"La valeur d'un secret ne dépasse pas {MAX_SECRET} caractères.")
+    cle = variable(nom)
+    ligne = _env_line(cle, valeur)
+    if "${" in valeur:  # à la lecture du fichier, « ${NOM} » est remplacé par la variable NOM, même entre apostrophes
+        raise ValueError("Alfred ne sait pas garder un secret qui contient « ${ » : le fichier .env le transformerait à la lecture.")
+    if _relue(ligne) != {cle: valeur}:  # filet : ce que le fichier rendrait à la relance n'est pas ce qui a été donné
+        raise ValueError("Le fichier .env ne sait pas garder cette valeur telle quelle.")
+
+    def changement(avant: str) -> str:
+        lignes = [autre for autre in avant.splitlines() if not autre.startswith(f"{cle}=")]
+        return "\n".join([*lignes, ligne]) + "\n"
+
+    fichier_env.changer(Path(env_path), changement)
+    os.environ[cle] = valeur
+    return cle
+
+
+def _relue(ligne: str) -> dict:
+    """Une ligne du fichier .env, lue comme Alfred la lit à son démarrage."""
+    from dotenv import dotenv_values
+
+    return dict(dotenv_values(stream=io.StringIO(ligne + "\n")))
 
 
 def store(url: str, coffre: Coffre, placeholders: list[str], env_path: Path | str = ".env") -> dict[str, str]:
@@ -190,6 +316,9 @@ def store(url: str, coffre: Coffre, placeholders: list[str], env_path: Path | st
         for placeholder in placeholders:
             value = coffre.secrets.get(placeholder)
             if value is None:
+                continue
+            if placeholder in coffre.declares:  # un secret déclaré a déjà sa variable : rien à ranger
+                names[placeholder] = coffre.declares[placeholder]
                 continue
             name = next((key for key, known in existing.items()
                          if known == value and (key == base or key.startswith(base + "_"))), None)
@@ -220,7 +349,8 @@ def env_names(run) -> dict[str, str]:
     if run.coffre is None or not run.coffre.secrets:
         return {}
     known = run.secrets or {}
-    return {placeholder: known.get(placeholder) or default_name(run.case.url, placeholder) for placeholder in run.coffre.secrets}
+    return {placeholder: run.coffre.declares.get(placeholder) or known.get(placeholder) or default_name(run.case.url, placeholder)
+            for placeholder in run.coffre.secrets}
 
 
 def split(text: str, names: dict[str, str]) -> list[tuple[bool, str]]:

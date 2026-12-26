@@ -32,6 +32,7 @@ from pathlib import Path
 
 from agent import __version__, bornes, documentation
 from agent.actions import _extract_json
+from agent.coffre import Coffre
 from agent.navigateur import NAVIGATEURS, appareils, nom_appareil
 from agent.propositions import ask, case_from_dict, next_codes
 from agent.providers import Provider
@@ -204,18 +205,12 @@ def build_message(text: str, history: list[dict], context: str) -> str:
 
 # --- Mots de passe : jamais prononcés -----------------------------------------------------
 
-_SECRET_PATTERNS = (
-    re.compile(r"mot de passe\s*(?:«|\")\s*([^»\"]+?)\s*(?:»|\")", re.IGNORECASE),
-    re.compile(r"(?:«|\")\s*([^»\"]+?)\s*(?:»|\")\s*dans le champ\s*(?:«\s*)?(?:password|mot de passe)", re.IGNORECASE),
-)
-
-
 def secrets_of(texts: list[str]) -> set[str]:
-    """Les mots de passe cités dans les cas de test (« secret_sauce » dans le champ Password...)."""
+    """Les mots de passe des cas de test, à ne jamais prononcer : ceux que le coffre cache à l'agent (coffre.py), devinés
+    dans le cas ou déclarés par le testeur ({secret:NOM}). Un seul détecteur pour l'agent et pour la conversation."""
     found = set()
     for text in texts:
-        for pattern in _SECRET_PATTERNS:
-            found.update(value.strip() for value in pattern.findall(text) if len(value.strip()) >= 4)
+        found.update(value.strip() for value in Coffre.from_case(text).secrets.values() if len(value.strip()) >= 4)
     return found
 
 

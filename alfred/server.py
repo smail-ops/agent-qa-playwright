@@ -85,6 +85,8 @@ from agent.providers import (
 )
 from agent.resultat import read_results
 from agent.solutions import MAX_ACTIONS
+from agent import coffre
+from agent.coffre import Coffre
 from agent.testcase import TestCase, parse_test_case, slugify
 from agent.user_stories import UserStory, feature_cases, story_from_dict
 
@@ -171,6 +173,9 @@ def list_cases(cases_dir: Path, memory: Memory | None = None) -> list[dict]:
             "url": case.url,
             "host": urlsplit(case.url).netloc,
             "text": case.text,
+            # Avant le lancement : une étape qui tape un mot de passe en clair, un secret déclaré qui n'a pas de valeur
+            "alertes": coffre.alertes(case.text),
+            "secrets_manquants": [coffre.variable(nom) for nom in Coffre.from_case(case.text).manquants],
             "gherkin": number > 0,  # scénario d'un fichier .feature
             "demo": scenario_for(path, case) is not None,
             "memory": memory.info(case) if memory is not None else None,  # parcours déjà réussi, rejoué sans IA
@@ -178,6 +183,15 @@ def list_cases(cases_dir: Path, memory: Memory | None = None) -> list[dict]:
         })
     cases.sort(key=lambda c: c.pop("_tri"))
     return cases
+
+
+def secret_a_donner(variables: list[str]) -> str:
+    """Ce que dit Alfred quand un cas attend un secret sans valeur. Dans la page, un champ la demande sous le cas :
+    pas besoin d'ouvrir le fichier .env ni de relancer Alfred."""
+    if len(variables) == 1:
+        return f"Il manque la valeur d'un secret, {variables[0]} : donnez-la dans le champ affiché sous le cas, puis relancez."
+    liste = ", ".join(variables[:-1]) + f" et {variables[-1]}"
+    return f"Il manque la valeur de {len(variables)} secrets, {liste} : donnez-les dans les champs affichés sous le cas, puis relancez."
 
 
 def load_case(cases_dir: Path, case_id: str) -> tuple[TestCase, Path]:
@@ -451,6 +465,8 @@ class AlfredHandler(BaseHTTPRequestHandler):
             return self._save_master()
         if path == "/api/modele":
             return self._save_model()
+        if path == "/api/secrets":
+            return self._save_secret()
         if path == "/api/smoke":
             return self._start_smoke()
         if match := re.fullmatch(r"/api/smoke/(\d{8}-\d{6}b*)/stop", path):
@@ -577,6 +593,9 @@ class AlfredHandler(BaseHTTPRequestHandler):
             case, scenario = self._case_from(body)
             if body.get("url"):  # champ « Site à tester » : même cas, autre adresse
                 case = case.with_url(str(body["url"]))
+            manquants = [coffre.variable(nom) for nom in Coffre.du_cas(case).manquants]
+            if manquants:  # le cas écrit {secret:NOM} sans valeur : rien ne part, la page demande la valeur sous le cas
+                raise ValueError(secret_a_donner(manquants))
             # « Appliquer » une solution proposée à la fin d'une mission : ses réglages priment sur ceux de la page
             solution, origine = self._solution(body, case)
             if solution is not None:
@@ -1307,6 +1326,17 @@ class AlfredHandler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, OSError) as exc:
             return self._json(400, {"error": str(exc)})
         self._json(200, {"modele": modele, "providers": providers_status()})
+
+    # --- Secrets déclarés dans les cas ({secret:NOM}) ----------------------------------------------------
+
+    def _save_secret(self):
+        """Le testeur donne sa valeur à un secret depuis la page. Elle va dans le .env et n'est jamais renvoyée."""
+        try:
+            body = self._body()
+            variable = coffre.enregistrer(body.get("nom", ""), body.get("valeur"), self.server.env_path)
+        except (ValueError, TypeError, OSError) as exc:
+            return self._json(400, {"error": str(exc)})
+        self._json(200, {"variable": variable})
 
     # --- Smoke test et test de tension ------------------------------------------------------------------
 

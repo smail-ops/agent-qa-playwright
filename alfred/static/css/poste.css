@@ -145,6 +145,14 @@ body[data-etat="attente"] .anneau-rotatif { animation: respiration 2.4s ease-in-
 .note-journal { font-size: 13.5px; line-height: 1.4; padding: 10px 6px 10px 42px; border-bottom: 1px solid var(--trait); color: var(--holo); }
 .note-journal[data-ton="alerte"] { color: var(--ambre); }
 .detail-memoire { font-size: 12.5px; line-height: 1.4; color: var(--holo); margin-top: 10px; }
+.detail-alerte { font-size: 12.5px; line-height: 1.4; color: var(--ambre); margin-top: 10px; }
+/* La valeur d'un secret déclaré, à donner avant de lancer le cas */
+.secret { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.secret-valeur {
+  flex: 1 1 180px; min-width: 0; background: var(--abysse-2); border: 1px solid var(--trait-fort); border-radius: 3px;
+  padding: 8px 10px; font: 13px/1.4 var(--code); color: var(--glace);
+}
+.secret .champ-url-note { flex-basis: 100%; }
 .verdict-diagnostic { font-size: 13.5px; line-height: 1.45; color: var(--ivoire); border-left: 2px solid var(--etat); padding-left: 10px; }
 
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--trait-fort); display: grid; gap: 8px; }

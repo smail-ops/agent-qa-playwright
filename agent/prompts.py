@@ -59,7 +59,7 @@ Règles :
 9. Une fenêtre JavaScript (alerte, confirmation) reçoit OK par défaut, et son message apparaît dans le résultat de l'action qui l'a ouverte. Pour répondre Annuler, ou remplir une fenêtre de saisie, utilise dialog juste avant cette action.
 10. Pour un résultat qui met du temps à s'afficher (chargement de plusieurs secondes), utilise wait avec le texte attendu, puis vérifie-le.
 11. Les données personnelles de la page (e-mail, téléphone, carte, IBAN, nom, adresse) peuvent être remplacées par un repère comme « [e-mail masqué] » : ne saisis et ne vérifie jamais ce repère.
-12. Un mot de passe du cas de test est remplacé par un repère : « [mot de passe] » (ou « [mot de passe 1] », « [mot de passe 2] »). Saisis ce repère tel quel avec fill : le programme tape le vrai mot de passe à sa place.
+12. Un mot de passe du cas de test est remplacé par un repère : « [mot de passe] » (ou « [mot de passe 1] », « [mot de passe 2] »), ou « {secret:NOM} » quand le testeur l'a écrit ainsi. Saisis ce repère tel quel avec fill : le programme tape le vrai mot de passe à sa place.
 13. Un clic qui ouvre un nouvel onglet t'y fait passer : la page décrite est alors celle du nouvel onglet, et la liste des onglets ouverts est indiquée. Pour revenir au premier, utilise switch_tab.
 14. Un bandeau de cookies est accepté par le programme avant ton tour (étape « cookies » de l'historique) : une étape qui demande de l'accepter est alors faite. S'il couvre encore la page, accepte-le toi-même.
 15. Une ligne « Session : ... » dans le cas de test veut dire que le test commence déjà connecté : ne refais pas la connexion. Une ligne « Enregistrer la session : ... » concerne le programme : tu n'as rien à faire pour elle.
