@@ -1200,6 +1200,22 @@ GitHub Actions lance ces tests à chaque push, puis rejoue les tests Robot (clas
 
 Deux autres jobs complètent la vérification : la collection Postman de la démo CT-97 est rejouée avec Newman (les requêtes en échec s'affichent sur la page du run), et les démos sont lancées avec Firefox, WebKit et un iPhone émulé, avant de rejouer leurs tests pytest avec le même navigateur.
 
+Trois contrôles s'y ajoutent à chaque push. Les mêmes tests tournent une seconde fois sous Python 3.10, la plus ancienne version que le README annonce. Un linter (ruff) relit tout le code avec les règles de `ruff.toml`, qui ne gardent que ce qui est une erreur à coup sûr : erreur de syntaxe, nom inconnu, import ou variable inutile, deux tests du même nom, fonction qui garde la variable d'une boucle, écriture que Python 3.10 ne comprend pas. Et la part du programme parcourue par les tests (la couverture, 94 % fin 2026) s'affiche sur la page du run.
+
+Les versions des dépendances sont figées dans `requirements.txt` : une installation faite aujourd'hui et une autre dans six mois donnent le même programme. Pour en changer une, modifie sa ligne, pousse, et regarde les tests. Les outils qui ne servent qu'à développer Alfred (couverture, linter) sont à part, dans `requirements-dev.txt` :
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+ruff check .
+```
+
+```bash
+pytest --cov
+```
+
 ## Structure du code
 
 | Fichier | Rôle |
