@@ -260,6 +260,19 @@ class GeminiProvider:
         return self.complete(system, user)  # le pilote ne reçoit jamais d'image : seul Oracle regarde (complete)
 
 
+def entetes_claude(cle: str, version: str = "2023-06-01") -> dict:
+    """Les en-têtes d'une requête à l'API de Claude, avec la clé là où l'API l'attend.
+
+    La façon actuelle est « Authorization: Bearer » : une clé personnelle ou de compte de service de la console
+    (« sk-ant-usr-… ») envoyée dans « x-api-key » est refusée (401 « invalid x-api-key »). Une clé de l'ancien type
+    (« sk-ant-api… », non liée à un compte) part comme elle est toujours partie. Jamais les deux à la fois.
+    """
+    cle = cle.strip()  # un espace ou un retour à la ligne copié avec la clé la rendrait invalide
+    if cle.startswith("sk-ant-api"):
+        return {"x-api-key": cle, "anthropic-version": version}
+    return {"authorization": f"Bearer {cle}", "anthropic-version": version}
+
+
 class ClaudeProvider:
     """Anthropic Claude (API payante à l'usage)."""
 
@@ -275,7 +288,7 @@ class ClaudeProvider:
     def build_request(self, system: str, user: str, images: list[Image] = (), max_tokens: int | None = None,
                       ) -> tuple[str, dict, dict]:
         url = "https://api.anthropic.com/v1/messages"
-        headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"}
+        headers = entetes_claude(self.api_key)
         content: str | list = user
         if images:
             content = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": _b64(data)}}

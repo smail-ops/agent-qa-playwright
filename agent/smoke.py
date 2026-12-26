@@ -512,9 +512,8 @@ class ClientHTTP:
         self.messages = self
 
     def create(self, **params):
-        from .providers import post_json
-        headers = {"x-api-key": self.api_key, "anthropic-version": API_VERSION}
-        brut = post_json(API_URL, headers, params, timeout=180)
+        from .providers import entetes_claude, post_json
+        brut = post_json(API_URL, entetes_claude(self.api_key, API_VERSION), params, timeout=180)
         reponse = _objet(brut)
         reponse.content_brut = brut.get("content", [])  # renvoyé tel quel à l'API au tour suivant
         return reponse

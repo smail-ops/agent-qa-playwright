@@ -29,12 +29,27 @@ def test_gemini_reponse():
     assert GeminiProvider.parse_response(data) == '{"action": "finish"}'
 
 
+@pytest.mark.parametrize("cle, attendu", [
+    # Clé personnelle ou de compte de service (console de 2026) : refusée dans « x-api-key » (401 « invalid x-api-key »)
+    ("sk-ant-usr-exemple", {"authorization": "Bearer sk-ant-usr-exemple"}),
+    ("une-cle-d-un-type-a-venir", {"authorization": "Bearer une-cle-d-un-type-a-venir"}),
+    # Clé de l'ancien type (non liée à un compte) : elle part comme elle est toujours partie
+    ("sk-ant-api03-exemple", {"x-api-key": "sk-ant-api03-exemple"}),
+    # Un espace ou un retour à la ligne copié avec la clé ne part pas avec elle
+    ("  sk-ant-usr-exemple \n", {"authorization": "Bearer sk-ant-usr-exemple"}),
+])
+def test_claude_la_cle_part_dans_l_en_tete_de_son_type(cle, attendu):
+    """Une seule des deux façons par requête : l'API n'en veut pas deux."""
+    headers = ClaudeProvider(api_key=cle).build_request("consignes", "message")[1]
+    assert headers == {**attendu, "anthropic-version": "2023-06-01"}
+
+
 def test_claude_requete(monkeypatch):
     monkeypatch.delenv("CLAUDE_MODEL", raising=False)
     provider = ClaudeProvider(api_key="cle-de-test")
     url, headers, payload = provider.build_request("consignes", "message")
     assert url == "https://api.anthropic.com/v1/messages"
-    assert headers["x-api-key"] == "cle-de-test"
+    assert headers == {"authorization": "Bearer cle-de-test", "anthropic-version": "2023-06-01"}
     assert payload["model"] == providers.DEFAULT_CLAUDE_MODEL
     assert payload["messages"] == [{"role": "user", "content": "message"}]
     # Refusés par les modèles récents (erreur 400), et la réflexion compte dans max_tokens
@@ -275,6 +290,31 @@ def test_connexion_coupee_une_fois_la_reponse_arrive_au_second_essai(monkeypatch
     monkeypatch.setattr(providers.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
     assert providers.post_json("https://exemple.test", {}, {}) == {"ok": True}
+
+
+def test_la_cle_personnelle_arrive_dans_authorization(monkeypatch):
+    """Ce que le serveur reçoit vraiment : « Authorization: Bearer … », et pas de « x-api-key »."""
+    serveur = socket.socket()
+    serveur.bind(("127.0.0.1", 0))
+    serveur.listen(1)
+    recu = []
+
+    def repondre():
+        client, _ = serveur.accept()
+        with client:
+            recu.append(client.recv(65536).decode("latin-1"))
+            client.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{"ok": true}')
+
+    threading.Thread(target=repondre, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    try:
+        url = f"http://127.0.0.1:{serveur.getsockname()[1]}/v1/messages"
+        assert providers.post_json(url, providers.entetes_claude("sk-ant-usr-exemple"), {"a": 1}) == {"ok": True}
+    finally:
+        serveur.close()
+    entetes = recu[0].partition("\r\n\r\n")[0].lower().split("\r\n")
+    assert "authorization: bearer sk-ant-usr-exemple" in entetes and "anthropic-version: 2023-06-01" in entetes
+    assert not [ligne for ligne in entetes if ligne.startswith("x-api-key")]
 
 
 def test_serveur_qui_raccroche_sans_repondre(monkeypatch):

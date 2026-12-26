@@ -66,7 +66,7 @@ class FausseAPI:
         self.requetes = []
 
     def __call__(self, url, headers, payload, timeout=60, retries=3):
-        assert url == smoke.API_URL and headers["x-api-key"] == "cle-de-test"
+        assert url == smoke.API_URL and headers == {"authorization": "Bearer cle-de-test", "anthropic-version": smoke.API_VERSION}
         json.dumps(payload)  # la conversation renvoyée à l'API doit rester du JSON
         assert [o["name"] for o in payload["tools"]] == ["verifier_page", "lister_liens", "lire_formulaires",
                                                           "soumettre_formulaire"]
