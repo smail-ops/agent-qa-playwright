@@ -73,6 +73,31 @@ def test_chaque_etape_garde_son_temps(pw_page, demo_url, tmp_path):
     assert run.conclusion["debut_s"] + run.conclusion["observation_s"] + run.conclusion["ia_s"] <= run.duration_s + 0.05
 
 
+class HorlogeGrossiere:
+    """Le module time vu d'un Windows d'avant Python 3.13 : time.monotonic n'y avance que par pas (15,6 ms là-bas)."""
+
+    def __init__(self, pas):
+        self.pas = pas
+
+    def monotonic(self):
+        return time.monotonic() // self.pas * self.pas
+
+    def __getattr__(self, nom):
+        return getattr(time, nom)
+
+
+def test_les_temps_d_une_etape_ne_dependent_pas_d_une_horloge_grossiere(pw_page, demo_url, tmp_path, monkeypatch):
+    """Avec l'horloge par pas de Windows, une lecture de page plus courte que le pas valait 0 s dans le rapport,
+    et la réponse du modèle un multiple du pas. Les temps se mesurent avec l'horloge fine."""
+    monkeypatch.setattr("agent.runner.time", HorlogeGrossiere(0.25))  # un pas bien plus gros : sans horloge fine, presque tout vaut 0
+    run = Agent(Lent(LOGIN_OK)).run(pw_page, cas(demo_url), tmp_path / "rapport")
+    assert run.status == "PASS", run.summary
+    ouverture, *suite = run.steps
+    assert ouverture.action_s > 0 and run.duration_s > sum(etape.ia_s for etape in suite) >= 0.15 * len(suite)
+    assert all(etape.observation_s > 0 and etape.action_s > 0 for etape in suite)
+    assert [etape.debut_s for etape in run.steps] == sorted({etape.debut_s for etape in run.steps})  # chaque étape a son instant
+
+
 def test_parcours_rejoue_de_memoire_sans_temps_d_ia(pw_page, demo_url, tmp_path):
     """Un parcours connu se rejoue sans le modèle : dans la frise, ses étapes n'ont que du temps de navigateur."""
     memoire = Memory(tmp_path / "memoire")

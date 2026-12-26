@@ -11,6 +11,7 @@ import http.server
 import json
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -43,11 +44,52 @@ def pw_browser():
         browser.close()
 
 
+class JournalDePage:
+    """Ce que la page a vu passer sur le réseau et dans sa console. Il n'est affiché que si le test échoue : il dit
+    alors pourquoi la page n'a pas fait ce qu'on attendait (requête refusée, lente ou sans réponse, erreur de script)."""
+
+    LENTE_S = 1.0
+
+    def __init__(self, page):
+        self.debut, self.en_cours, self.lignes = time.monotonic(), {}, []
+        page.on("request", lambda requete: self.en_cours.__setitem__(requete, time.monotonic()))
+        page.on("requestfinished", self._finie)
+        page.on("requestfailed", lambda requete: self._finie(requete, f"en échec ({requete.failure})"))
+        page.on("response", lambda reponse: reponse.status >= 400 and self._noter(f"réponse {reponse.status} : {reponse.url}"))
+        page.on("console", lambda message: message.type == "error" and self._noter(f"console : {message.text}"))
+        page.on("pageerror", lambda erreur: self._noter(f"erreur de script : {erreur}"))
+
+    def _noter(self, texte: str) -> None:
+        self.lignes.append(f"{time.monotonic() - self.debut:7.2f} s  {texte}")
+
+    def _finie(self, requete, echec: str = "") -> None:
+        duree = time.monotonic() - self.en_cours.pop(requete, time.monotonic())
+        if echec or duree >= self.LENTE_S:
+            self._noter(f"requête {echec or 'lente'} : {requete.method} {requete.url} ({duree:.2f} s)")
+
+    def texte(self) -> str:
+        maintenant = time.monotonic()
+        attente = [f"         sans réponse depuis {maintenant - depart:.2f} s : {requete.method} {requete.url}"
+                   for requete, depart in self.en_cours.items()]
+        return "\n".join(["Ce que la page a vu (réseau et console) :", *(self.lignes or ["         rien à signaler"]), *attente])
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Retient si le test a échoué : pw_page affiche alors le journal de la page."""
+    rapport = (yield).get_result()
+    if rapport.when == "call":
+        item.a_echoue = rapport.failed
+
+
 @pytest.fixture
-def pw_page(pw_browser):
+def pw_page(pw_browser, request):
     context = pw_browser.new_context()
     page = context.new_page()
+    journal = JournalDePage(page)
     yield page
+    if getattr(request.node, "a_echoue", False):
+        print(journal.texte())  # pytest l'affiche avec l'échec, sous « Captured stdout teardown »
     context.close()
 
 

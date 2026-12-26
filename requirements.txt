@@ -9,5 +9,9 @@ pytest-playwright==0.10.0
 # Pour rejouer les tests Robot Framework générés (Selenium télécharge seul le pilote de Chrome)
 robotframework==7.5.1
 robotframework-seleniumlibrary==6.9.0
+# Sous Windows, Python n'a pas la base des fuseaux horaires : sans elle, l'heure du renouvellement du quota de Gemini
+# (minuit en Californie) n'est pas calculée, et une campagne attend une heure à la fois. Pas figée : une base de
+# fuseaux se veut à jour.
+tzdata>=2025.2; sys_platform == "win32"
 # Pour préparer l'import des cas de test dans Squash TM (fichier Excel)
 openpyxl==3.1.5

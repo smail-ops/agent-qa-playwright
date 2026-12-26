@@ -215,6 +215,25 @@ def test_reference_choisie(deux_audits, tmp_path):
             audit.trouver_reference(dossier, "https://autre.fr", mauvaise)
 
 
+def test_une_tache_longue_pas_encore_remise_a_l_observateur_est_comptee(pw_page, demo_url):
+    """Le navigateur remet une tâche longue à l'observateur un peu après sa fin. Quand l'audit lit ses mesures juste
+    à ce moment (la page était figée à son arrivée), la tâche doit compter quand même : sinon « page figée » manque
+    au rapport, comme vu sous Windows avec un processeur ralenti."""
+    pw_page.add_init_script("""(() => {  // un observateur à qui le navigateur n'a encore rien remis : tout attend dans son tampon
+      window.__observateurs = [];
+      window.PerformanceObserver = class {
+        constructor(rappel) { this.rappel = rappel; this.tampon = []; window.__observateurs.push(this); }
+        observe(options) { this.type = options.type; }
+        takeRecords() { const entrees = this.tampon; this.tampon = []; return entrees; }
+      };
+    })()""")
+    pw_page.add_init_script(controles._OBSERVER)
+    pw_page.goto(f"{demo_url}/index.html")
+    pw_page.evaluate("window.__observateurs.find(o => o.type === 'longtask').tampon.push({ duration: 250, startTime: 10 })")
+    assert pw_page.evaluate(controles._LIRE_MESURES)["blocage"] == 200  # 250 ms de tâche, dont 200 au-delà des 50 tolérés
+    assert pw_page.evaluate(controles._LIRE_MESURES)["blocage"] == 200  # lue deux fois, comptée une fois
+
+
 def test_page_lourde_et_piege_clavier(tmp_path):
     site = servir(Site, version=1, vus=[], ecritures=0)
     try:
