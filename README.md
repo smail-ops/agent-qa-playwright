@@ -106,7 +106,7 @@ Le PO a sa page à lui, sans la partie technique : la décision, la part des cas
 - Une vérification échoue ? Le test est en échec, même si l'IA dit le contraire.
 - Un résultat attendu sans vérification qui le prouve ? Pas de « réussi ». Le test est bloqué, et le rapport dit ce qui manque.
 - Chaque texte que tu écris entre guillemets dans un résultat attendu doit être retrouvé dans la page par une vérification du programme. L'IA ne peut pas dire à sa place qu'il y est.
-- L'IA ne voit pas les mots de passe de tes cas de test. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
+- L'IA ne voit pas les mots de passe de tes cas de test. Écris `{secret:NOM}` dans le cas : la valeur reste dans ton fichier `.env`, hors du cas et hors du rapport. Les e-mails, téléphones et cartes affichés sur la page sont masqués.
 - L'IA ne sort pas de son terrain. Hors des sites écrits dans le cas de test, elle n'ouvre aucune adresse et ne tape rien : c'est le code qui refuse, pas une consigne.
 - Dans la conversation, une adresse que tu n'as pas donnée n'est ni lancée ni analysée : Alfred te la montre et attend ton accord.
 - Oracle, l'agent qui regarde l'écran, n'a pas de mains : il ne clique pas et ne saisit rien. Il ne reçoit que la capture, données personnelles cachées, et la phrase à vérifier. Une case l'interdit pour une application confidentielle. Tu peux revoir chaque capture qu'il a reçue.
