@@ -91,6 +91,10 @@ def test_un_numero_de_critere_invente_est_ignore():
     modele = Fake(reponse(("Création", {"criteres": [1, 7, 0, -1, True, None, "x", 1]})))
     (cas,) = propose_cases(EN_TANT_QUE, SITE, modele, criteres=CRITERES)
     assert cas.criteria == [1]
+    # « vrai » n'est pas le critère 1, et une valeur seule est lue comme une liste
+    for declare, attendu in (([True], []), (True, []), ("2", [2]), (3, [3]), ({"1": 2}, []), ("", [])):
+        lu = case_from_dict({"titre": "x", "etapes": ["a"], "resultats": ["b"], "criteres": declare})
+        assert lu.criteria == attendu, declare
 
 
 def test_une_ia_qui_ne_declare_rien_n_est_pas_prise_pour_un_oubli():
