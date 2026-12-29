@@ -208,6 +208,20 @@ def test_une_etape_sans_mot_de_passe_en_clair_n_est_pas_signalee(etape):
     assert coffre.alertes(f"## Étapes\n1. {etape}\n") == []
 
 
+@pytest.mark.parametrize("marque, phrase", [
+    ("# CT-11 ", "Tentative de connexion avec les champs vides"),
+    ("# US-01 ", "Connexion avec le compte de test : Aspect de la page de connexion à l'ouverture"),
+    ("## ", "Se connecter avec un compte de démonstration"),
+    ("#", "Saisir le mot de passe du compte"),
+])
+def test_le_titre_d_un_cas_n_est_pas_une_etape(marque, phrase):
+    """Vu en recette : « Connexion avec les champs vides », dans le titre, était prise pour une étape qui donne des
+    identifiants. Un titre nomme le cas : personne n'y tape rien."""
+    assert coffre.alertes(f"{marque}{phrase}\nURL : https://exemple.test/\n\n## Étapes\n1. Cliquer sur « Connexion »\n") == []
+    # La même phrase en étape reste signalée
+    assert len(coffre.alertes(f"# CT-11 Autre titre\n\n## Étapes\n1. {phrase}\n")) == 1
+
+
 def test_une_connexion_decrite_ailleurs_n_est_pas_signalee(recette):
     """« Se connecter avec le compte de recette », quand le cas cache déjà un mot de passe : rien à signaler."""
     cas = f"## Étapes\n1. Se connecter avec le compte de recette\n2. {ETAPE}\n"

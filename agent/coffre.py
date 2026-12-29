@@ -173,6 +173,8 @@ def alertes(case_text: str) -> list[str]:
     attendus = [" ".join(attendu.texte.split()) for attendu in resultats_attendus(case_text)]
     trouvees = []
     for line in case_text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue  # le titre du cas ou d'une section (« # CT-11 Connexion avec les champs vides ») : pas une étape
         if _DECLARE.search(line) or _values(line):
             continue  # un mot de passe y est déclaré, ou deviné : il est caché
         if any(_KEYWORD.search(blanc.group(0)) for blanc in _REPERE.finditer(_QUOTED.sub(" ", line))):
