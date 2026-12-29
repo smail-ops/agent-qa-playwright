@@ -305,6 +305,8 @@ def test_un_texte_devine_pour_une_ligne_qui_ne_cite_rien(pw_page, demo_url, tmp_
     assert devine.result.check is False and devine.result.detail.endswith(
         "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : le cas ne cite pas ce texte, et ne pas le "
         "trouver ne prouve rien.")
+    # Le rapport dit la même chose que le verdict : le résultat est prouvé, pas « en échec » à cause du texte deviné
+    assert [ligne.etat for ligne in couverture.du_run(run)] == [couverture.VERIFIE]
     # Le modèle lit où en est chaque résultat : celui-ci n'est pas « en échec »
     message = build_user_message(run.case, run.steps[:3], browser.observe(pw_page))
     assert "1. [à prouver] Un message d'accueil s'affiche" in message
