@@ -71,8 +71,11 @@ from agent.memoire import Memory
 from agent.navigateur import choisir
 from agent.propositions import (
     case_from_dict,
+    criteres_de,
+    criteres_du_texte,
     propose_cases,
     propose_stories,
+    sans_cas,
     save_cases,
     save_stories,
     story_text,
@@ -1232,21 +1235,30 @@ class AlfredHandler(BaseHTTPRequestHandler):
         story = body.get("story")
         if isinstance(story, dict):  # une user story proposée par Alfred : relue comme à son arrivée
             parsed = story_from_dict(story)
-            title, text = parsed.title, story_text(parsed)
+            title, text, criteres = parsed.title, story_text(parsed), criteres_de(parsed)
         else:
-            text = " ".join(str(body.get("texte") or "").split())
+            # Les retours à la ligne restent : ils séparent les critères d'acceptation que le testeur a écrits
+            lignes = (" ".join(ligne.split()) for ligne in str(body.get("texte") or "").splitlines())
+            text = "\n".join(ligne for ligne in lignes if ligne)
             if len(text) < 15:
                 raise ValueError("Écrivez la user story, par exemple : En tant que client, je veux trier les produits "
                                  "par prix, afin de trouver le moins cher.")
-            title = ""
+            title, criteres = "", criteres_du_texte(text)
+        # Seulement les critères qui n'ont pas encore de cas : le bouton de la page, après une première réponse incomplète
+        seulement = body.get("criteres") if body.get("criteres") is not None else []
+        if not isinstance(seulement, list) or any(isinstance(numero, bool) or not isinstance(numero, int)
+                                                  or not 1 <= numero <= len(criteres) for numero in seulement):
+            raise ValueError("Ces critères d'acceptation n'existent pas dans la user story.")
         try:
             provider = self._proposal_provider(body, url, "cas", title)
         except OSError:
             raise ValueError("Les réponses de la démo sans IA sont introuvables (cas_de_test/demo).") from None
         last = self.server.last_analysis
         site = last.to_prompt() if last is not None and urlsplit(last.url).netloc == urlsplit(url).netloc else ""
-        cases = self._from_model(lambda: propose_cases(text, url, provider, site))
-        self._json(200, {"cas": [case.to_dict() for case in cases], "say": narration.cases_speech(len(cases), title)})
+        cases = self._from_model(lambda: propose_cases(text, url, provider, site, criteres, seulement))
+        manquent = sans_cas(criteres, cases, seulement)  # None : l'IA n'a pas dit ce que ses cas vérifient
+        self._json(200, {"cas": [case.to_dict() for case in cases], "criteres": criteres, "sans_cas": manquent,
+                         "say": narration.cases_speech(len(cases), title, [criteres[numero - 1] for numero in manquent or []])})
 
     def _save_proposals(self):
         """Enregistre ce que le testeur a gardé. Tout est relu à nouveau : la page ne fait jamais foi."""

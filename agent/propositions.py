@@ -23,8 +23,8 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -56,20 +56,22 @@ Règles :
 CASES_PROMPT = """Tu es un testeur QA expérimenté (ISTQB). À partir d'une user story et de ses critères d'acceptation, rédige les cas de test qui la vérifient, au format des cas de test de Squash TM.
 
 Réponds uniquement avec un objet JSON :
-{"cas": [{"titre": "...", "preconditions": "...", "etapes": ["...", "..."], "resultats": ["...", "..."]}]}
+{"cas": [{"titre": "...", "preconditions": "...", "etapes": ["...", "..."], "resultats": ["...", "..."], "criteres": [1]}]}
 
 Règles :
-1. Rédige de 2 à 5 cas : le cas nominal d'abord, puis les cas d'erreur et les limites (champ vide, valeur incorrecte, bouton grisé...).
+1. Rédige de 2 à 5 cas, ou plus s'il en faut pour couvrir chaque critère d'acceptation (12 au plus) : le cas nominal d'abord, puis les cas d'erreur et les limites (champ vide, valeur incorrecte, bouton grisé...).
 2. Une étape est une seule action, à l'infinitif : « Saisir « standard_user » dans le champ Username », « Cliquer sur le bouton Login ».
 3. Un résultat attendu est observable : un texte affiché ou absent, une adresse, un ordre, un nombre, le contenu d'un champ, un bouton grisé, une case cochée.
 4. Données de test : celles de la user story ou du site. N'invente pas d'identifiant. Si le mot de passe n'est pas connu, écris <mot de passe>. N'écris rien d'autre entre chevrons : un bouton ou un champ dont tu ne connais pas le libellé se décrit par son rôle, sans chevrons (« le bouton qui valide le formulaire »).
 5. Pas de numéro dans le titre : il est ajouté à l'enregistrement.
 6. Écris en français, sans tiret cadratin.
+7. Quand le message donne des critères d'acceptation numérotés, chacun doit être vérifié par au moins un cas. Dans « criteres », écris les numéros de ceux que le cas vérifie vraiment, par exemple [1, 3]. Un cas qui va plus loin que les critères a une liste vide. Si le relevé du site montre qu'un critère ne peut pas être vérifié, ne l'attribue à aucun cas : le programme le signalera au testeur.
 """
 
 MAX_WAIT_S = 30  # au-delà, on ne bloque pas Alfred : le testeur réessaiera
 MAX_LINE = 300
-MAX_CASES = 6
+MAX_CASES = 12  # de quoi donner un cas à chaque critère d'une user story bien remplie
+MAX_CRITERES = 12
 DEMO_CODES = 90  # CT-90 et au-delà : réservés aux démos sans IA
 
 
@@ -101,6 +103,62 @@ def story_text(story: UserStory) -> str:
     return "\n".join(lines)
 
 
+# --- Les critères d'acceptation ------------------------------------------------------------
+
+_TITRE_DES_CRITERES = re.compile(r"^\W*crit[èe]res?\s+d['’]\s?acceptation\s*:?\s*(.*)$", re.IGNORECASE)
+_AVANT_LES_CRITERES = re.compile(r"[ \t]+(?=crit[èe]res?\s+d['’]\s?acceptation\s*:)", re.IGNORECASE)
+_PUCE_DE_LISTE = re.compile(r"^\s*(?:\d+[.)]|[-*•–])\s+")
+_NOM_DE_SCENARIO = re.compile(r"^(?:sc[ée]nario|exemple)\s*(?:\d+\s*)?:\s*(.+)$", re.IGNORECASE)
+_SUITE_GHERKIN = re.compile(r"^(?:quand|lorsque?|lorsqu['’]|alors|donc|et|mais)\b", re.IGNORECASE)
+
+
+def criteres_de(story: UserStory) -> list[str]:
+    """Les critères d'acceptation d'une user story proposée : le nom de chacun de ses scénarios."""
+    return [criterion.scenario for criterion in story.criteria]
+
+
+def criteres_du_texte(texte: str) -> list[str]:
+    """Les critères d'acceptation qu'un testeur a écrits avec sa user story, ou une liste vide s'il n'y en a pas.
+
+    Il les écrit comme dans un ticket : après « Critères d'acceptation », avec des puces, des numéros, une ligne par
+    critère ou des points-virgules ; ou en Gherkin, et chaque scénario est un critère.
+    """
+    lignes = [ligne.strip() for ligne in _AVANT_LES_CRITERES.sub("\n", texte).splitlines() if ligne.strip()]
+    scenarios = [trouve.group(1) for ligne in lignes if (trouve := _NOM_DE_SCENARIO.match(_PUCE_DE_LISTE.sub("", ligne)))]
+    if scenarios:
+        return [_line(nom) for nom in scenarios][:MAX_CRITERES]
+    titre = next((index for index, ligne in enumerate(lignes) if _TITRE_DES_CRITERES.match(ligne)), None)
+    if titre is not None:
+        reste = _TITRE_DES_CRITERES.match(lignes[titre]).group(1)
+        lignes = [morceau for morceau in re.split(r"\s*;\s*", reste) if morceau] + lignes[titre + 1:]
+    puces = any(_PUCE_DE_LISTE.match(ligne) for ligne in lignes)
+    if titre is None and not puces:
+        return []
+    criteres: list[str] = []
+    for ligne in lignes:
+        # Avec des puces, une ligne sans puce continue la précédente. Sans puces, « Quand » et « Alors » la continuent
+        if _PUCE_DE_LISTE.match(ligne) if puces else not (criteres and _SUITE_GHERKIN.match(ligne)):
+            criteres.append(_PUCE_DE_LISTE.sub("", ligne))
+        elif criteres:
+            criteres[-1] += f" {ligne}"
+    return [_line(critere) for critere in criteres][:MAX_CRITERES]
+
+
+def sans_cas(criteres: Sequence[str], cases: list[CaseProposal], seulement: Sequence[int] = ()) -> list[int] | None:
+    """Les numéros des critères qu'aucun cas ne vérifie, d'après ce que l'IA déclare pour chacun de ses cas.
+
+    None : aucun cas ne dit ce qu'il vérifie, le programme ne peut rien en conclure.
+    seulement : la demande ne portait que sur ces critères, les autres avaient déjà leurs cas.
+    """
+    demandes = list(seulement) or list(range(1, len(criteres) + 1))
+    if not demandes:
+        return []
+    couverts = {numero for case in cases for numero in case.criteria}
+    if cases and not couverts:
+        return None
+    return [numero for numero in demandes if numero not in couverts]
+
+
 # --- Cas de test proposés ----------------------------------------------------------------
 
 
@@ -112,6 +170,7 @@ class CaseProposal:
     preconditions: str
     steps: list[str]
     expected: list[str]
+    criteria: list[int] = field(default_factory=list)  # les critères d'acceptation qu'il vérifie, d'après l'IA
 
     def markdown(self, code: str, url: str) -> str:
         """Le cas au format des fichiers cas_de_test/CT-xx_....md."""
@@ -137,7 +196,7 @@ class CaseProposal:
 
     def to_dict(self) -> dict:
         return {"titre": self.title, "preconditions": self.preconditions, "etapes": self.steps, "resultats": self.expected,
-                "blancs": self.blancs}
+                "criteres": self.criteria, "blancs": self.blancs}
 
 
 def _line(value: object) -> str:
@@ -155,6 +214,17 @@ def _lines(value: object, limit: int) -> list[str]:
     return [item for item in items if item][:limit]
 
 
+def _numeros(value: object) -> list[int]:
+    """Les numéros de critères que l'IA déclare : [1, "2"] donne 1 et 2, une fois chacun. Le reste est ignoré."""
+    numeros = []
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str) and item.strip().isdecimal():
+            item = int(item)
+        if isinstance(item, int) and not isinstance(item, bool) and 1 <= item <= MAX_CRITERES:
+            numeros.append(item)
+    return list(dict.fromkeys(numeros))
+
+
 def case_from_dict(data: object) -> CaseProposal:
     """Un cas proposé et contrôlé : un titre, au moins une étape et un résultat attendu."""
     if not isinstance(data, dict):
@@ -165,7 +235,8 @@ def case_from_dict(data: object) -> CaseProposal:
     expected = _lines(data.get("resultats") or data.get("résultats"), 12)
     if not title or not steps or not expected:
         raise ValueError("un cas de test a besoin d'un titre, d'étapes et de résultats attendus")
-    return CaseProposal(title, _line(data.get("preconditions") or data.get("préconditions")), steps, expected)
+    return CaseProposal(title, _line(data.get("preconditions") or data.get("préconditions")), steps, expected,
+                        _numeros(data.get("criteres") or data.get("critères")))
 
 
 def parse_cases(raw: str) -> list[CaseProposal]:
@@ -188,12 +259,25 @@ def parse_cases(raw: str) -> list[CaseProposal]:
     return cases
 
 
-def propose_cases(story: str, url: str, provider: Provider, site: str = "") -> list[CaseProposal]:
-    """Les cas de test que le modèle propose pour une user story (une requête)."""
+def propose_cases(story: str, url: str, provider: Provider, site: str = "", criteres: Sequence[str] = (),
+                  seulement: Sequence[int] = ()) -> list[CaseProposal]:
+    """Les cas de test que le modèle propose pour une user story (une requête).
+
+    criteres : ses critères d'acceptation. Le programme les numérote, le modèle dit lesquels chaque cas vérifie
+    (CaseProposal.criteria), et sans_cas donne ceux que rien ne vérifie. seulement : les numéros à couvrir cette fois.
+    """
     message = f"Adresse du site : {url}\n\nUser story :\n{story.strip()}"
+    if criteres:
+        message += "\n\nCritères d'acceptation, numérotés par le programme :\n" + "\n".join(
+            f"{numero}. {critere}" for numero, critere in enumerate(criteres, 1))
+        if seulement:
+            message += (f"\nRédige seulement les cas qui vérifient : {', '.join(str(numero) for numero in seulement)}. "
+                        "Les autres critères ont déjà leurs cas.")
     if site:
         message += f"\n\nRelevé du site (libellés exacts des champs et des boutons) :\n{site}"
-    return [case.pour_le_site(url) for case in parse_cases(ask(provider, CASES_PROMPT, message))]
+    cases = [case.pour_le_site(url) for case in parse_cases(ask(provider, CASES_PROMPT, message))]
+    # Un numéro qui n'est pas celui d'un critère de cette user story ne couvre rien
+    return [replace(case, criteria=[numero for numero in case.criteria if numero <= len(criteres)]) for case in cases]
 
 
 # --- Enregistrement dans cas_de_test -------------------------------------------------------
@@ -298,10 +382,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         provider = make_provider(args.provider or os.getenv("AGENT_PROVIDER", "gemini"), model=args.model)
         if args.user_story:
-            cases = propose_cases(args.user_story, args.url, provider)
+            criteres = criteres_du_texte(args.user_story)
+            cases = propose_cases(args.user_story, args.url, provider, criteres=criteres)
             paths = save_cases(cases, args.url, folder, Path("cas_de_test"))
             for path, case in zip(paths, cases):
                 print(f"{path} : {case.title}")
+            for numero in sans_cas(criteres, cases) or []:
+                print(f"Critère d'acceptation sans cas : {numero}. {criteres[numero - 1]}")
         else:
             password = getpass.getpass("Mot de passe du compte de test (rien ne s'affiche) : ") if args.identifiant else None
             analysis = analyse_site(args.url, args.identifiant, password, max_pages=args.pages,

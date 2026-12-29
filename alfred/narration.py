@@ -455,11 +455,15 @@ def stories_speech(analysis, count: int) -> str:
     return text + " Cochez celles que vous voulez garder."
 
 
-def cases_speech(count: int, story: str = "") -> str:
+def cases_speech(count: int, story: str = "", sans_cas: list[str] = ()) -> str:
+    """sans_cas : les critères d'acceptation qu'aucun cas proposé ne vérifie. Alfred les signale avant tout le reste."""
     target = f" pour {q(story)}" if story else ""
-    if count == 1:
-        return f"Voici un cas de test{target}. Gardez-le s'il vous convient."
-    return f"Voici {count} cas de test{target}. Gardez ceux qui vous conviennent."
+    debut = f"Voici un cas de test{target}." if count == 1 else f"Voici {count} cas de test{target}."
+    if len(sans_cas) == 1:
+        return f"{debut} Un critère d'acceptation n'a pas de cas : {q(sans_cas[0])}."
+    if sans_cas:
+        return f"{debut} {len(sans_cas)} critères d'acceptation n'ont pas de cas."
+    return debut + (" Gardez-le s'il vous convient." if count == 1 else " Gardez ceux qui vous conviennent.")
 
 
 def saved_speech(stories: int, cases: int) -> str:

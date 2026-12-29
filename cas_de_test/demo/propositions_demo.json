@@ -93,6 +93,7 @@
       "cas": [
         {
           "titre": "Connexion avec un utilisateur valide",
+          "criteres": [1],
           "preconditions": "Le compte « standard_user » existe, avec le mot de passe « secret_sauce ».",
           "etapes": [
             "Saisir « standard_user » dans le champ Identifiant",
@@ -103,6 +104,7 @@
         },
         {
           "titre": "Connexion refusée avec un mot de passe incorrect",
+          "criteres": [2],
           "preconditions": "Le compte « standard_user » existe.",
           "etapes": [
             "Saisir « standard_user » dans le champ Identifiant",
@@ -113,6 +115,7 @@
         },
         {
           "titre": "Connexion refusée sans identifiant",
+          "criteres": [],
           "preconditions": "",
           "etapes": ["Saisir « secret_sauce » dans le champ Mot de passe", "Cliquer sur le bouton Connexion"],
           "resultats": ["Le message « Identifiant ou mot de passe incorrect » s'affiche", "L'URL ne contient pas « inventory »"]
@@ -123,6 +126,7 @@
       "cas": [
         {
           "titre": "Tri des produits par prix croissant",
+          "criteres": [1],
           "preconditions": "Le compte « standard_user » existe, avec le mot de passe « secret_sauce ».",
           "etapes": [
             "Saisir « standard_user » dans le champ Identifiant, puis « secret_sauce » dans le champ Mot de passe",
@@ -133,6 +137,7 @@
         },
         {
           "titre": "Retour au tri par nom",
+          "criteres": [],
           "preconditions": "Le compte « standard_user » existe, avec le mot de passe « secret_sauce ».",
           "etapes": [
             "Saisir « standard_user » dans le champ Identifiant, puis « secret_sauce » dans le champ Mot de passe",

@@ -161,6 +161,11 @@ ol.synthese-reserves li { margin-bottom: 4px; }
 .prop-resultats:empty { display: none; }
 .prop-bilan { font-size: 14px; color: var(--brume); }
 .prop-oracle-alerte { margin: 0; font-size: 13.5px; color: var(--ambre); }
+/* Les critères d'acceptation : tous couverts, ou ceux qui n'ont aucun cas */
+.prop-couverture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; color: var(--brume); }
+.prop-couverture p { margin: 0; }
+.prop-couverture[data-ton="alerte"] p { color: var(--ambre); }
+.prop-critere { margin: 0; font-size: 13px; color: var(--brume); }
 .prop-oracle { border: 1px solid var(--trait); border-radius: 3px; padding: 10px 14px; }
 .prop-oracle summary { cursor: pointer; font-size: 13.5px; color: var(--brume); }
 .prop-vu-page { display: grid; gap: 4px; padding: 10px 0 2px; }

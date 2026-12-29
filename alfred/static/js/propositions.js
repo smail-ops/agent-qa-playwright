@@ -18,6 +18,9 @@ const ORACLE_SANS_IA = "La démo sans IA ne regarde pas les pages : il faut Gemi
 // --- Propositions : user stories (Gherkin) et cas de test proposés par l'IA ----------------
 export const Propositions = {
   onglet: "site", moteur: "gemini", occupe: false, url: "", analyse: null, stories: [], cas: [],
+  // Les critères d'acceptation de la user story, ceux qui n'ont aucun cas (null : l'IA ne l'a pas dit), et la demande
+  // d'origine : un bouton redemande seulement ce qui manque
+  criteres: [], sansCas: [], source: null,
   fenetre() { return $("fenetre-propositions"); },
   local(url) {
     try { return ["localhost", "127.0.0.1"].includes(new URL(url).hostname); } catch { return false; }
@@ -150,15 +153,18 @@ export const Propositions = {
       this.occuper(false);
     }
   },
-  async proposerCas(source, titre = "") {
+  // manquants : les numéros des critères sans cas. Les cas déjà proposés restent, avec leurs cases cochées ou non.
+  async proposerCas(source, titre = "", manquants = null) {
     if (this.occupe) return;
     let url;
     try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
     this.occuper(true, titre ? `Je rédige les cas de test de « ${titre} ».` : "Je rédige les cas de test de cette user story.");
     annoncer("Je rédige les cas de test.", { important: true, interrompre: true });
     try {
-      const r = await api("/api/propositions/cas", { method: "POST", corps: { url, provider: this.moteur, ...source } });
-      Object.assign(this, { url, cas: r.cas });
+      const corps = { url, provider: this.moteur, ...source, ...(manquants ? { criteres: manquants } : {}) };
+      const r = await api("/api/propositions/cas", { method: "POST", corps });
+      const cas = manquants ? [...this.cas, ...r.cas] : r.cas;
+      Object.assign(this, { url, cas, criteres: r.criteres || [], sansCas: r.sans_cas, source });
       this.message("");
       this.afficherCas(titre);
       annoncer(r.say, { important: true });
@@ -175,6 +181,36 @@ export const Propositions = {
     if (c.preconditions) lignes.push("Préconditions", c.preconditions, "");
     lignes.push("Étapes", ...c.etapes.map((e, i) => `${i + 1}. ${e}`), "", "Résultats attendus", ...c.resultats.map((r) => `- ${r}`));
     return lignes.join("\n");
+  },
+  // Où en sont les critères d'acceptation : tous couverts, certains sans cas (et de quoi les demander), ou on ne sait pas
+  couverture(titre) {
+    const total = this.criteres.length;
+    if (!total) return null;  // aucun critère écrit : rien à couvrir
+    const bloc = element("div", "prop-couverture");
+    if (this.sansCas === null) {
+      bloc.append(element("p", "", "L'IA n'a pas dit quels critères d'acceptation ses cas vérifient : comparez-les avec la user story."));
+      return bloc;
+    }
+    if (!this.sansCas.length) {
+      bloc.append(element("p", "", total === 1 ? "Le critère d'acceptation a au moins un cas, d'après l'IA : à relire."
+        : `Chacun des ${total} critères d'acceptation a au moins un cas, d'après l'IA : à relire.`));
+      return bloc;
+    }
+    const manquants = this.sansCas, un = manquants.length === 1;
+    const noms = manquants.map((n) => `« ${this.criteres[n - 1]} »`).join(" ; ");
+    bloc.dataset.ton = "alerte";
+    bloc.append(element("p", "", `${manquants.length} critère${un ? "" : "s"} d'acceptation sur ${total} n'${un ? "a" : "ont"} aucun cas : ${noms}.`));
+    const bouton = element("button", "bouton-fichier", un ? "Proposer le cas manquant (une requête)" : "Proposer les cas manquants (une requête)");
+    bouton.type = "button";
+    bouton.addEventListener("click", () => this.proposerCas(this.source, titre, manquants));
+    bloc.append(bouton);
+    return bloc;
+  },
+  // Ce qu'un cas vérifie, d'après l'IA. Rien si aucun critère n'est écrit, ou si l'IA n'en a parlé pour aucun cas.
+  critereVerifie(c) {
+    if (!this.criteres.length || !this.cas.some((autre) => (autre.criteres || []).length)) return "";
+    const noms = (c.criteres || []).map((n) => `« ${this.criteres[n - 1]} »`);
+    return noms.length ? `Vérifie : ${noms.join(" ; ")}` : "Va plus loin que les critères d'acceptation.";
   },
   // Une proposition : case à cocher, titre, puis le détail dépliable
   carte(titre, contenu) {
@@ -257,16 +293,22 @@ export const Propositions = {
       zone.append(retour);
     }
     zone.append(element("p", "prop-bilan", titre ? `Cas de test proposés pour « ${titre} » :` : "Cas de test proposés :"));
+    const couverture = this.couverture(titre);
+    if (couverture) zone.append(couverture);
     const liste = element("ul", "prop-liste");
     const cartes = this.cas.map((c) => {
       const details = element("details");
       details.append(element("summary", "", `${c.etapes.length} étape${c.etapes.length > 1 ? "s" : ""}, ${c.resultats.length} résultat${c.resultats.length > 1 ? "s" : ""} attendu${c.resultats.length > 1 ? "s" : ""}`),
                      element("pre", "gherkin", this.apercuCas(c)));
-      const contenu = [details];
+      const verifie = this.critereVerifie(c);
+      const contenu = verifie ? [element("p", "prop-critere", verifie), details] : [details];
       // Ce que l'IA ne savait pas reste visible avant l'enregistrement : un blanc à compléter, un mot de passe à donner
       if ((c.blancs || []).length) contenu.push(element("p", "detail-alerte", `À compléter avant de le lancer : ${c.blancs.join(", ")}.`));
       if (/\{secret:[A-Za-z]\w*\}/.test(this.apercuCas(c))) contenu.push(element("p", "reglage-note", SECRET_DEMANDE));
       const carte = this.carte(c.titre, contenu);
+      // La case décochée le reste quand la liste est redessinée avec les cas qui manquaient
+      carte.coche.checked = !c.ecarte;
+      carte.coche.addEventListener("change", () => { c.ecarte = !carte.coche.checked; });
       liste.append(carte);
       return carte;
     });
