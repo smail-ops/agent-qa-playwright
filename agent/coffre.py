@@ -53,6 +53,23 @@ def _field_name(value: str) -> bool:
     return len(value.split()) <= _FIELD_WORDS and not value.rstrip().endswith((".", "!", "?"))
 
 
+# Ce qui tient déjà la place du mot de passe, hors des guillemets : un blanc (<mot de passe>) ou un repère
+_REPERE = re.compile(r"<[^<>\n]{1,60}>|\{secret:[^{}\s]*\}|\[mots? de passe[^\]\n]*\]", re.IGNORECASE)
+_ADRESSE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")  # la forme d'une adresse e-mail : un identifiant, pas un mot de passe
+# Le mot qui présente la valeur d'après comme l'identifiant du compte : « identifiant « admin » », « le compte « x » »
+_IDENTIFIANT = re.compile(r"(?:identifiants?|logins?|utilisateurs?|user ?names?|e-?mails?|courriels?|nom d'utilisateur|"
+                          r"comptes?(?: de (?:test|d[ée]mo(?:nstration)?))?)\s*:?\s*$", re.IGNORECASE)
+
+
+def _lignes_des_resultats(case_text: str) -> set[str]:
+    """Les lignes « Résultats attendus » d'un cas : elles disent ce que la page montre, personne n'y tape rien."""
+    if "\n" not in case_text:
+        return set()
+    from .testcase import resultats_attendus  # ici : testcase.py n'a pas besoin du coffre, et l'inverse est rare
+
+    return {" ".join(attendu.texte.split()) for attendu in resultats_attendus(case_text)} - {""}
+
+
 def _values(case_text: str) -> list[str]:
     """Les mots de passe du cas : sur une ligne qui parle de mot de passe, la valeur entre guillemets la plus proche.
 
@@ -60,37 +77,60 @@ def _values(case_text: str) -> list[str]:
     « Saisir « SuperSecretPassword! » dans le champ Password » donne SuperSecretPassword!. Une phrase entre
     guillemets qui contient le mot (« Mot de passe incorrect ») n'est pas un mot de passe, ni le mot seul
     (« Password »). Quand le mot n'apparaît qu'entre guillemets (le champ "Password" d'un scénario Gherkin,
-    « new_password »), ce qui le contient est le nom du champ : la valeur est à côté. Une ligne où le mot
-    n'est que dans un message (« Your password is invalid! ») ne donne rien.
+    « new_password »), ce qui le contient est le nom du champ : la valeur est à côté, si la ligne y tape quelque
+    chose. Une ligne où le mot n'est que dans un message (« Your password is invalid! ») ne donne rien.
+
+    Ne sont jamais pris pour un mot de passe : ce qui suit un mot comme « identifiant » ou « compte », une adresse
+    e-mail, un libellé cité par un résultat attendu, et toute valeur d'une ligne où la place du mot de passe est
+    déjà tenue par un blanc (<mot de passe>) ou par un repère ({secret:NOM}). Sans cela, l'identifiant du compte
+    devenait « [mot de passe] » pour l'IA, et le programme le tapait dans le champ du mot de passe.
     """
     found: list[str] = []
+    resultats = _lignes_des_resultats(case_text)
     for line in case_text.splitlines():
         if _KEYWORD.search(line) is None:
             continue
+        if resultats and " ".join(_PUCE.sub("", line).split()) in resultats:
+            continue  # un résultat attendu : le mot de passe d'une étape y sera caché quand même (Coffre.hide)
         quoted = [(match.start(), match.end(), next(group for group in match.groups() if group).strip())
                   for match in _QUOTED.finditer(line)]
-        outside = [m for m in _KEYWORD.finditer(line)
-                   if not any(start <= m.start() < end for start, end, _ in quoted) and _isolated(line, m)]
-        names = [start for start, _, value in quoted if _KEYWORD.search(value) and _field_name(value)]
-        if outside:
-            anchor = outside[0].start()
-        elif names:
-            anchor = names[0]
-        else:
-            continue  # le mot n'est que dans un message affiché, ou dans un mot plus long : pas de mot de passe ici
 
-        def usable(value: str) -> bool:
+        def dehors(position: int) -> bool:
+            return not any(start <= position < end for start, end, _ in quoted)  # noqa: B023 (appelée dans ce tour)
+
+        outside = [m for m in _KEYWORD.finditer(line) if dehors(m.start()) and _isolated(line, m)]
+        names = [(start, end) for start, end, value in quoted if _KEYWORD.search(value) and _field_name(value)]
+        if outside:
+            anchor = (outside[0].start(), outside[0].end())
+        elif names and (_TAPE.search(_QUOTED.sub(" ", line)) or _CONNECTE.search(_QUOTED.sub(" ", line))):
+            anchor = names[0]  # « je saisis "x" dans le champ "Password" » : on y tape quelque chose
+        else:
+            continue  # le mot n'est que dans un message affiché, dans un mot plus long, ou dans un champ qu'on ne remplit pas
+
+        def usable(start: int, value: str) -> bool:
             if not value or value.startswith("[") or _KEYWORD.fullmatch(value) or _DECLARE.fullmatch(value):
                 return False  # vide, déjà un repère ([mot de passe], {secret:NOM}), ou le nom du champ
+            if _ADRESSE.fullmatch(value) or _IDENTIFIANT.search(_QUOTED.sub(" ", line[:start]).rstrip() + " "):  # noqa: B023
+                return False  # l'identifiant du compte
             if _KEYWORD.search(value):  # « Mot de passe incorrect » ; le nom du champ quand le mot n'est qu'entre guillemets
                 return bool(outside) and not re.search(r"\s", value)  # noqa: B023 (appelée dans ce tour de boucle)
             return True
 
-        candidates = [(start, value) for start, _, value in quoted if usable(value)]
+        # Ce qui peut tenir la place du mot de passe : une valeur entre guillemets, un blanc ou un repère déjà posé
+        candidates = [(start, end, value) for start, end, value in quoted if usable(start, value)]
+        candidates += [(m.start(), m.end(), None) for m in _REPERE.finditer(line) if dehors(m.start())]
         if not candidates:
             continue
-        value = min(candidates, key=lambda item: abs(item[0] - anchor))[1]
-        if value not in found:
+
+        def ecart(candidate: tuple) -> tuple[int, int]:
+            """La distance au mot « mot de passe » ; à égalité, ce qui le suit passe avant ce qui le précède."""
+            start, end, _ = candidate
+            if start >= anchor[1]:  # noqa: B023 (appelée dans ce tour de boucle)
+                return start - anchor[1], 0  # noqa: B023
+            return max(anchor[0] - end, 0), 1  # noqa: B023
+
+        value = min(candidates, key=ecart)[2]
+        if value is not None and value not in found:  # None : la place est tenue par un blanc ou un repère, rien à cacher ici
             found.append(value)
     return found
 

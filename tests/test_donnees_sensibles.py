@@ -76,6 +76,51 @@ def test_mots_de_passe_du_cas(texte, attendu):
     assert Coffre.from_case(texte).secrets == attendu
 
 
+# Ce que le détecteur prenait pour un mot de passe, à tort : l'identifiant d'un compte ou un libellé de la page.
+# L'IA lisait alors « [mot de passe] » à leur place, et le programme tapait l'identifiant dans le champ du mot de passe.
+@pytest.mark.parametrize("texte", [
+    # Le mot de passe est déjà un blanc ou un repère : la valeur entre guillemets d'à côté est autre chose
+    "Le compte de test « agent@exemple.fr » existe et est actif. Le mot de passe est <mot de passe>.",
+    "Compte de test : identifiant « agent@exemple.fr », mot de passe <mot de passe>.",
+    "Compte de test : identifiant « admin », mot de passe <mot de passe>.",
+    "Compte de test : identifiant « admin », mot de passe {secret:RECETTE}.",
+    # Une valeur présentée comme l'identifiant, ou qui a la forme d'une adresse e-mail
+    "Identifiant « agent@exemple.fr » connu, mot de passe incorrect saisi volontairement.",
+    "Identifiant « admin » connu, mot de passe incorrect saisi volontairement.",
+    "Le compte « agent@exemple.fr » sert à la saisie d'un mot de passe erroné.",
+    # Le mot n'est que dans le nom d'un champ, et personne n'y tape rien
+    "Et que les champs « Username / email » et « Password » sont vides",
+    'Alors les champs "Identifiant" et "Mot de passe" sont visibles',
+    # Un résultat attendu décrit ce que la page montre : ses libellés ne sont pas des mots de passe
+    ("# CT-1 Refus de connexion\nURL : https://exemple.test/\n\n## Étapes\n1. Cliquer sur le bouton Sign in\n\n"
+     "## Résultats attendus\n- Le champ Password reste affiché et les liens « Forgot password? » et "
+     "« Register as a new customer » restent visibles\n"),
+])
+def test_ni_un_identifiant_ni_un_libelle_ne_sont_des_mots_de_passe(texte):
+    assert Coffre.from_case(texte).secrets == {}
+
+
+@pytest.mark.parametrize("texte, attendu", [
+    ("Compte de démonstration : identifiant « standard_user », mot de passe « secret_sauce »", "secret_sauce"),
+    ("Saisir l'identifiant « admin » puis le mot de passe « admin »", "admin"),
+    ("Saisir {secret:LOGIN} dans Identifiant et « azerty » dans le champ Mot de passe", "azerty"),
+    ("Saisir <identifiant> dans Identifiant et « azerty » dans le champ Mot de passe", "azerty"),
+    ("Le mot de passe du compte est « secret_sauce »", "secret_sauce"),
+])
+def test_un_vrai_mot_de_passe_reste_cache(texte, attendu, monkeypatch):
+    monkeypatch.delenv("ALFRED_SECRET_LOGIN", raising=False)
+    assert Coffre.from_case(texte).secrets == {"[mot de passe]": attendu}
+
+
+def test_un_mot_de_passe_tape_a_une_etape_reste_cache_dans_le_resultat_attendu():
+    """Le résultat attendu ne donne plus de mot de passe, mais celui d'une étape y est caché comme partout."""
+    cas = ("# CT-2 Mot de passe trop court\nURL : https://exemple.test/\n\n## Étapes\n"
+           "1. Saisir « abc12 » dans le champ Mot de passe\n\n## Résultats attendus\n- Le mot de passe « abc12 » est refusé\n")
+    coffre_du_cas = Coffre.from_case(cas)
+    assert coffre_du_cas.secrets == {"[mot de passe]": "abc12"}
+    assert "abc12" not in coffre_du_cas.hide(cas) and "- Le mot de passe « [mot de passe] » est refusé" in coffre_du_cas.hide(cas)
+
+
 def test_repere_en_mot_entier():
     vault = Coffre({"[mot de passe]": "admin"})
     assert vault.hide("Mot de passe admin pour l'administrateur") == "Mot de passe [mot de passe] pour l'administrateur"
