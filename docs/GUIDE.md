@@ -479,7 +479,7 @@ ALFRED_SECRET_RECETTE=le-vrai-mot-de-passe
 
 Tu n'as pas à ouvrir ce fichier : quand tu choisis dans Alfred un cas dont le secret n'a pas encore de valeur, un champ te la demande. Elle part dans le `.env`, sert tout de suite, et ne revient jamais dans la page.
 
-Chaque champ porte son nom : « Identifiant », « Mot de passe » ou « Secret », suivi de la variable. Alfred le lit dans le nom du secret (`ZAMMAD_IDENTIFIANT`, `MOT_DE_PASSE_RECETTE`). Un identifiant se tape en clair, pour voir une faute de frappe ; un mot de passe reste masqué, et tout le reste aussi. Un accès qui a déjà sa valeur s'affiche « valeur enregistrée », sans la montrer, avec un bouton « Changer » pour la corriger.
+Chaque champ porte son nom : « Identifiant », « Mot de passe » ou « Secret », suivi de la variable. Alfred le lit dans le nom du secret (`RECETTE_IDENTIFIANT`, `MOT_DE_PASSE_RECETTE`). Un identifiant se tape en clair, pour voir une faute de frappe ; un mot de passe reste masqué, et tout le reste aussi. Un accès qui a déjà sa valeur s'affiche « valeur enregistrée », sans la montrer, avec un bouton « Changer » pour la corriger.
 
 Ce que le programme garantit :
 

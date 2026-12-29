@@ -199,14 +199,14 @@ URL : {url}/index.html
 
 
 @pytest.mark.parametrize("nom, libelle, masque", [
-    ("ZAMMAD_IDENTIFIANT", "Identifiant", False),
+    ("RECETTE_IDENTIFIANT", "Identifiant", False),
     ("login", "Identifiant", False),
     ("NOM_UTILISATEUR", "Identifiant", False),
     ("ADRESSE_EMAIL", "Identifiant", False),
     ("E_MAIL_RECETTE", "Identifiant", False),
     ("COMPTE_DEMO", "Identifiant", False),
     ("USER2", "Identifiant", False),
-    ("ZAMMAD_MOT_DE_PASSE", "Mot de passe", True),
+    ("RECETTE_MOT_DE_PASSE", "Mot de passe", True),
     ("MOT_DE_PASSE_EXEMPLE_TEST", "Mot de passe", True),
     ("Password", "Mot de passe", True),
     ("MDP_RECETTE", "Mot de passe", True),
