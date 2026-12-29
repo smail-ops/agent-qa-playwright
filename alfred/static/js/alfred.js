@@ -37,6 +37,7 @@ function brancher() {
     executer(comprendre(texte), texte);
   });
   $("bouton-proposer").addEventListener("click", () => Propositions.ouvrir());
+  $("bouton-nouveau-site").addEventListener("click", () => Propositions.ouvrir({ nouveau: true }));
   $("bouton-smoke").addEventListener("click", () => Smoke.ouvrir());
   $("smoke-fermer").addEventListener("click", () => Smoke.fenetre().close());
   $("smoke-lancer").addEventListener("click", () => Smoke.lancer());
@@ -73,6 +74,7 @@ function brancher() {
   $("prop-dicter").addEventListener("click", () => Propositions.dicter());
   $("prop-url").addEventListener("input", () => Propositions.majMoteur());
   $("prop-oracle").addEventListener("change", () => Propositions.choisirOracle());
+  $("prop-modele").addEventListener("change", () => Propositions.choisirModele());
   for (const radio of document.querySelectorAll('input[name="prop-moteur"]')) radio.addEventListener("change", () => Propositions.majMoteur(radio.value));
   $("bouton-micro").addEventListener("click", () => Ecoute.basculer());
   $("bouton-voix").addEventListener("click", () => {

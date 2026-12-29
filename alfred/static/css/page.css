@@ -104,6 +104,16 @@ main {
 .panneau-tete h2 { font-size: 16px; font-weight: 600; letter-spacing: .02em; }
 .compte { color: var(--brume); font-size: 13px; font-variant-numeric: tabular-nums; }
 
+/* L'entrée « Tester un nouveau site », en tête de colonne : c'est par là qu'on commence sur un site inconnu */
+.bouton-entree {
+  width: 100%; text-align: left; margin-bottom: 12px;
+  background: var(--holo-voile); border: 1px solid var(--holo); border-radius: 3px;
+  padding: 10px 12px; color: var(--glace); font-size: 14.5px; font-weight: 600;
+}
+.bouton-entree:hover:not(:disabled) { box-shadow: 0 0 18px rgba(98, 208, 255, .28); }
+.bouton-entree:disabled { border-color: var(--trait-fort); color: var(--brume); background: none; }
+.liste-vide { font-size: 13.5px; line-height: 1.45; color: var(--brume); margin: 0 0 12px; }
+
 /* Liste des cas de test */
 .liste-cas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
 .carte-cas {

@@ -178,7 +178,7 @@ def test_la_page_donne_sa_valeur_a_un_secret_manquant(alfred, pw_page, demo_url,
     pw_page.locator(".carte-cas", has_text="CT-31").click()
     champ = pw_page.locator("#detail .secret-valeur")
     expect(champ).to_have_attribute("type", "password")
-    expect(champ).to_have_attribute("aria-label", "Valeur de ALFRED_SECRET_RECETTE")
+    expect(pw_page.locator("#detail form.secret label")).to_have_text("Secret (ALFRED_SECRET_RECETTE)")  # un libellé visible
     champ.fill("Valeur-Du-Secret-42")
     pw_page.locator("#detail .secret-enregistrer").click()
     expect(pw_page.locator("#detail .detail-alerte")).to_have_count(0)
@@ -187,6 +187,7 @@ def test_la_page_donne_sa_valeur_a_un_secret_manquant(alfred, pw_page, demo_url,
     assert dotenv_values(alfred.env_path) == {"ALFRED_SECRET_RECETTE": "Valeur-Du-Secret-42"}
     assert "Valeur-Du-Secret" not in json.dumps(request(alfred, "GET", "/api/cases")[1])  # la valeur ne revient jamais dans la page
     assert pw_page.locator("#detail .secret-valeur").count() == 0
+    expect(pw_page.locator("#detail .secret-garde .secret-etat")).to_have_text("Secret (ALFRED_SECRET_RECETTE) : valeur enregistrée.")
     assert errors == []
     monkeypatch.delenv("ALFRED_SECRET_RECETTE")
 

@@ -45,6 +45,7 @@ ne tourne. Fermer la fenêtre suffit donc à libérer la mémoire de l'ordinateu
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -177,6 +178,8 @@ def list_cases(cases_dir: Path, memory: Memory | None = None) -> list[dict]:
             "alertes": coffre.alertes(case.text),
             "blancs": blancs.trouver(case.text),  # « <mot de passe> », « <bouton de création> » : à compléter avant de lancer
             "secrets_manquants": [coffre.variable(nom) for nom in Coffre.from_case(case.text).manquants],
+            # Chaque accès que le cas déclare : son libellé, et s'il a déjà sa valeur (elle se change depuis la page)
+            "secrets": coffre.acces(case.text),
             "gherkin": number > 0,  # scénario d'un fichier .feature
             "demo": scenario_for(path, case) is not None,
             "memory": memory.info(case) if memory is not None else None,  # parcours déjà réussi, rejoué sans IA
@@ -263,6 +266,10 @@ class AlfredServer(ServeurDiscret):
         self.audit = AuditManager(Path(reports_dir))  # audit : performance, API, accessibilité, chaos, aspect
         self.memory = Memory(self.missions.memory_dir)
         self.proposing = threading.Lock()  # une proposition à la fois : chacune coûte une requête au modèle
+        # Un enregistrement de propositions à la fois : deux demandes ne lisent jamais les mêmes numéros libres. Et la
+        # dernière sélection enregistrée : envoyée deux fois (un double clic), elle n'est écrite qu'une fois
+        self.enregistrement = threading.Lock()
+        self.derniere_selection: tuple[str, dict] | None = None
         self.talking = threading.Lock()  # une phrase à la fois dans la conversation libre
         self.impression = threading.Lock()  # un PDF à la fois : chacun lance un navigateur
         self.last_analysis: SiteAnalysis | None = None  # sert à rédiger les cas avec les libellés exacts du site
@@ -1254,10 +1261,19 @@ class AlfredHandler(BaseHTTPRequestHandler):
                 raise ValueError("Cochez au moins une proposition à enregistrer.")
         except (ValueError, TypeError) as exc:
             return self._json(400, {"error": str(exc)})
-        paths = save_stories(stories, url, self.server.cases_dir) + save_cases(cases, url, self.server.cases_dir)
-        ids = [path.relative_to(self.server.cases_dir).as_posix() for path in paths]
-        first = ids[0] + ("#1" if ids[0].endswith(".feature") else "")
-        self._json(201, {"files": ids, "first": first, "say": narration.saved_speech(len(stories), len(cases))})
+        selection = json.dumps([url, (body.get("stories") or [])[:MAX_SAVED], (body.get("cas") or [])[:MAX_SAVED]],
+                               sort_keys=True, ensure_ascii=False)
+        empreinte = hashlib.sha256(selection.encode("utf-8")).hexdigest()
+        with self.server.enregistrement:
+            deja = self.server.derniere_selection
+            if deja and deja[0] == empreinte and all((self.server.cases_dir / name).is_file() for name in deja[1]["files"]):
+                return self._json(200, deja[1])  # la même sélection, déjà écrite : rien de plus dans le dossier
+            paths = save_stories(stories, url, self.server.cases_dir) + save_cases(cases, url, self.server.cases_dir)
+            ids = [path.relative_to(self.server.cases_dir).as_posix() for path in paths]
+            first = ids[0] + ("#1" if ids[0].endswith(".feature") else "")
+            reponse = {"files": ids, "first": first, "say": narration.saved_speech(len(stories), len(cases))}
+            self.server.derniere_selection = (empreinte, reponse)
+        self._json(201, reponse)
 
     # --- Conversation libre ---------------------------------------------------------
 

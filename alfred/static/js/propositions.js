@@ -1,11 +1,11 @@
 // La fenêtre des propositions : user stories et cas de test proposés par l'IA.
 
-import { $, api, element, etat, memoire } from "./outils.js";
+import { $, api, element, etat, memoire, NOMS_MOTEURS } from "./outils.js";
 import { Adresses } from "./adresses.js";
 import { annoncer, Ecoute } from "./voix.js";
 import { changerEtat } from "./cadran.js";
 import { chargerCas } from "./cas.js";
-import { moteurPret } from "./moteur.js";
+import { ajusterMoteur, moteurPret } from "./moteur.js";
 
 // Un cas proposé n'a jamais le mot de passe : il porte un secret du site, que la page demande une fois enregistré
 const SECRET_DEMANDE = "Alfred vous demandera ce mot de passe une fois, sous le cas : il n'ira ni dans le cas, ni vers l'IA, ni dans le rapport.";
@@ -22,9 +22,17 @@ export const Propositions = {
   local(url) {
     try { return ["localhost", "127.0.0.1"].includes(new URL(url).hostname); } catch { return false; }
   },
-  ouvrir() {
+  // nouveau : « Tester un nouveau site ». La fenêtre repart de zéro et attend l'adresse, au lieu de reprendre celle
+  // du cas choisi et les propositions du site d'avant.
+  ouvrir({ nouveau = false } = {}) {
     const adresse = (etat.selection && etat.selection.url) || memoire.lire("prop-url") || "https://www.saucedemo.com/";
-    if (!this.url) $("prop-url").value = adresse;
+    if (nouveau) {
+      Object.assign(this, { url: "", analyse: null, stories: [], cas: [] });
+      $("prop-url").value = "";
+      $("prop-resultats").replaceChildren();
+      this.message("");
+      this.choisirOnglet("site");
+    } else if (!this.url) $("prop-url").value = adresse;
     if (etat.moteur !== "scripted") this.moteur = etat.moteur;
     else this.moteur = moteurPret("gemini") ? "gemini" : moteurPret("claude") ? "claude" : "scripted";
     $("prop-dicter").hidden = !Ecoute.disponible;
@@ -56,8 +64,41 @@ export const Propositions = {
     aide.dataset.ton = "";
     if (this.moteur === "scripted") aide.textContent = "Réponses enregistrées pour le site de démo : aucune clé d'API nécessaire.";
     else if (infos && !infos.ready) { aide.dataset.ton = "alerte"; aide.textContent = infos.hint; }
-    else aide.textContent = infos ? `Modèle : ${infos.model}` : "";
+    else aide.textContent = "";  // le modèle se lit, et se change, dans la liste juste au-dessus
+    this.majModele();
     this.majOracle();
+  },
+  // Le modèle du moteur choisi : le même réglage que sur l'écran principal, changé ici sans quitter la fenêtre
+  majModele() {
+    const ligne = $("prop-ligne-modele"), liste = $("prop-modele");
+    const infos = etat.statut ? etat.statut.providers[this.moteur] : null;
+    ligne.hidden = this.moteur === "scripted" || !infos;
+    if (ligne.hidden) return;
+    const suggestions = (etat.statut.modeles && etat.statut.modeles[this.moteur]) || [];
+    const options = suggestions.map((m) => [m.id, m.libelle]);
+    if (!options.some(([id]) => id === infos.model)) options.unshift([infos.model, infos.model]);
+    liste.replaceChildren();
+    for (const [id, libelle] of options) {
+      const option = element("option", "", libelle);
+      option.value = id;
+      liste.append(option);
+    }
+    liste.value = infos.model;
+    liste.disabled = this.occupe;
+  },
+  async choisirModele() {
+    const moteur = this.moteur, liste = $("prop-modele");
+    try {
+      const reponse = await api("/api/modele", { method: "POST", corps: { moteur, modele: liste.value } });
+      etat.statut.providers = reponse.providers;
+      ajusterMoteur();  // l'écran principal suit : c'est le même réglage
+      this.majMoteur();
+      $("prop-aide").textContent = `Modèle de ${NOMS_MOTEURS[moteur]} : ${reponse.modele}, dès la prochaine demande.`;
+    } catch (erreur) {
+      this.majMoteur();
+      $("prop-aide").dataset.ton = "alerte";
+      $("prop-aide").textContent = erreur.message;
+    }
   },
   // La case « Oracle regarde les pages » : sans modèle pour regarder (démo sans IA), elle ne sert pas
   majOracle() {
@@ -73,7 +114,7 @@ export const Propositions = {
   message(texte, ton = "") { $("prop-message").dataset.ton = ton; $("prop-message").textContent = texte; },
   occuper(oui, texte = "") {
     this.occupe = oui;
-    for (const champ of this.fenetre().querySelectorAll("input, textarea, button")) {
+    for (const champ of this.fenetre().querySelectorAll("input, textarea, select, button")) {
       if (champ.id !== "propositions-fermer") champ.disabled = oui;
     }
     this.majMoteur();
@@ -246,12 +287,19 @@ export const Propositions = {
     if (this.occupe) return;
     const nombre = (selection.stories || selection.cas || []).length;
     if (!nombre) return this.message("Cochez au moins une proposition.", "alerte");
+    // Un second clic pendant l'envoi ne part pas : le bouton est grisé tant que la réponse n'est pas revenue
+    this.occuper(true, "J'enregistre la sélection.");
     try {
       const r = await api("/api/propositions/enregistrer", { method: "POST", corps: { url: this.url, ...selection } });
+      this.occuper(false);
+      this.message("");
       this.fenetre().close();
       annoncer(r.say, { important: true, interrompre: true });
       await chargerCas(r.first);
-    } catch (erreur) { this.message(erreur.message, "alerte"); }
+    } catch (erreur) {
+      this.occuper(false);
+      this.message(erreur.message, "alerte");
+    }
   },
   dicter() {
     const zone = $("prop-story");

@@ -198,6 +198,42 @@ def variable(nom: str) -> str:
     return ENV_SECRET + nom.upper()
 
 
+# Ce qu'un secret garde se lit dans son nom, mot entier par mot entier (les mots sont séparés par des tirets bas)
+_MOT_DE_PASSE_DANS_LE_NOM = re.compile(r"(?:^|_)(?:MOT_DE_PASSE|MDP|PASSWORD|PASSWD|PASS|PWD)\d*(?:_|$)")
+_IDENTIFIANT_DANS_LE_NOM = re.compile(
+    r"(?:^|_)(?:IDENTIFIANT|LOGIN|UTILISATEUR|USER|USERNAME|E_?MAIL|MAIL|COURRIEL|COMPTE)\d*(?:_|$)")
+
+
+def nature(nom: str) -> tuple[str, bool]:
+    """Ce que garde un secret déclaré, d'après son nom : son libellé dans la page, et si sa saisie reste masquée.
+
+    Un identifiant se tape en clair : masqué, une faute de frappe ne se voit pas, et la connexion échoue sans qu'on
+    sache pourquoi. Un mot de passe est masqué, et tout le reste aussi : dans le doute, on cache.
+    """
+    nom = nom.upper()
+    if _MOT_DE_PASSE_DANS_LE_NOM.search(nom):
+        return "Mot de passe", True
+    if _IDENTIFIANT_DANS_LE_NOM.search(nom):
+        return "Identifiant", False
+    return "Secret", True
+
+
+def acces(case_text: str) -> list[dict]:
+    """Les secrets qu'un cas déclare, dans l'ordre où il les nomme : la variable, ce qu'elle garde, et s'il lui
+    manque sa valeur. La valeur elle-même n'y est jamais : la page sait qu'elle existe, pas ce qu'elle vaut."""
+    vus: set[str] = set()
+    liste = []
+    for match in _DECLARE.finditer(case_text):
+        nom = match.group(1).upper()
+        if nom in vus:
+            continue
+        vus.add(nom)
+        libelle, masque = nature(nom)
+        liste.append({"variable": variable(nom), "libelle": libelle, "masque": masque,
+                      "manque": not os.environ.get(variable(nom), "").strip()})
+    return liste
+
+
 _REPERE_TAPE = re.compile(r"\[mots? de passe(?: \d+)?\]|\{secret:[^{}\s]*\}", re.IGNORECASE)
 
 

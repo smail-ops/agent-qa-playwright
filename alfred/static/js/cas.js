@@ -28,6 +28,7 @@ function rendreListe() {
     liste.append(item);
   }
   $("compte-cas").textContent = `${etat.cas.length} cas`;
+  $("liste-vide").hidden = etat.cas.length > 0;  // dossier vide : la page dit par où commencer
 }
 
 const ETAPE_GHERKIN = /^(Étant donn|Etant donn|Soit\b|Sachant\b|Quand\b|Lorsque?\b|Lorsqu|Alors\b|Donc\b|Et\b|Mais\b)/i;
@@ -62,7 +63,8 @@ export function choisirCas(cas) {
   for (const alerte of cas.alertes || []) detail.append(element("p", "detail-alerte", alerte));
   if ((cas.blancs || []).length) detail.append(element("p", "detail-alerte", texteBlancs(cas.blancs)));
   if ((cas.secrets_manquants || []).length) detail.append(element("p", "detail-alerte", texteSecrets(cas.secrets_manquants)));
-  for (const variable of cas.secrets_manquants || []) detail.append(champSecret(cas, variable));
+  // Chaque accès du cas : un champ avec son libellé s'il manque, une ligne et « Changer » s'il a déjà sa valeur
+  for (const secret of cas.secrets || []) detail.append(secret.manque ? champSecret(cas, secret) : secretGarde(cas, secret));
   rendreTexteCas(cas.text, detail);
   for (const b of $("liste-cas").querySelectorAll(".carte-cas")) b.setAttribute("aria-pressed", String(b.dataset.id === cas.id));
   ajusterMoteur();
@@ -85,16 +87,23 @@ function texteSecrets(variables) {
     : `Ce cas attend la valeur de ${variables.length} secrets, ${liste}. Donnez-les ici : elles iront dans le fichier .env de cet ordinateur, et ne seront plus affichées.`;
 }
 
+function nomSecret(secret) { return `${secret.libelle} (${secret.variable})`; }
+
 // Le testeur donne ici la valeur d'un secret déclaré : elle part dans le fichier .env, et ne revient jamais dans la page.
-function champSecret(cas, variable) {
+// Chaque champ porte son nom. Un identifiant se tape en clair (masqué, une faute de frappe ne se voit pas) ; un mot
+// de passe reste masqué.
+function champSecret(cas, secret) {
+  const variable = secret.variable;
   const bloc = element("form", "secret");
+  const etiquette = element("label", "secret-nom", nomSecret(secret));
   const saisie = element("input", "secret-valeur");
-  Object.assign(saisie, { type: "password", autocomplete: "new-password", spellcheck: false });
-  saisie.setAttribute("aria-label", `Valeur de ${variable}`);
+  Object.assign(saisie, { id: `secret-${variable}`, type: secret.masque ? "password" : "text",
+                          autocomplete: secret.masque ? "new-password" : "off", spellcheck: false });
+  etiquette.htmlFor = saisie.id;
   const bouton = element("button", "bouton-trait secret-enregistrer", "Enregistrer");
   bouton.type = "submit";
   const note = element("p", "champ-url-note");
-  bloc.append(saisie, bouton, note);
+  bloc.append(etiquette, saisie, bouton, note);
   bloc.addEventListener("submit", async (event) => {
     event.preventDefault();
     bouton.disabled = true;
@@ -109,6 +118,21 @@ function champSecret(cas, variable) {
       bouton.disabled = false;
     }
   });
+  return bloc;
+}
+
+// Un accès qui a déjà sa valeur : la page le dit sans la montrer, et « Changer » rouvre le champ (une faute de
+// frappe se corrige ici, sans ouvrir le fichier .env).
+function secretGarde(cas, secret) {
+  const bloc = element("div", "secret-garde");
+  const bouton = element("button", "bouton-fichier", "Changer");
+  bouton.type = "button";
+  bouton.addEventListener("click", () => {
+    const champ = champSecret(cas, secret);
+    bloc.replaceWith(champ);
+    champ.querySelector("input").focus();
+  });
+  bloc.append(element("span", "secret-etat", `${nomSecret(secret)} : valeur enregistrée.`), bouton);
   return bloc;
 }
 

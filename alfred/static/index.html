@@ -51,6 +51,8 @@
 <main>
   <section class="panneau cas" aria-labelledby="titre-cas">
     <div class="panneau-tete"><h2 id="titre-cas">Cas de test</h2><span class="compte" id="compte-cas"></span></div>
+    <button class="bouton-entree" id="bouton-nouveau-site" type="button" title="Donnez l'adresse d'un site : Alfred l'analyse, puis vous propose des user stories et des tests.">Tester un nouveau site</button>
+    <p class="liste-vide" id="liste-vide" hidden>Aucun cas de test pour l'instant. « Tester un nouveau site » analyse un site et vous propose ses premiers tests.</p>
     <ul class="liste-cas" id="liste-cas"></ul>
     <button class="bouton-trait" id="bouton-ecrire" type="button">Écrire un cas de test</button>
     <button class="bouton-trait" id="bouton-proposer" type="button">Proposer des user stories et des tests</button>
@@ -285,7 +287,7 @@
       <button class="onglet" role="tab" id="onglet-story" aria-selected="false" aria-controls="volet-story" type="button">À partir d'une user story</button>
     </div>
     <label class="reglage">Adresse du site
-      <input id="prop-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off">
+      <input id="prop-url" type="url" list="adresses-connues" spellcheck="false" autocomplete="off" placeholder="https://adresse-du-site-a-tester">
     </label>
     <div class="prop-volet" id="volet-site" role="tabpanel" aria-labelledby="onglet-site">
       <div class="prop-grille">
@@ -316,6 +318,9 @@
         <label><input type="radio" name="prop-moteur" value="claude"><span>Claude</span></label>
         <label><input type="radio" name="prop-moteur" value="scripted"><span>Démo sans IA</span></label>
       </div>
+      <label class="ligne-modele" id="prop-ligne-modele" title="Le modèle de ce moteur : le même réglage que sur l'écran principal." hidden>Modèle
+        <select id="prop-modele"></select>
+      </label>
       <p class="aide" id="prop-aide"></p>
     </fieldset>
     <div class="prop-actions">
