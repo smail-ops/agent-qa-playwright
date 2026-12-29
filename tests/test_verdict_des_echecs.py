@@ -10,7 +10,10 @@ pouvait conclure « Échec » alors que chaque résultat attendu était prouvé.
   n'est pas concluant, et c'est au testeur de trancher.
 """
 
+import json
+
 import pytest
+from test_alfred import read_events, request
 from test_couverture import ABSENT, CASE, PAGE, VIDE, attendu, etape
 from test_verdict_resultats import COMPLET, INSISTE, PASS, VRAIS, jouer
 
@@ -259,6 +262,27 @@ def test_un_reussi_n_annonce_aucune_verification_en_echec(pw_page, demo_url, tmp
 
     run = jouer(pw_page, demo_url, tmp_path, VRAIS, [DEVINE, *COMPLET, PASS])
     assert run.status == "PASS" and couverture.echecs(run) == [] and summary(run)["verifications_echouees"] == []
+
+
+def test_alfred_annonce_reussi_sans_compter_le_texte_invente(alfred, demo_url, verifications_rapides):
+    """Sous le verdict, la page écrit « 3 vérifications réussies », et n'ajoute pas « 1 en échec »."""
+    (alfred.cases_dir / "CT-84_invente.md").write_text(VRAIS.replace("CT-72", "CT-84").format(url=demo_url), encoding="utf-8")
+    (alfred.cases_dir / "scenario_CT-84.json").write_text(json.dumps([DEVINE, *COMPLET, PASS]), encoding="utf-8")
+    status, mission = request(alfred, "POST", "/api/missions", {"case": "CT-84_invente.md", "provider": "scripted"})
+    assert status == 201, mission
+    fin = read_events(alfred, mission["id"])[-1]
+    assert (fin["status"], fin["checks_ok"], fin["checks_failed"]) == ("PASS", 3, 0)
+
+
+def test_la_stabilite_dit_ou_le_test_casse_vraiment(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Un test joué plusieurs fois : « là où ça casse » est la vérification qui compte, même suivie d'un texte inventé."""
+    from alfred import stabilite
+
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [
+        SAISIE, {"action": "check_value", "target": "#user-name", "args": {"value": "", "resultat": 3}}, DEVINE,
+        {"action": "finish", "args": {"status": "FAIL", "summary": "Le champ garde l'ancien identifiant"}}])
+    assert [s.number for s in run.steps if s.result.check is False] == [3, 4]
+    assert stabilite.passage(run)["lieu"] == run.steps[2].result.detail[:160]
 
 
 def test_un_cas_sans_resultats_attendus_garde_tous_ses_echecs(pw_page, demo_url, tmp_path, verifications_rapides):
