@@ -181,6 +181,15 @@ def variable(nom: str) -> str:
     return ENV_SECRET + nom.upper()
 
 
+_REPERE_TAPE = re.compile(r"\[mots? de passe(?: \d+)?\]|\{secret:[^{}\s]*\}", re.IGNORECASE)
+
+
+def repere_sans_valeur(texte: str) -> str:
+    """Le repère qui reste dans un texte à taper, une fois les mots de passe du cas remis : rien ne le remplace."""
+    reste = _REPERE_TAPE.search(texte)
+    return reste.group(0) if reste else ""
+
+
 @dataclass
 class Coffre:
     """Les mots de passe d'un cas de test : repère -> valeur.

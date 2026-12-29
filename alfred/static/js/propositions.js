@@ -7,6 +7,8 @@ import { changerEtat } from "./cadran.js";
 import { chargerCas } from "./cas.js";
 import { moteurPret } from "./moteur.js";
 
+// Un cas proposé n'a jamais le mot de passe : il porte un secret du site, que la page demande une fois enregistré
+const SECRET_DEMANDE = "Alfred vous demandera ce mot de passe une fois, sous le cas : il n'ira ni dans le cas, ni vers l'IA, ni dans le rapport.";
 // Oracle, l'agent de vision, regarde chaque page pendant l'analyse : ce que la case veut dire, et ce qu'elle coûte.
 const ORACLE_REGARDE = "Une capture par page part à l'IA, données personnelles cachées : une requête de plus par page (5 au plus), "
   + "environ 1 300 tokens d'image chacune. Oracle dit ce qui se voit ; le modèle qui rédige ne reçoit que du texte.";
@@ -219,7 +221,11 @@ export const Propositions = {
       const details = element("details");
       details.append(element("summary", "", `${c.etapes.length} étape${c.etapes.length > 1 ? "s" : ""}, ${c.resultats.length} résultat${c.resultats.length > 1 ? "s" : ""} attendu${c.resultats.length > 1 ? "s" : ""}`),
                      element("pre", "gherkin", this.apercuCas(c)));
-      const carte = this.carte(c.titre, [details]);
+      const contenu = [details];
+      // Ce que l'IA ne savait pas reste visible avant l'enregistrement : un blanc à compléter, un mot de passe à donner
+      if ((c.blancs || []).length) contenu.push(element("p", "detail-alerte", `À compléter avant de le lancer : ${c.blancs.join(", ")}.`));
+      if (/\{secret:[A-Za-z]\w*\}/.test(this.apercuCas(c))) contenu.push(element("p", "reglage-note", SECRET_DEMANDE));
+      const carte = this.carte(c.titre, contenu);
       liste.append(carte);
       return carte;
     });

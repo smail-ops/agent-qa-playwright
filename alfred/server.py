@@ -62,7 +62,7 @@ from urllib.parse import unquote, urlsplit
 from playwright.sync_api import Error as PlaywrightError
 
 import agent
-from agent import batrang, documentation, oracle, point_po, synthese
+from agent import batrang, blancs, documentation, oracle, point_po, synthese
 from agent.analyse import AnalysisError, SiteAnalysis, analyse_site
 from agent.bilan import lire_executions
 from agent.execution import missing_session
@@ -175,6 +175,7 @@ def list_cases(cases_dir: Path, memory: Memory | None = None) -> list[dict]:
             "text": case.text,
             # Avant le lancement : une étape qui tape un mot de passe en clair, un secret déclaré qui n'a pas de valeur
             "alertes": coffre.alertes(case.text),
+            "blancs": blancs.trouver(case.text),  # « <mot de passe> », « <bouton de création> » : à compléter avant de lancer
             "secrets_manquants": [coffre.variable(nom) for nom in Coffre.from_case(case.text).manquants],
             "gherkin": number > 0,  # scénario d'un fichier .feature
             "demo": scenario_for(path, case) is not None,
@@ -593,6 +594,9 @@ class AlfredHandler(BaseHTTPRequestHandler):
             case, scenario = self._case_from(body)
             if body.get("url"):  # champ « Site à tester » : même cas, autre adresse
                 case = case.with_url(str(body["url"]))
+            trous = blancs.trouver(case.text)
+            if trous:  # un cas à trous (« <mot de passe> », « <bouton de création> ») : rien ne part, au testeur de le compléter
+                raise ValueError(blancs.phrase(trous))
             manquants = [coffre.variable(nom) for nom in Coffre.du_cas(case).manquants]
             if manquants:  # le cas écrit {secret:NOM} sans valeur : rien ne part, la page demande la valeur sous le cas
                 raise ValueError(secret_a_donner(manquants))

@@ -33,10 +33,10 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from . import cookies, site
+from . import blancs, cookies, site
 from .actions import Action, parse_action
 from .bornes import Bornes
-from .coffre import Coffre
+from .coffre import Coffre, repere_sans_valeur
 from .browser import (DATA_DIR, ActionResult, Observation, execute, observe, open_closed_shadows, step_screenshot, vision_screenshot,
                       watch_clicks)
 from .donnees import contient, remplacer, remplacer_action, valeur_unique
@@ -101,7 +101,8 @@ class RunResult:
     coffre: Coffre | None = None  # mots de passe du cas : les étapes ne gardent que leur repère
     secrets: dict | None = None  # repère -> variable du fichier .env, pour les tests générés
     unique: str | None = None  # valeur de {unique} pour cette exécution (voir donnees.py)
-    interruption: str | None = None  # quota_jour, quota, modele, refus, arret, session ou site : l'exécution n'a pas pu conclure
+    # quota_jour, quota, modele, refus, arret, session, secret, blancs, repere ou site : l'exécution n'a pas pu conclure
+    interruption: str | None = None
     navigateur: str = "chromium"  # chromium, firefox ou webkit
     appareil: str | None = None  # téléphone ou tablette émulé, par exemple « iPhone 15 »
     session_saved: Path | None = None  # fichier de la session enregistrée (ligne « Enregistrer la session »)
@@ -198,6 +199,9 @@ def interruption_of(exc: ProviderError) -> str:
 
 
 STOPPED_SUMMARY = "Mission arrêtée à la demande de l'utilisateur."
+REPERE_SANS_VALEUR = "Saisie refusée : « {repere} » est un repère, et ce cas ne donne aucune valeur à mettre à sa place."
+SANS_VALEUR = ("Le cas ne donne pas la valeur à saisir : l'agent a voulu taper le repère « {repere} », que rien ne remplace. "
+               "Écrivez la valeur dans l'étape, sous la forme {{secret:NOM}} pour un mot de passe, puis relancez.")
 # Un PASS conclu trop tôt est refusé, et le modèle apprend quels résultats restent à prouver. Il a ce nombre de rappels :
 # au-delà, le test n'est pas concluant.
 MAX_REFUS_DE_CONCLURE = 2
@@ -247,6 +251,7 @@ class Agent:
         self._depart = time.monotonic()  # début de l'exécution en cours : les étapes notent leur temps depuis là
         self.unique: str | None = None  # valeur de {unique} pour l'exécution en cours
         self.blocked: str | None = None  # raison connue avant de commencer (session absente) : BLOQUÉ dès l'ouverture
+        self._sans_valeur = ""  # le repère que la dernière saisie voulait taper, et que rien ne remplace
         self.interruption: str | None = None
         self.panne: str | None = None
         self.case: TestCase | None = None  # le cas en cours, avec la valeur de {unique} de cette exécution
@@ -298,6 +303,20 @@ class Agent:
         self._closed_shadows = max(self._closed_shadows, observation.closed_shadows)
         return observation
 
+    def _repere_sans_valeur(self, action: Action) -> str:
+        """Le repère qu'une saisie laisserait tel quel dans la page : aucun mot de passe du cas ne le remplace."""
+        texte = action.args.get("text") if action.name == "fill" else None
+        if not isinstance(texte, str):
+            return ""
+        reste = self.coffre.reveal_action(action).args["text"]
+        trous = blancs.trouver(reste)
+        return repere_sans_valeur(reste) or (trous[0] if trous else "")
+
+    def _refus_du_repere(self, repere: str) -> str:
+        if not self.coffre.secrets:
+            return REPERE_SANS_VALEUR.format(repere=repere)
+        return f"Saisie refusée : « {repere} » n'est pas un repère de ce cas. Ses repères : {', '.join(self.coffre.secrets)}."
+
     def _do(self, page: Page, action: Action, observation: Observation | None, out_dir: Path, number: int, raw: str = "",
             source: str = "", temps: dict | None = None) -> Step:
         """temps : ce que l'étape a déjà pris avant l'action (debut_s, observation_s, ia_s), voir _temps."""
@@ -311,9 +330,14 @@ class Agent:
         # Une adresse, une saisie ou un fichier joint hors des sites du cas : le programme refuse, quoi que le
         # modèle (ou la page qu'il lit) ait demandé
         refus = self.bornes.refus(action, _lieu(page, action, observation))
+        # Un repère que rien ne remplace (« [mot de passe] » quand le cas n'en donne aucun, un blanc entre chevrons) :
+        # le taper tel quel ferait échouer la connexion, et le verdict accuserait l'application
+        self._sans_valeur = "" if refus else self._repere_sans_valeur(action)
         vu, regard_s = None, 0.0
         if refus:
             result = ActionResult(False, refus)
+        elif self._sans_valeur:
+            result = ActionResult(False, self._refus_du_repere(self._sans_valeur))
         elif action.name == "check_visual":  # ce qui se vérifie à l'œil : Oracle regarde, le programme note son avis
             avant = time.monotonic()
             result, vu = self._regard(page, action, observation, out_dir, number)
@@ -495,7 +519,10 @@ class Agent:
             self._cookies(self.page, steps, out_dir, cookies.WAIT_S)
 
         status, summary, errors, healed_at, refus, incomplet = None, "", 0, None, 0, False
-        if self.blocked:  # la session que le cas reprend n'a pas encore été enregistrée
+        trous = blancs.trouver(model_case.text)
+        if trous:  # un cas à trous (« <mot de passe> », « <bouton de création> ») : rien à jouer tant qu'il n'est pas complété
+            status, summary, self.interruption = "BLOQUE", blancs.phrase(trous), "blancs"
+        elif self.blocked:  # la session que le cas reprend n'a pas encore été enregistrée
             status, summary, self.interruption = "BLOQUE", self.blocked, "session"
         elif self.coffre.manquants:  # un secret déclaré ({secret:NOM}) sans valeur : rien à taper à sa place
             status, summary, self.interruption = "BLOQUE", self.coffre.manque(), "secret"
@@ -558,6 +585,9 @@ class Agent:
                     step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1,
                                                      raw=raw, temps=temps))
                 errors = 0 if step.result.ok else errors + 1
+                if self._sans_valeur and not self.coffre.secrets:  # le cas ne donne rien à taper : insister ne mène nulle part
+                    status, summary, self.interruption = "BLOQUE", SANS_VALEUR.format(repere=self._sans_valeur), "repere"
+                    break
 
             if errors >= self.max_errors:
                 status, summary = "BLOQUE", f"{self.max_errors} erreurs de suite : l'agent s'arrête."

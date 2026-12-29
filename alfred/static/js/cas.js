@@ -60,12 +60,21 @@ export function choisirCas(cas) {
   if (cas.memory) detail.append(element("p", "detail-memoire", texteMemoire(cas.memory)));
   // Avant de lancer : une étape qui tape un mot de passe en clair, un secret déclaré ({secret:NOM}) sans valeur
   for (const alerte of cas.alertes || []) detail.append(element("p", "detail-alerte", alerte));
+  if ((cas.blancs || []).length) detail.append(element("p", "detail-alerte", texteBlancs(cas.blancs)));
   if ((cas.secrets_manquants || []).length) detail.append(element("p", "detail-alerte", texteSecrets(cas.secrets_manquants)));
   for (const variable of cas.secrets_manquants || []) detail.append(champSecret(cas, variable));
   rendreTexteCas(cas.text, detail);
   for (const b of $("liste-cas").querySelectorAll(".carte-cas")) b.setAttribute("aria-pressed", String(b.dataset.id === cas.id));
   ajusterMoteur();
   majSite();
+}
+
+// Un cas proposé par l'IA peut garder des blancs entre chevrons : il ne se lancera pas avant d'être complété
+export function texteBlancs(blancs) {
+  const liste = blancs.length === 1 ? blancs[0] : `${blancs.slice(0, -1).join(", ")} et ${blancs[blancs.length - 1]}`;
+  return blancs.length === 1
+    ? `Ce cas a un blanc à compléter avant de le lancer : ${liste}. Remplacez-le par sa vraie valeur dans le fichier du cas.`
+    : `Ce cas a ${blancs.length} blancs à compléter avant de le lancer : ${liste}. Remplacez chacun par sa vraie valeur dans le fichier du cas.`;
 }
 
 // Le cas ne se lancera pas avant : la valeur se donne juste en dessous, sans ouvrir le fichier .env

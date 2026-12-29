@@ -96,7 +96,8 @@ def test_mots_de_passe_du_cas(texte, attendu):
      "## Résultats attendus\n- Le champ Password reste affiché et les liens « Forgot password? » et "
      "« Register as a new customer » restent visibles\n"),
 ])
-def test_ni_un_identifiant_ni_un_libelle_ne_sont_des_mots_de_passe(texte):
+def test_ni_un_identifiant_ni_un_libelle_ne_sont_des_mots_de_passe(texte, monkeypatch):
+    monkeypatch.delenv("ALFRED_SECRET_RECETTE", raising=False)  # le secret déclaré d'un des textes : sans valeur ici
     assert Coffre.from_case(texte).secrets == {}
 
 

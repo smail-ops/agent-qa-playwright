@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from . import bornes, couverture, oracle, site
+from . import blancs, bornes, couverture, oracle, site
 from .anomalie import expected_results
 from .coffre import variable as variable_du_secret
 from .testcase import resultats_attendus
@@ -112,7 +112,8 @@ def phrase(texte: str) -> str:
 def _reconnues(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str]) -> list[Solution]:
     trouvees: list[Solution] = []
     if run.status == "BLOQUE":  # un échec, lui, vient d'une vérification : le relancer autrement redonnerait le même
-        trouvees += _session(run) + _secret(run) + _site_injoignable(run, deja) + _actions(run, deja) + _modele(run, moteurs, deja)
+        trouvees += _blancs(run) + _repere(run) + _session(run) + _secret(run) + _site_injoignable(run, deja)
+        trouvees += _actions(run, deja) + _modele(run, moteurs, deja)
         trouvees += _erreurs(run, reglages, moteurs, deja) + _sans_verification(run, deja)
         trouvees += _non_verifies(run, moteurs, deja)
     return trouvees + _oracle(run, deja) + _terrain(run)
@@ -143,6 +144,24 @@ def _session(run: RunResult) -> list[Solution]:
     nom = run.case.session
     return [Solution("session", f"La session « {nom} » n'est pas enregistrée.",
                      f"Lancer d'abord le cas qui contient la ligne « Enregistrer la session : {nom} », puis relancer celui-ci.")]
+
+
+def _blancs(run: RunResult) -> list[Solution]:
+    """Le cas contient des blancs entre chevrons (« <mot de passe> ») : au testeur de le compléter."""
+    if run.interruption != "blancs":
+        return []
+    return [Solution("blancs", blancs.constat(blancs.trouver(run.case.text)),
+                     "Ouvrir le cas, remplacer chaque blanc par sa vraie valeur (un libellé, une donnée de test), puis le "
+                     "relancer. Pour un mot de passe, écrire {secret:NOM}.")]
+
+
+def _repere(run: RunResult) -> list[Solution]:
+    """L'agent a voulu taper un repère (« [mot de passe] ») que rien ne remplace : le cas ne donne pas la valeur."""
+    if run.interruption != "repere":
+        return []
+    return [Solution("repere", "Le cas ne donne pas la valeur que l'agent devait saisir.",
+                     "Écrire cette valeur dans l'étape du cas : {secret:NOM} pour un mot de passe (Alfred demandera sa "
+                     "valeur), le texte entre guillemets pour une donnée de test. Puis relancer le cas.")]
 
 
 def _secret(run: RunResult) -> list[Solution]:

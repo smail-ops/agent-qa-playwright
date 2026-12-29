@@ -8,7 +8,7 @@ import pytest
 
 from agent import propositions
 from agent.__main__ import main as agent_main
-from agent.analyse import AnalysisError, explore
+from agent.analyse import AnalysisError, SiteAnalysis, explore
 from agent.propositions import (
     ask,
     case_from_dict,
@@ -145,7 +145,7 @@ def test_numeros_et_fichiers(tmp_path):
     (cases_dir / "demo" / "CT-90_demo.md").write_text("# CT-90 Démo\nURL : http://localhost:8000/\n", encoding="utf-8")
     assert next_codes(cases_dir, "CT", 2) == ["CT-04", "CT-05"]  # les numéros des démos (90 et plus) ne comptent pas
 
-    stories = propose_stories(type("A", (), {"to_prompt": lambda self: "", "images": lambda self: []})(), Fake(DEMO["stories"]))
+    stories = propose_stories(SiteAnalysis("http://localhost:8000/index.html"), Fake(DEMO["stories"]))
     paths = save_stories(stories[:2], "http://localhost:8000/index.html", cases_dir)
     assert [p.name for p in paths] == ["US-01_connexion_a_la_boutique.feature", "US-02_ajout_d_un_produit_au_panier.feature"]
     scenarios = feature_cases(paths[0].read_text(encoding="utf-8"))
@@ -160,7 +160,7 @@ def test_numeros_et_fichiers(tmp_path):
 
 
 def test_un_scenario_gherkin_se_lance_comme_un_cas(pw_page, demo_url, tmp_path):
-    feature = save_stories(propose_stories(type("A", (), {"to_prompt": lambda self: "", "images": lambda self: []})(),
+    feature = save_stories(propose_stories(SiteAnalysis(f"{demo_url}/index.html"),
                                            Fake(json.dumps(DEMO["stories"]).replace("http://localhost:8000", demo_url))),
                            f"{demo_url}/index.html", tmp_path)[0]
     case = feature_cases(feature.read_text(encoding="utf-8"))[1]  # « Mot de passe incorrect »

@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from . import blancs
 from .actions import _extract_json
 from .testcase import TestCase, session_names, slugify
 
@@ -56,6 +57,11 @@ class UserStory:
 
     def sentence(self) -> str:
         return f"En tant que {self.role}, je veux {self.want}, afin {_de(self.benefit)}."
+
+    def pour_le_site(self, url: str) -> UserStory:
+        """La même story, où le blanc du mot de passe (« <mot de passe> ») est devenu le secret du site."""
+        return replace(self, criteria=[replace(criterion, steps=[blancs.poser_le_secret(step, url) for step in criterion.steps])
+                                       for criterion in self.criteria])
 
     def to_dict(self) -> dict:
         return {"titre": self.title, "en_tant_que": self.role, "je_veux": self.want, "afin_de": self.benefit,
