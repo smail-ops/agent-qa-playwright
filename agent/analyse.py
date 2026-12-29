@@ -67,8 +67,21 @@ _DETAILS_JS = r"""
   document.querySelectorAll('select[data-agent-ref]').forEach((s) => {
     options[s.getAttribute('data-agent-ref')] = Array.from(s.options).map((o) => clean(o.text)).filter(Boolean).slice(0, 12);
   });
+  // Un lien en « # » : une ancre s'il mène à un élément de cette page, sinon l'écran d'une application monopage.
+  // « #/tickets » et « #!/tickets » sont des écrans, où que soit le lien.
+  const ici = location.origin + location.pathname + location.search;
+  const ecran = (a) => {
+    try {
+      const cible = new URL(a.href);
+      const nom = decodeURIComponent(cible.hash.slice(1));
+      if (!nom) return false;
+      if (/^!?\//.test(nom)) return true;
+      if (cible.origin + cible.pathname + cible.search !== ici) return false;
+      return !(document.getElementById(nom) || document.getElementsByName(nom).length);
+    } catch (e) { return false; }
+  };
   const links = Array.from(document.querySelectorAll('a[href]')).filter(visible)
-    .map((a) => ({text: clean(a.innerText) || clean(a.getAttribute('aria-label')), href: a.href}))
+    .map((a) => ({text: clean(a.innerText) || clean(a.getAttribute('aria-label')), href: a.href, ecran: ecran(a)}))
     .filter((l) => l.text).slice(0, 80);
   return {headings, options, links};
 }
@@ -162,8 +175,35 @@ class SiteAnalysis:
 
 
 def _key(url: str) -> str:
-    """Deux adresses qui ne diffèrent que par l'ancre (#...) ou la barre finale désignent la même page."""
-    return urldefrag(url)[0].rstrip("/")
+    """Deux adresses qui ne diffèrent que par la barre finale désignent la même page. Ce qui suit le « # » compte :
+    dans une application monopage, c'est l'écran affiché (« #tickets », « #/tickets/3 »). Une simple ancre vers un
+    élément de la page est retirée de l'adresse avant d'arriver ici (voir summarize)."""
+    base, ecran = urldefrag(url)
+    return base.rstrip("/") + (f"#{ecran}" if ecran else "")
+
+
+SILENCE_MS = 3000  # attente, au plus, que la page ait fini de charger ses données
+IMMOBILE_MS = 500  # la page est dessinée quand son contenu n'a pas bougé pendant ce temps
+DESSIN_MS = 3000  # attente, au plus, que l'écran soit dessiné
+
+
+def _attendre_l_ecran(page: Page) -> None:
+    """Laisse l'écran se dessiner avant de le relever. Une application monopage remplit sa page après le chargement,
+    et change d'écran sans recharger : lue trop tôt, elle est vide, ou montre encore l'écran d'avant."""
+    try:
+        page.wait_for_load_state("networkidle", timeout=SILENCE_MS)
+    except PlaywrightError:
+        pass  # une page qui discute sans arrêt avec son serveur : on regarde quand même si elle bouge
+    avant = None
+    for _ in range(DESSIN_MS // IMMOBILE_MS):
+        try:
+            maintenant = page.evaluate("document.body ? [document.body.innerText.length, document.querySelectorAll('*').length] : null")
+        except PlaywrightError:
+            return  # la page est en train de changer : le relevé dira ce qu'il voit
+        if maintenant == avant:
+            return
+        avant = maintenant
+        page.wait_for_timeout(IMMOBILE_MS)
 
 
 def _same_site(url: str, start: str) -> bool:
@@ -220,12 +260,14 @@ def summarize(page: Page, start: str, capture: bool = False, known: str = "",
             buttons.append(_q(element.label()))
     links, to_follow = [], []
     for link in details["links"]:
-        href = link["href"]
+        # Une ancre désigne la page elle-même : on l'enlève. Un écran d'application monopage garde son « # »
+        href = link["href"] if link.get("ecran") else urldefrag(link["href"])[0]
         if not _same_site(href, start):
             links.append(f"{_q(link['text'])} (autre site)")
             continue
         path = urlsplit(href).path or "/"
-        links.append(f"{_q(link['text'])} ({path})")
+        ecran = f"#{urlsplit(href).fragment}" if link.get("ecran") else ""
+        links.append(f"{_q(link['text'])} ({path}{ecran})")
         if not RISKY.search(link["text"]) and not RISKY.search(href) and not FILES.search(urlsplit(href).path):
             to_follow.append(href)
     text = observation.text if len(observation.text) <= MAX_TEXT else observation.text[:MAX_TEXT] + " [...]"
@@ -257,6 +299,7 @@ def login(page: Page, username: str, password: str) -> tuple[bool, str]:
         page.wait_for_timeout(800)  # une application monopage change d'écran sans recharger
     except PlaywrightError:
         pass
+    _attendre_l_ecran(page)  # le serveur répond parfois après plus d'une seconde : le formulaire est encore là
     still_there = False
     try:
         still_there = secret.count() > 0 and secret.first.is_visible()
@@ -302,6 +345,7 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
                 detail = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else exc.__class__.__name__
                 raise AnalysisError(f"Impossible d'ouvrir {target} : {detail}") from exc
             continue
+        _attendre_l_ecran(page)
         if _key(page.url) != _key(target) and _key(page.url) in seen:
             continue  # redirection vers une page déjà vue
         # Un bandeau de cookies couvrirait la page et ses boutons : accepté, comme le ferait un testeur
@@ -310,6 +354,8 @@ def explore(page: Page, url: str, username: str | None = None, password: str | N
         add(summary)
         if len(analysis.pages) == 1 and analysis.username and password:
             analysis.logged_in, analysis.login = login(page, analysis.username, password)
+            if analysis.logged_in:
+                _attendre_l_ecran(page)
             if analysis.logged_in and len(analysis.pages) < max_pages:
                 summary, links_after = summarize(page, url, **shots)
                 add(summary)
