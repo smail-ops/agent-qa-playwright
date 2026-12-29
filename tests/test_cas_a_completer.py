@@ -113,6 +113,8 @@ def test_la_liste_des_cas_porte_les_blancs(tmp_path):
     (tmp_path / "CT-01_trous.md").write_text(A_TROUS.format(url="https://exemple.test"), encoding="utf-8")
     (cas,) = list_cases(tmp_path)
     assert cas["blancs"] == BLANCS
+    # Un seul message pour ce cas, le bon : l'alerte « mot de passe en clair » ne s'ajoute pas pour un blanc
+    assert cas["alertes"] == [] and coffre.alertes("1. Saisir [mot de passe] dans le champ Mot de passe") == []
     # Le blanc tient la place du mot de passe : l'identifiant d'à côté n'est plus pris pour lui
     assert Coffre.from_case(cas["text"]).secrets == {}
 

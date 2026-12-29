@@ -118,6 +118,8 @@ def test_ni_un_identifiant_ni_un_libelle_ne_sont_des_mots_de_passe(texte, monkey
     ("1. Saisir « Azerty1 » dans le champ Nouveau mot de passe puis « Paris » dans Ville", "Azerty1"),
     ("1. Saisir « Paris » dans Ville et le mot de passe « secret_sauce »", "secret_sauce"),
     ("1. Saisir « Paris » dans Ville, mot de passe « secret_sauce »", "secret_sauce"),
+    # À égale distance du mot « mot de passe », c'est ce qui le suit
+    ("Ville « Paris » : mot de passe : « secret_sauce »", "secret_sauce"),
 ])
 def test_un_vrai_mot_de_passe_reste_cache(texte, attendu, monkeypatch):
     monkeypatch.delenv("ALFRED_SECRET_LOGIN", raising=False)

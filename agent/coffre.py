@@ -175,6 +175,8 @@ def alertes(case_text: str) -> list[str]:
     for line in case_text.splitlines():
         if _DECLARE.search(line) or _values(line):
             continue  # un mot de passe y est déclaré, ou deviné : il est caché
+        if any(_KEYWORD.search(blanc.group(0)) for blanc in _REPERE.finditer(_QUOTED.sub(" ", line))):
+            continue  # « <mot de passe> », « [mot de passe] » : aucun mot de passe n'est écrit ici, le cas est à compléter
         contenu = " ".join(_PUCE.sub("", line).split())
         if contenu and any(attendu and (attendu in contenu or contenu in attendu) for attendu in attendus):
             continue  # un résultat attendu décrit ce qu'on doit voir : personne n'y tape rien
