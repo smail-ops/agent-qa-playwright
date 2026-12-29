@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .actions import STATE_LABELS, au, jusqua, key_label
 from .codegen_robot import (_ADS, _ALERTS, _CLICK, _CLOSED, _COOKIES, _COOKIES_FRAME, _COUNT, _DRAG, _HIDES, _OPEN, _ORDER,
                             _SECRETS, _SESSION_LOAD, _SESSION_SAVE, _SHOWS, _TITRE, _UNIQUE, _VISIBLE, ADS_VARIABLE, CLOSED_VARIABLE,
@@ -269,9 +270,10 @@ def _build(run: RunResult) -> _Scenario:
             scenario.common("session_load", "contexte", f"je reprends la session {_quote(run.case.session)}")
         opened = True
 
+    ignorees = couverture.ignorees(run)
     for step in run.steps:
         action, result = step.action, step.result
-        if action is None or not result.ok:
+        if action is None or not result.ok or step.number in ignorees:
             continue  # comme les autres tests générés : seulement ce qui a fonctionné
         args = action.args
         if action.name == "goto":

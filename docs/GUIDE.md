@@ -430,7 +430,7 @@ Les règles, tenues par le code :
 - L'adresse de la page se prouve par une vérification de l'adresse (« L'URL contient « inventory » »), pas par un texte de la page.
 - L'état vérifié doit être celui que la ligne attend. « Est cochée » n'est prouvé ni par une case décochée, ni par une case « active » : c'est vrai, et sans rapport.
 - Un élément qui est là ne prouve pas une absence. Pour « le créneau « Lundi 10 h » ne s'affiche plus », vérifier l'état du bouton « Lundi 10 h » montre au contraire qu'il est toujours là.
-- Une vérification en échec l'emporte : le résultat est en échec, même vérifié ensuite, et le test est FAIL.
+- Une vérification en échec l'emporte : le résultat est en échec, même vérifié ensuite, et le test est FAIL (voir plus bas ce qui compte comme un échec).
 - L'avis d'Oracle sur une capture compte, noté « à confirmer ».
 
 Deux conseils pour écrire tes résultats attendus :
@@ -439,6 +439,16 @@ Deux conseils pour écrire tes résultats attendus :
 - **Ne mets entre guillemets que ce qui doit être sur la page à la fin.** Dans « Après un clic sur « Valider », le message « Merci » s'affiche », le programme cherchera aussi « Valider ». Écris plutôt « Le message « Merci » s'affiche », et garde le clic dans les étapes.
 
 Une ligne sans guillemets ni nombre reste acceptée sur la parole de l'IA. Le rapport les compte à part (« 1 résultat sur 3 repose sur l'avis de l'IA »), pour que tu saches lesquelles relire.
+
+**Un échec se prouve de la même façon.** Le test est FAIL quand un résultat attendu a été trouvé faux, pas parce que l'IA le dit ni parce qu'une vérification quelconque a échoué :
+
+- Une vérification fausse ne met un résultat en échec que si, vraie, elle l'aurait prouvé. Chercher « Bienvenue » pour une ligne qui attend « Commande confirmée » ne dit rien de cette ligne, que le texte soit trouvé ou non.
+- Ne pas trouver un texte dont le cas attend l'absence va dans le sens du cas : ce n'est pas un échec.
+- **Un texte deviné ne prouve rien.** Pour « Un message d'erreur s'affiche », l'IA cherche parfois un message qu'elle invente. S'il n'est écrit nulle part dans le cas, ne pas le trouver ne compte pas : le site écrit peut-être son message autrement. L'IA le lit, et doit vérifier ce que la page affiche vraiment.
+- Une vérification fausse qui ne porte sur aucun résultat attendu reste dans le rapport, et ne compte pas dans le verdict. La conclusion le dit, et les tests générés ne la rejouent pas.
+- Si l'IA conclut « échec » alors que chaque résultat attendu est prouvé et qu'aucun n'a été trouvé faux, le programme refuse sa conclusion et lui demande de prouver l'échec. Si elle insiste, le test est « Bloqué », non concluant : c'est toi qui tranches, avec ce qu'elle dit avoir vu.
+
+Tant qu'un résultat attendu n'est pas prouvé, l'IA peut toujours conclure à un échec (« le bouton Valider est introuvable ») : le rapport le donne comme sa conclusion.
 
 Deux lignes facultatives, sous l'adresse, servent au [point pour le chef de projet](#le-point-pour-le-chef-de-projet) : `Priorité : haute` (ou `moyenne`, `basse`) et `Exigence : US-07 Paiement`.
 

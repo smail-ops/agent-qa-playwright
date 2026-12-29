@@ -86,6 +86,8 @@ class Memory:
             action, result = step.action, step.result
             if action is None or not result.ok or action.name == "finish" or step.source == "programme":
                 continue  # le bandeau de cookies est accepté par le programme à chaque exécution
+            if result.check is False:
+                continue  # une vérification fausse qui ne comptait pas (un texte inventé) : le rejeu ne la refait pas
             args = masquer_args({k: v for k, v in action.args.items() if k != "ref"}, unique)
             entry = {"action": action.name, "args": args, "reason": action.reason}
             if "ref" in action.args:

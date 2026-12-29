@@ -205,10 +205,10 @@ def _phrase_du_testeur(attendu: Attendu, step: Step) -> bool:
     return len(ligne) >= MIN_PHRASE and ligne in _norme(step.action.args.get("expected", ""))
 
 
-def preuve(attendu: Attendu, step: Step) -> str | None:
-    """Ce que cette étape prouve de ce résultat : TEXTE, ELEMENT, NOMBRE, DECLAREE, ou None (rien)."""
-    if step.action is None or step.result.check is not True:
-        return None
+def _genre(attendu: Attendu, step: Step) -> str | None:
+    """Ce que cette vérification dit de ce résultat, quelle que soit son issue : TEXTE, ELEMENT, NOMBRE, DECLAREE, ou
+    None (rien). Vraie, elle le prouve ; fausse, elle le met en échec. La même règle pour les deux : une vérification
+    qui n'aurait rien prouvé ne condamne rien non plus."""
     if _cherche_le_texte(attendu, step) and not _mauvais_genre(attendu, step) and not _mauvais_sens(attendu, step):
         return TEXTE
     if _phrase_du_testeur(attendu, step):  # la ligne même du testeur, soumise à Oracle : le programme la reconnaît
@@ -220,6 +220,28 @@ def preuve(attendu: Attendu, step: Step) -> str | None:
             return None
         return NOMBRE if attendu.nombres and _cherche_un_nombre(attendu, step) else DECLAREE
     return ELEMENT if _nomme_l_element(attendu, step) and not _absence_attendue(attendu) else None
+
+
+def preuve(attendu: Attendu, step: Step) -> str | None:
+    """Ce que cette étape prouve de ce résultat : TEXTE, ELEMENT, NOMBRE, DECLAREE, ou None (rien)."""
+    if step.action is None or step.result.check is not True:
+        return None
+    return _genre(attendu, step)
+
+
+def _textes_du_cas(cas: str) -> list[str]:
+    """Ce que le testeur a écrit entre guillemets, partout dans le cas : les données des étapes comme les textes attendus."""
+    return [_norme(cite[1:-1]) for cite in _GUILLEMETS.findall(cas) if cite[1:-1].strip()]
+
+
+def _devine(step: Step, cas: str) -> bool:
+    """Le modèle cherche dans la page, ou dans son adresse, un texte que le cas ne cite nulle part : il l'a deviné.
+    Ne pas le trouver ne dit rien (le site écrit peut-être son message autrement). Sans le texte du cas, le programme
+    ne sait pas d'où vient le texte cherché : il ne se prononce pas."""
+    if not cas or step.action.name not in ("check_text", "check_url") or _absence(step):
+        return False
+    cherches = [_norme(contenu) for contenu in _contenus(step)]
+    return not any(_en_entier(connu, cherche) or cherche in connu for cherche in cherches for connu in _textes_du_cas(cas))
 
 
 def _retrouve_par(attendu: Attendu, step: Step, litteral: str) -> str | None:
@@ -246,10 +268,42 @@ def cite_et(litteraux: tuple[str, ...]) -> str:
     return cites[0] if len(cites) == 1 else f"{', '.join(cites[:-1])} et {cites[-1]}"
 
 
-def _remarque(attendu: Attendu, step: Step) -> tuple[str, str] | None:
-    """Le modèle dit vérifier ce résultat, la vérification est vraie, et pourtant elle ne le prouve pas : (pourquoi,
-    quoi faire). None : rien à redire."""
-    if step.action is None or step.result.check is not True or numero_vise(step) != attendu.numero or preuve(attendu, step):
+def _remarque_sur_un_echec(attendu: Attendu, step: Step, cas: str) -> tuple[str, str] | None:
+    """Le modèle dit vérifier ce résultat, la vérification est fausse, et pourtant elle ne le met pas en échec :
+    (pourquoi, quoi faire). None : rien à redire, elle compte."""
+    if _met_en_echec(attendu, step, cas):
+        return None
+    debut = f"Cette vérification a échoué, mais elle ne dit rien du résultat {attendu.numero} : "
+    if _etat_contredit(attendu, step):
+        return f"{debut}le cas n'attend pas cet état ({STATE_LABELS[step.action.args['state']]}).", ""
+    if _absence_attendue(attendu) and _nomme_l_element(attendu, step):
+        return (f"{debut}le cas attend l'absence de {_cite(attendu.litteraux)}, et cet élément est là.",
+                "Utilise check_text avec \"absent\": true.")
+    if _cherche_le_texte(attendu, step):
+        if _mauvais_genre(attendu, step):
+            if _parle_d_adresse(attendu):
+                return f"{debut}le cas parle de l'adresse de la page.", "Utilise check_url."
+            return f"{debut}le cas attend que {_cite(attendu.litteraux)} s'affiche dans la page, pas dans son adresse.", ""
+        if _mauvais_sens(attendu, step) == "absence":  # « absent » trouvé faux : le texte est là, comme le cas l'attend
+            return f"{debut}le cas attend que {_cite(attendu.litteraux)} soit là, et le trouver va dans son sens.", "Pour le prouver, retire \"absent\"."
+        return (f"{debut}le cas attend l'absence de {_cite(attendu.litteraux)}, et ne pas le trouver va dans son sens.",
+                "Pour le prouver, ajoute \"absent\": true.")
+    if not attendu.litteraux:
+        if _sans_le_nombre(attendu, step):
+            return f"{debut}le cas y attend {' ou '.join(attendu.nombres)}.", "Vérifie cette valeur."
+        return (f"{debut}le cas ne cite pas ce texte, et ne pas le trouver ne prouve rien.",
+                "Lis la page : vérifie un texte qu'elle affiche vraiment, ou soumets la ligne à Oracle avec check_visual.")
+    return f"{debut}le cas y attend {_cite(attendu.litteraux)}.", "Vérifie ce texte, tel que le cas l'écrit."
+
+
+def _remarque(attendu: Attendu, step: Step, cas: str = "") -> tuple[str, str] | None:
+    """Le modèle dit vérifier ce résultat, et sa vérification ne dit pourtant rien de lui : vraie, elle ne le prouve
+    pas ; fausse, elle ne le met pas en échec. (pourquoi, quoi faire), ou None : rien à redire."""
+    if step.action is None or step.result.check is None or numero_vise(step) != attendu.numero:
+        return None
+    if step.result.check is False:
+        return _remarque_sur_un_echec(attendu, step, cas)
+    if preuve(attendu, step):
         return None
     debut = f"Cette vérification est vraie, mais elle ne prouve pas le résultat {attendu.numero} : "
     if _etat_contredit(attendu, step):
@@ -270,18 +324,20 @@ def _remarque(attendu: Attendu, step: Step) -> tuple[str, str] | None:
     return f"{debut}le cas y attend {_cite(attendu.litteraux)}.", "Vérifie ce texte, tel que le cas l'écrit."
 
 
-def objection(attendu: Attendu, step: Step) -> str | None:
-    """Pourquoi une vérification vraie, que le modèle rattache à ce résultat, ne le prouve pas. None : rien à redire.
+def objection(attendu: Attendu, step: Step, cas: str = "") -> str | None:
+    """Pourquoi une vérification que le modèle rattache à ce résultat ne dit rien de lui : vraie, elle ne le prouve pas ;
+    fausse, elle ne le met pas en échec. None : rien à redire.
 
     Un constat : le modèle le lit avec le résultat de son action, et le rapport le garde.
+    cas : le texte du cas, tel que le modèle le lit. Il dit si un texte cherché en vain vient du cas ou a été deviné.
     """
-    remarque = _remarque(attendu, step)
+    remarque = _remarque(attendu, step, cas)
     return remarque[0] if remarque else None
 
 
-def conseil(attendu: Attendu, step: Step) -> str:
+def conseil(attendu: Attendu, step: Step, cas: str = "") -> str:
     """Ce que le modèle devrait faire après une objection. Une consigne pour lui seul : le rapport ne la reprend pas."""
-    remarque = _remarque(attendu, step)
+    remarque = _remarque(attendu, step, cas)
     return remarque[1] if remarque else ""
 
 
@@ -293,14 +349,19 @@ def inconnu(attendus: list[Attendu], step: Step) -> str | None:
     return f"Résultat attendu n° {numero} inconnu : ce cas en a {len(attendus)}, numérotés de 1 à {len(attendus)}."
 
 
-def _met_en_echec(attendu: Attendu, step: Step) -> bool:
-    """Une vérification fausse dit-elle que ce résultat n'est pas là ? Oui si le modèle le visait, ou si elle cherchait
-    le texte du testeur dans le bon sens (le texte attendu qui manque, le texte interdit qui est là)."""
+def _met_en_echec(attendu: Attendu, step: Step, cas: str = "") -> bool:
+    """Une vérification fausse dit-elle que ce résultat n'est pas là ? Oui si, vraie, elle l'aurait prouvé : elle
+    cherchait le texte du testeur dans le bon sens (le texte attendu qui manque, le texte interdit qui est là), ou le
+    modèle visait ce résultat avec une vérification qui le concerne.
+
+    Deux fausses alertes sont écartées. Une vérification à côté du résultat visé (un autre texte que celui du cas, un
+    autre état, la présence d'un texte dont le cas attend l'absence) : elle ne dit rien de lui. Et, sur une ligne qui
+    ne cite rien, un texte que le modèle a deviné et n'a pas trouvé : son absence ne prouve rien.
+    """
     if step.action is None or step.result.check is not False:
         return False
-    if numero_vise(step) == attendu.numero:
-        return True
-    return _cherche_le_texte(attendu, step) and not _mauvais_genre(attendu, step) and not _mauvais_sens(attendu, step)
+    genre = _genre(attendu, step)
+    return genre is not None and not (genre == DECLAREE and _devine(step, cas))
 
 
 @dataclass
@@ -338,11 +399,14 @@ def _sans_texte(attendu: Attendu, steps: list[Step]) -> Ligne:
                  all(step.result.by_ai for step, _ in prouvent))
 
 
-def bilan(attendus: list[Attendu], steps: list[Step]) -> list[Ligne]:
-    """Un état par résultat attendu. Une vérification fausse l'emporte : le résultat est en échec, même vérifié ensuite."""
+def bilan(attendus: list[Attendu], steps: list[Step], cas: str = "") -> list[Ligne]:
+    """Un état par résultat attendu. Une vérification fausse l'emporte : le résultat est en échec, même vérifié ensuite.
+
+    cas : le texte du cas, tel que le modèle le lit (voir _devine). Sans lui, tout texte cherché en vain compte.
+    """
     lignes = []
     for attendu in attendus:
-        fausses = [step.number for step in steps if _met_en_echec(attendu, step)]
+        fausses = [step.number for step in steps if _met_en_echec(attendu, step, cas)]
         if fausses:
             lignes.append(Ligne(attendu, EN_ECHEC, fausses))
         else:
@@ -350,15 +414,31 @@ def bilan(attendus: list[Attendu], steps: list[Step]) -> list[Ligne]:
     return lignes
 
 
-def incomplets(attendus: list[Attendu], steps: list[Step]) -> list[Ligne]:
+def incomplets(attendus: list[Attendu], steps: list[Step], cas: str = "") -> list[Ligne]:
     """Les résultats attendus qui restent à prouver : aucune vérification ne les touche, ou une partie seulement
     (ligne.manque). Un résultat trouvé faux n'en est pas : c'est un échec, pas un oubli."""
-    return [ligne for ligne in bilan(attendus, steps) if ligne.etat == NON_VERIFIE]
+    return [ligne for ligne in bilan(attendus, steps, cas) if ligne.etat == NON_VERIFIE]
 
 
-def manquants(attendus: list[Attendu], steps: list[Step]) -> list[Attendu]:
+def manquants(attendus: list[Attendu], steps: list[Step], cas: str = "") -> list[Attendu]:
     """Les mêmes, sans leur détail."""
-    return [ligne.attendu for ligne in incomplets(attendus, steps)]
+    return [ligne.attendu for ligne in incomplets(attendus, steps, cas)]
+
+
+def hors_cas(attendus: list[Attendu], steps: list[Step], cas: str = "") -> list[int]:
+    """Les étapes dont la vérification a échoué sans mettre aucun résultat attendu en échec : un texte inventé par le
+    modèle, une vérification à contresens. Elles restent dans le rapport, et ne comptent pas dans le verdict."""
+    return [step.number for step in steps if step.action is not None and step.result.check is False
+            and not any(_met_en_echec(attendu, step, cas) for attendu in attendus)]
+
+
+def ignorees(run) -> set[int]:
+    """Dans un test réussi, les étapes dont la vérification a échoué sans compter dans le verdict (hors_cas). Les tests
+    générés ne les rejouent pas : ils échoueraient sur un texte que la page n'a jamais affiché. Un test en échec, lui,
+    garde toutes ses vérifications : le test généré reproduit l'échec."""
+    if getattr(run, "status", "") != "PASS":
+        return set()
+    return {step.number for step in run.steps if step.action is not None and step.result.check is False}
 
 
 # --- Pour le lecteur du rapport ------------------------------------------------------------------
@@ -410,4 +490,4 @@ def reserve(lignes: list[Ligne]) -> str:
 
 def du_run(run) -> list[Ligne]:
     """Le bilan d'une exécution : où en est chaque résultat attendu que l'agent a lu."""
-    return bilan(list(getattr(run, "attendus", None) or []), run.steps)
+    return bilan(list(getattr(run, "attendus", None) or []), run.steps, getattr(run, "texte_lu", "") or "")

@@ -122,6 +122,7 @@ class RunResult:
     # Les résultats attendus tels que l'agent les a lus (mots de passe remplacés par leur repère, {unique} par sa valeur) :
     # ce que le verdict devait prouver. couverture.bilan(run.attendus, run.steps) dit où en est chacun.
     attendus: list | None = None
+    texte_lu: str = ""  # le cas tel que l'agent l'a lu : il dit si un texte cherché en vain vient du cas ou a été deviné
 
     @property
     def checks(self) -> list[Step]:
@@ -154,22 +155,60 @@ def refus_de_conclure(manque: list[couverture.Ligne]) -> ActionResult:
                  "s'il est invérifiable, BLOQUE."))
 
 
-def final_status(declared: str, summary: str, steps: list[Step], attendus: list[Attendu] = ()) -> tuple[str, str]:
+REFUS_D_ECHEC = "Conclusion FAIL refusée : chaque résultat attendu est prouvé, et aucune de leurs vérifications n'a échoué."
+PROUVER_L_ECHEC = ("Si un résultat attendu n'est pas obtenu, refais sa vérification : elle échouera, et l'échec sera prouvé. "
+                   "Sinon, conclus PASS.")
+
+
+def echec_contredit(summary: str) -> str:
+    """La conclusion d'un test que le modèle déclare en échec alors que tout ce que le cas attend est prouvé."""
+    debut = ("Test non concluant : l'IA conclut à un échec, alors que chaque résultat attendu est prouvé et qu'aucune de "
+             "leurs vérifications n'a échoué. À trancher par le testeur.")
+    return f"{debut} Ce que dit l'IA : {summary}" if summary.strip() else debut
+
+
+def _hors_cas(etapes: list[int]) -> str:
+    """Ce que le lecteur lit quand un « Réussi » contient une vérification fausse qui ne comptait pas."""
+    if len(etapes) == 1:
+        return (f"Une vérification qui ne porte sur aucun résultat attendu a échoué (étape {etapes[0]}) : "
+                "elle ne compte pas dans le verdict.")
+    numeros = ", ".join(str(numero) for numero in etapes[:-1]) + f" et {etapes[-1]}"
+    return (f"Des vérifications qui ne portent sur aucun résultat attendu ont échoué (étapes {numeros}) : "
+            "elles ne comptent pas dans le verdict.")
+
+
+def final_status(declared: str, summary: str, steps: list[Step], attendus: list[Attendu] = (), cas: str = "") -> tuple[str, str]:
     """Le statut final s'appuie sur les vérifications réelles, pas seulement sur l'avis du modèle.
 
     attendus : les résultats attendus du cas. Un PASS demande une preuve pour chacun (couverture.py) : une vérification
-    vraie mais sans rapport ne suffit plus.
+    vraie mais sans rapport ne suffit plus. Un FAIL demande qu'un résultat attendu ait été trouvé faux : une
+    vérification fausse sans rapport (un texte que le modèle a inventé) ne condamne plus le cas, et un FAIL conclu
+    alors que tout est prouvé n'est pas un échec, mais un test à trancher.
+    cas : le texte du cas, tel que le modèle l'a lu (couverture._devine).
+    Un cas sans résultats attendus garde l'ancienne règle : toute vérification fausse est un échec.
     """
+    attendus = list(attendus)
     checks = [s.result.check for s in steps if s.result.check is not None]
-    if any(check is False for check in checks):
+    lignes = couverture.bilan(attendus, steps, cas)
+    if attendus:
+        en_echec = any(ligne.etat == couverture.EN_ECHEC for ligne in lignes)
+    else:
+        en_echec = any(check is False for check in checks)
+    if en_echec:
         if declared == "FAIL":
             return "FAIL", summary
         return "FAIL", f"Au moins une vérification a échoué. {summary}".strip()
-    manque = couverture.incomplets(list(attendus), steps) if declared == "PASS" else []
+    if declared == "FAIL" and lignes and all(ligne.etat == couverture.VERIFIE for ligne in lignes):
+        return "BLOQUE", echec_contredit(summary)
+    manque = [ligne for ligne in lignes if ligne.etat == couverture.NON_VERIFIE] if declared == "PASS" else []
     if manque:
         return "BLOQUE", non_verifies(manque)
     if declared == "PASS" and not checks:
         return "BLOQUE", "Le modèle a conclu PASS sans aucune vérification : test non concluant."
+    if declared == "PASS":
+        ignorees = couverture.hors_cas(attendus, steps, cas)
+        if ignorees:  # le rapport montre une vérification en échec dans un test réussi : le lecteur sait pourquoi
+            summary = f"{summary} {_hors_cas(ignorees)}".strip()
     visual = [s.result.by_ai for s in steps if s.result.check is not None]
     if declared == "PASS" and visual and all(visual):  # aucune mesure : seulement l'avis du modèle sur des captures
         return "PASS", f"PASS fondé uniquement sur l'avis visuel de l'IA, à confirmer. {summary}".strip()
@@ -255,6 +294,8 @@ class Agent:
         self.interruption: str | None = None
         self.panne: str | None = None
         self.case: TestCase | None = None  # le cas en cours, avec la valeur de {unique} de cette exécution
+        self.attendus: list[Attendu] = []  # ce que le verdict doit prouver, et le cas tel que le modèle le lit
+        self.texte_lu = ""
 
     def _emit(self, kind: str, **data) -> None:
         if self.on_event is not None:
@@ -371,16 +412,17 @@ class Agent:
 
     def _redire(self, action: Action, result: ActionResult, number: int) -> None:
         """Le modèle dit quel résultat attendu sa vérification prouve (« resultat »). Si ce numéro n'existe pas, ou si la
-        vérification, bien que vraie, ne prouve pas ce résultat, le programme l'écrit à la suite du résultat de l'action :
-        le modèle le lit au tour suivant et peut se corriger, et le rapport le garde. Ce qu'il doit faire à la place
-        (result.conseil) n'est écrit que pour lui."""
+        vérification ne dit rien de ce résultat (vraie, elle ne le prouve pas ; fausse, elle ne le met pas en échec), le
+        programme l'écrit à la suite du résultat de l'action : le modèle le lit au tour suivant et peut se corriger, et
+        le rapport le garde. Ce qu'il doit faire à la place (result.conseil) n'est écrit que pour lui."""
         if result.check is None or not self.attendus:
             return
         essai = Step(number, action, result)
         vise = couverture.numero_vise(essai)
         remarque, conseil = couverture.inconnu(self.attendus, essai), ""
         if remarque is None and vise is not None:
-            remarque, conseil = couverture.objection(self.attendus[vise - 1], essai), couverture.conseil(self.attendus[vise - 1], essai)
+            vise_ = self.attendus[vise - 1]
+            remarque, conseil = couverture.objection(vise_, essai, self.texte_lu), couverture.conseil(vise_, essai, self.texte_lu)
         if remarque:
             result.detail, result.conseil = f"{result.detail.rstrip('.')}. {remarque}", conseil
 
@@ -422,11 +464,22 @@ class Agent:
                             check=regard.conforme, by_ai=True), vu
 
     def _manque_pour_conclure(self, action: Action, steps: list[Step]) -> list[couverture.Ligne]:
-        """Les résultats attendus sans preuve, quand le modèle conclut PASS et qu'aucune vérification n'a échoué
+        """Les résultats attendus sans preuve, quand le modèle conclut PASS et qu'aucun résultat n'a été trouvé faux
         (un échec donne FAIL de toute façon). Vide : la conclusion est recevable, ou ce n'en est pas une."""
-        if action.name != "finish" or action.args["status"] != "PASS" or any(s.result.check is False for s in steps):
+        if action.name != "finish" or action.args["status"] != "PASS":
             return []
-        return couverture.incomplets(self.attendus, steps)
+        lignes = couverture.bilan(self.attendus, steps, self.texte_lu)
+        if any(ligne.etat == couverture.EN_ECHEC for ligne in lignes):
+            return []
+        return [ligne for ligne in lignes if ligne.etat == couverture.NON_VERIFIE]
+
+    def _echec_contredit(self, action: Action, steps: list[Step]) -> bool:
+        """Le modèle conclut FAIL alors que chaque résultat attendu est prouvé et qu'aucun n'a été trouvé faux : rien
+        de ce que le programme a mesuré ne va dans son sens."""
+        if action.name != "finish" or action.args["status"] != "FAIL":
+            return False
+        lignes = couverture.bilan(self.attendus, steps, self.texte_lu)
+        return bool(lignes) and all(ligne.etat == couverture.VERIFIE for ligne in lignes)
 
     def _temps(self, debut: float, lu: float, repondu: float | None = None) -> dict:
         """Le temps d'une étape avant son action : quand elle a commencé, la lecture de la page, la réponse du modèle."""
@@ -497,7 +550,8 @@ class Agent:
         model_case = replace(case, url=remplacer(case.url, self.unique), text=remplacer(case.text, self.unique))
         self.case, self.coffre = model_case, Coffre.du_cas(model_case)
         # Ce que le verdict devra prouver. Lus comme le modèle lit le cas : un mot de passe cité y est son repère
-        self.attendus = resultats_attendus(self.coffre.hide(model_case.text))
+        self.texte_lu = self.coffre.hide(model_case.text)
+        self.attendus = resultats_attendus(self.texte_lu)
         self.bornes = Bornes.du_cas(model_case)
         open_closed_shadows(page.context)  # avant toute page : les composants fermés seront créés ouverts
         watch_clicks(page.context)  # et les éléments qui écoutent le clic seront repérés
@@ -534,7 +588,7 @@ class Agent:
             status, summary, healed_at = self._replay(self.page, plan, steps, out_dir)
             # Un parcours gardé par une version d'avant, ou pour un cas dont une ligne ne se recoupe pas : rejoué en
             # entier, il ne prouve pas tout. Le modèle reprend la main pour ce qui manque, et la mémoire sera mise à jour.
-            if status == "PASS" and final_status(status, summary, steps, self.attendus)[0] == "BLOQUE":
+            if status == "PASS" and final_status(status, summary, steps, self.attendus, self.texte_lu)[0] == "BLOQUE":
                 status, summary, healed_at, incomplet = None, "", len(steps) + 1, True
                 self._emit("heal", number=healed_at, reason=MEMOIRE_INCOMPLETE, incomplet=True)
         replayed = sum(1 for s in steps if s.source == "memoire")
@@ -575,12 +629,19 @@ class Agent:
                 # PASS conclu alors qu'un résultat attendu n'a aucune preuve : le programme refuse et dit lesquels.
                 # Le modèle peut les vérifier ; s'il insiste, le test n'est pas concluant (final_status).
                 manque = self._manque_pour_conclure(action, steps) if refus < MAX_REFUS_DE_CONCLURE else []
-                if action.name == "finish" and not manque:
+                # FAIL conclu alors que tout est prouvé et que rien n'a échoué : refusé de la même façon. Le modèle
+                # prouve l'échec en refaisant la vérification du résultat qui manque, ou se reprend.
+                contredit = refus < MAX_REFUS_DE_CONCLURE and self._echec_contredit(action, steps)
+                if action.name == "finish" and not manque and not contredit:
                     status, summary, conclusion = action.args["status"], action.args.get("summary", ""), temps
                     break
                 if manque:
                     refus += 1
                     step = self._add(steps, Step(len(steps) + 1, action, refus_de_conclure(manque), raw=raw, **temps))
+                elif contredit:
+                    refus += 1
+                    step = self._add(steps, Step(len(steps) + 1, action, ActionResult(False, REFUS_D_ECHEC, conseil=PROUVER_L_ECHEC),
+                                                 raw=raw, **temps))
                 else:
                     step = self._add(steps, self._do(self.page, action, observation, out_dir, number=len(steps) + 1,
                                                      raw=raw, temps=temps))
@@ -594,7 +655,7 @@ class Agent:
             elif self.pause_s:
                 self._pause()
 
-        status, summary = final_status(status, summary, steps, self.attendus)
+        status, summary = final_status(status, summary, steps, self.attendus, self.texte_lu)
         if status == "BLOQUE" and summary == STOPPED_SUMMARY:  # arrêt demandé, pendant le rejeu de la mémoire compris
             self.interruption = "arret"
         final_page = None
@@ -636,4 +697,5 @@ class Agent:
             regards=list(self._regards),
             oracle=_oracle.libelle(self._oeil) if self._regards and self._oeil is not None else "",
             attendus=list(self.attendus),
+            texte_lu=self.texte_lu,
         )

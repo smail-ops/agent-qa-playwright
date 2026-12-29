@@ -1,0 +1,332 @@
+"""Un échec se prouve comme un « Réussi » : par une vérification qui porte sur un résultat attendu.
+
+Avant, toute vérification fausse donnait « Échec », même celle d'un texte que le modèle avait inventé, et le modèle
+pouvait conclure « Échec » alors que chaque résultat attendu était prouvé. Deux fausses alertes vues en recette.
+
+- Une vérification fausse ne met un résultat en échec que si, vraie, elle l'aurait prouvé (ou en partie) ;
+- ne pas trouver un texte que le cas ne cite nulle part ne prouve rien : le modèle l'a deviné ;
+- une vérification fausse qui ne porte sur aucun résultat attendu ne condamne plus le cas ;
+- un « Échec » conclu alors que tout est prouvé et que rien n'a échoué est refusé ; si le modèle insiste, le test
+  n'est pas concluant, et c'est au testeur de trancher.
+"""
+
+import pytest
+from test_couverture import ABSENT, CASE, PAGE, VIDE, attendu, etape
+from test_verdict_resultats import COMPLET, INSISTE, PASS, VRAIS, jouer
+
+from agent import browser, couverture
+from agent.memoire import Memory
+from agent.prompts import build_user_message
+from agent.runner import MAX_REFUS_DE_CONCLURE, final_status
+from agent.testcase import parse_test_case, resultats_attendus
+
+PANIER = attendu("Le panier contient 3 articles")
+LETTRE = "Je souhaite recevoir la lettre"
+
+
+def etat(ligne, verification, cas=""):
+    return couverture.bilan([ligne], [verification], cas)[0].etat
+
+
+# --- Quelle vérification fausse met un résultat en échec --------------------------------------------------
+
+
+@pytest.mark.parametrize("ligne, verification", [
+    (PAGE, etape("check_text", vrai=False, text="Products")),  # le texte du testeur, cherché et absent
+    (PAGE, etape("check_text", vrai=False, text="Products", resultat=1)),
+    (ABSENT, etape("check_text", vrai=False, text="Products", absent=True)),  # le texte interdit est là
+    (CASE, etape("check_state", vrai=False, ref=4, state="checked", element=LETTRE, resultat=1)),
+    (PANIER, etape("check_count", vrai=False, text="article", count=3, resultat=1)),
+    (VIDE, etape("check_value", vrai=False, ref=4, value="", element="Code postal", resultat=1)),
+    # Oracle a jugé la ligne du testeur, telle quelle, et ne la voit pas : pas besoin de numéro
+    (attendu("Chaque produit a sa propre image"),
+     etape("check_visual", vrai=False, expected="Chaque produit a sa propre image", par_ia=True)),
+])
+def test_une_verification_fausse_qui_aurait_prouve_le_resultat_le_met_en_echec(ligne, verification):
+    assert etat(ligne, verification) == couverture.EN_ECHEC
+
+
+@pytest.mark.parametrize("ligne, verification", [
+    # Le cas attend l'absence de « Products » : ne pas le trouver va dans son sens, même si le modèle vise ce résultat
+    (ABSENT, etape("check_text", vrai=False, text="Products", resultat=1)),
+    # Le cas attend « Products », le modèle a cherché autre chose
+    (PAGE, etape("check_text", vrai=False, text="Bienvenue", resultat=1)),
+    (PAGE, etape("check_url", vrai=False, contains="Products", resultat=1)),  # dans l'adresse : le cas parle de la page
+    # Le cas attend « cochée », le modèle a regardé si la case est active
+    (CASE, etape("check_state", vrai=False, ref=4, state="enabled", element=LETTRE, resultat=1)),
+    # Le cas attend 3 articles, le modèle en a cherché 2
+    (PANIER, etape("check_count", vrai=False, text="article", count=2, resultat=1)),
+    # Une vérification sans numéro, sur un texte que le cas ne cite pas
+    (VIDE, etape("check_text", vrai=False, text="Sans rapport")),
+])
+def test_une_verification_fausse_a_cote_du_resultat_ne_le_met_pas_en_echec(ligne, verification):
+    assert etat(ligne, verification) == couverture.NON_VERIFIE
+
+
+MESSAGE = attendu("Un message d'erreur s'affiche")
+CAS_DEVINE = """# CT-80 Connexion refusée
+URL : https://exemple.test/
+
+## Étapes
+1. Saisir « alfred » dans le champ Identifiant
+2. Cliquer sur Connexion
+
+## Résultats attendus
+- Un message d'erreur s'affiche
+"""
+
+
+def test_ne_pas_trouver_un_texte_que_le_cas_ne_cite_pas_ne_prouve_rien():
+    """La ligne ne cite rien : le modèle devine un texte, ne le trouve pas, et le rattache au résultat. Son absence ne
+    dit pas que le résultat manque (le site écrit peut-être son message autrement)."""
+    devine = etape("check_text", vrai=False, text="Identifiants invalides", resultat=1)
+    assert etat(MESSAGE, devine, CAS_DEVINE) == couverture.NON_VERIFIE
+    assert etat(MESSAGE, etape("check_url", vrai=False, contains="erreur", resultat=1), CAS_DEVINE) == couverture.NON_VERIFIE
+    # Un texte que le cas donne, lui, n'est pas deviné : « alfred » vient de l'étape 1
+    assert etat(MESSAGE, etape("check_text", vrai=False, text="alfred", resultat=1), CAS_DEVINE) == couverture.EN_ECHEC
+    assert etat(MESSAGE, etape("check_text", vrai=False, text="Bonjour Alfred !", resultat=1), CAS_DEVINE) == couverture.EN_ECHEC
+    # Trouver un texte qui devait être absent est un constat sur la page, pas une supposition
+    present = etape("check_text", vrai=False, text="Identifiants invalides", absent=True, resultat=1)
+    assert etat(attendu("Aucun message d'erreur ne s'affiche"), present, CAS_DEVINE) == couverture.EN_ECHEC
+    # Les autres vérifications comparent ce que la page montre : elles comptent toujours
+    assert etat(MESSAGE, etape("check_count", vrai=False, text="erreur", count=1, resultat=1), CAS_DEVINE) == couverture.EN_ECHEC
+    # Sans le texte du cas, le programme ne sait pas d'où vient le texte cherché : il garde l'ancienne règle
+    assert etat(MESSAGE, devine) == couverture.EN_ECHEC
+
+
+# --- Ce que le modèle lit après une vérification fausse qui ne compte pas ---------------------------------------
+
+
+@pytest.mark.parametrize("ligne, verification, constat, quoi_faire", [
+    (ABSENT, etape("check_text", vrai=False, text="Products", resultat=1),
+     "le cas attend l'absence de « Products », et ne pas le trouver va dans son sens.", "Pour le prouver, ajoute \"absent\": true."),
+    (PAGE, etape("check_text", vrai=False, text="Bienvenue", resultat=1),
+     "le cas y attend « Products ».", "Vérifie ce texte, tel que le cas l'écrit."),
+    (PAGE, etape("check_url", vrai=False, contains="Products", resultat=1),
+     "le cas attend que « Products » s'affiche dans la page, pas dans son adresse.", ""),
+    (CASE, etape("check_state", vrai=False, ref=4, state="enabled", element=LETTRE, resultat=1),
+     "le cas n'attend pas cet état (actif).", ""),
+    (PANIER, etape("check_count", vrai=False, text="article", count=2, resultat=1),
+     "le cas y attend 3.", "Vérifie cette valeur."),
+])
+def test_le_modele_lit_pourquoi_son_echec_ne_dit_rien_du_resultat(ligne, verification, constat, quoi_faire):
+    debut = "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : "
+    assert couverture.objection(ligne, verification) == debut + constat
+    assert couverture.conseil(ligne, verification) == quoi_faire
+
+
+def test_le_modele_lit_qu_un_texte_devine_ne_prouve_rien():
+    devine = etape("check_text", vrai=False, text="Identifiants invalides", resultat=1)
+    assert couverture.objection(MESSAGE, devine, CAS_DEVINE) == (
+        "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : le cas ne cite pas ce texte, et ne pas le "
+        "trouver ne prouve rien.")
+    assert couverture.conseil(MESSAGE, devine, CAS_DEVINE) == (
+        "Lis la page : vérifie un texte qu'elle affiche vraiment, ou soumets la ligne à Oracle avec check_visual.")
+    # Une vérification fausse qui met bien le résultat en échec n'appelle aucune remarque
+    assert couverture.objection(PAGE, etape("check_text", vrai=False, text="Products", resultat=1)) is None
+    assert couverture.objection(MESSAGE, etape("check_text", vrai=False, text="alfred", resultat=1), CAS_DEVINE) is None
+
+
+# --- Le verdict --------------------------------------------------------------------------------------------
+
+TROIS = resultats_attendus(VRAIS)
+PROUVES = [etape("check_text", numero=2, text="Boutique Démo"), etape("check_text", numero=3, text="Site local"),
+           etape("check_value", numero=4, ref=2, value="", element="Identifiant", resultat=3)]
+INVENTEE = etape("check_text", vrai=False, numero=5, text="Bienvenue dans la boutique")
+HORS_CAS = "Une vérification qui ne porte sur aucun résultat attendu a échoué (étape 5) : elle ne compte pas dans le verdict."
+
+
+def test_une_verification_inventee_qui_echoue_ne_condamne_plus_le_cas():
+    assert final_status("PASS", "Tout est bon", [*PROUVES, INVENTEE], TROIS) == ("PASS", f"Tout est bon {HORS_CAS}")
+    deux = [*PROUVES, INVENTEE, etape("check_url", vrai=False, numero=6, contains="panier")]
+    assert final_status("PASS", "Tout est bon", deux, TROIS) == (
+        "PASS", "Tout est bon Des vérifications qui ne portent sur aucun résultat attendu ont échoué (étapes 5 et 6) : "
+                "elles ne comptent pas dans le verdict.")
+    # Elle ne donne pas un « Réussi » non plus : chaque résultat attendu reste à prouver
+    statut, conclusion = final_status("PASS", "Tout est bon", [PROUVES[0], INVENTEE], TROIS)
+    assert statut == "BLOQUE" and conclusion.startswith("Résultats attendus non vérifiés : 2 (")
+    assert final_status("BLOQUE", "Bouton introuvable", [PROUVES[0], INVENTEE], TROIS) == ("BLOQUE", "Bouton introuvable")
+
+
+def test_un_resultat_trouve_faux_reste_un_echec_quoi_que_dise_le_modele():
+    faux = [PROUVES[0], etape("check_text", vrai=False, numero=3, text="Site local")]
+    assert final_status("PASS", "Tout est bon", faux, TROIS) == ("FAIL", "Au moins une vérification a échoué. Tout est bon")
+    assert final_status("BLOQUE", "Je ne sais pas", faux, TROIS) == ("FAIL", "Au moins une vérification a échoué. Je ne sais pas")
+    assert final_status("FAIL", "Le texte manque", faux, TROIS) == ("FAIL", "Le texte manque")
+
+
+def test_un_echec_conclu_alors_que_tout_est_prouve_n_est_pas_un_echec():
+    statut, conclusion = final_status("FAIL", "Le ticket a été créé sans titre", PROUVES, TROIS)
+    assert statut == "BLOQUE" and conclusion == (
+        "Test non concluant : l'IA conclut à un échec, alors que chaque résultat attendu est prouvé et qu'aucune de leurs "
+        "vérifications n'a échoué. À trancher par le testeur. Ce que dit l'IA : Le ticket a été créé sans titre")
+    assert final_status("FAIL", "", PROUVES, TROIS)[1].endswith("À trancher par le testeur.")
+    # Tant qu'un résultat attendu n'est pas prouvé, le modèle peut toujours conclure à un échec : il a pu être arrêté avant
+    assert final_status("FAIL", "Bouton absent", PROUVES[:2], TROIS) == ("FAIL", "Bouton absent")
+    assert final_status("FAIL", "Bouton absent", [PROUVES[0], INVENTEE], TROIS) == ("FAIL", "Bouton absent")
+
+
+def test_un_cas_sans_resultats_attendus_garde_l_ancienne_regle():
+    assert final_status("PASS", "Tout est bon", [PROUVES[0], INVENTEE]) == ("FAIL", "Au moins une vérification a échoué. Tout est bon")
+    assert final_status("FAIL", "x", PROUVES) == ("FAIL", "x")
+
+
+# --- Dans une vraie exécution ----------------------------------------------------------------------------------
+
+ECHEC = {"action": "finish", "args": {"status": "FAIL", "summary": "Le ticket a été créé sans titre"}}
+DEVINE = {"action": "check_text", "args": {"text": "Bienvenue dans la boutique"}}
+SAISIE = {"action": "fill", "target": "#user-name", "args": {"text": "alfred"}}
+
+
+@pytest.fixture
+def verifications_rapides(monkeypatch):
+    monkeypatch.setattr(browser, "CHECK_TIMEOUT_MS", 300)  # un texte absent : inutile de l'attendre longtemps
+
+
+def test_un_texte_invente_puis_les_vraies_preuves_donnent_un_reussi(pw_page, demo_url, tmp_path, verifications_rapides):
+    memoire = Memory(tmp_path / "memoire")
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [DEVINE, *COMPLET, PASS], memory=memoire)
+    assert run.status == "PASS"
+    assert run.summary == ("Tout est bon Une vérification qui ne porte sur aucun résultat attendu a échoué (étape 2) : "
+                           "elle ne compte pas dans le verdict.")
+    assert [ligne.etat for ligne in couverture.du_run(run)] == [couverture.VERIFIE] * 3
+    # La mémoire ne garde pas la vérification inutile : le rejeu ne la refera pas
+    assert run.memory_saved is True
+    gardees = [entree["args"].get("text") for entree in memoire.load(run.case)["steps"]]
+    assert "Bienvenue dans la boutique" not in gardees and "Boutique Démo" in gardees
+
+
+def test_les_tests_generes_ne_rejouent_pas_la_verification_qui_ne_comptait_pas(pw_page, demo_url, tmp_path,
+                                                                                verifications_rapides):
+    """Le test est réussi : le script pytest, le test Robot et le scénario Gherkin qu'Alfred en tire doivent réussir
+    aussi. Ils ne reprennent donc pas le texte inventé, qui n'est pas dans la page."""
+    from agent.codegen import generate_script
+    from agent.codegen_gherkin import generate_bdd_robot, generate_feature
+    from agent.codegen_robot import generate_robot
+
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [DEVINE, *COMPLET, PASS])
+    assert run.status == "PASS"
+    for fichier in (generate_script(run), generate_robot(run), generate_feature(run), generate_bdd_robot(run)):
+        assert "Bienvenue dans la boutique" not in fichier and "Boutique Démo" in fichier
+    # Un test en échec, lui, garde la vérification qui échoue : le test généré reproduit l'échec
+    rate = jouer(pw_page, demo_url, tmp_path / "bis", VRAIS, [
+        COMPLET[0], {"action": "check_text", "args": {"text": "Site local", "absent": True, "resultat": 2}},
+        {"action": "check_text", "args": {"text": "Site lointain"}},
+        {"action": "finish", "args": {"status": "FAIL", "summary": "Bouton absent"}}])
+    assert rate.status == "FAIL" and "Site lointain" in generate_script(rate)
+
+
+def test_apres_un_texte_invente_un_reussi_doit_encore_tout_prouver(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Avant, l'échec du texte inventé donnait « Échec » tout de suite. Maintenant il ne compte pas, et le « Réussi »
+    conclu trop tôt est refusé comme les autres."""
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [DEVINE, COMPLET[0], *INSISTE])
+    assert run.status == "BLOQUE" and run.summary.startswith("Résultats attendus non vérifiés : 2 (")
+    assert sum(1 for step in run.steps if step.action is not None and step.action.name == "finish") == MAX_REFUS_DE_CONCLURE
+
+
+def test_un_echec_conclu_alors_que_tout_est_prouve_est_refuse_et_le_modele_se_reprend(pw_page, demo_url, tmp_path):
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [*COMPLET, ECHEC, PASS])
+    assert (run.status, run.summary) == ("PASS", "Tout est bon")
+    refus = next(step for step in run.steps if step.action is not None and step.action.name == "finish")
+    assert refus.result.ok is False and refus.result.detail == (
+        "Conclusion FAIL refusée : chaque résultat attendu est prouvé, et aucune de leurs vérifications n'a échoué.")
+    assert refus.result.conseil == (
+        "Si un résultat attendu n'est pas obtenu, refais sa vérification : elle échouera, et l'échec sera prouvé. "
+        "Sinon, conclus PASS.")
+    assert run.model_calls == 5
+
+
+def test_le_modele_insiste_sur_un_echec_que_rien_ne_prouve(pw_page, demo_url, tmp_path):
+    memoire = Memory(tmp_path / "memoire")
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [*COMPLET, *[ECHEC] * (MAX_REFUS_DE_CONCLURE + 1)], memory=memoire)
+    assert run.status == "BLOQUE"
+    assert run.summary == (
+        "Test non concluant : l'IA conclut à un échec, alors que chaque résultat attendu est prouvé et qu'aucune de leurs "
+        "vérifications n'a échoué. À trancher par le testeur. Ce que dit l'IA : Le ticket a été créé sans titre")
+    assert run.memory_saved is False
+    assert sum(1 for step in run.steps if step.action is not None and step.action.name == "finish") == MAX_REFUS_DE_CONCLURE
+
+
+def test_un_echec_prouve_apres_le_refus_est_accepte(pw_page, demo_url, tmp_path):
+    """Après le refus, le modèle refait la vérification du résultat qui, selon lui, n'est pas obtenu. Si elle échoue,
+    l'échec est prouvé : le champ de l'identifiant, vide tout à l'heure, ne l'est plus."""
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [
+        *COMPLET, ECHEC, SAISIE, {"action": "check_value", "target": "#user-name", "args": {"value": "", "resultat": 3}}, ECHEC])
+    assert (run.status, run.summary) == ("FAIL", "Le ticket a été créé sans titre")
+    assert [ligne.etat for ligne in couverture.du_run(run)] == [couverture.VERIFIE, couverture.VERIFIE, couverture.EN_ECHEC]
+
+
+DEUX = """# CT-81 Un texte attendu, un texte interdit
+URL : {url}/index.html
+
+## Étapes
+1. Ouvrir la page de connexion
+
+## Résultats attendus
+- Le message « Commande confirmée » ne s'affiche pas
+- Le titre « Boutique Démo » s'affiche
+"""
+
+
+def test_chercher_un_texte_dont_le_cas_attend_l_absence(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Le cas attend que « Commande confirmée » ne s'affiche pas. Le modèle le cherche, ne le trouve pas, et rattache cet
+    « échec » au résultat 1 : avant, c'était un « Échec » ; c'est le contraire, le résultat va dans le sens du cas."""
+    run = jouer(pw_page, demo_url, tmp_path, DEUX, [
+        {"action": "check_text", "args": {"text": "Commande confirmée", "resultat": 1}},
+        {"action": "check_text", "args": {"text": "Commande confirmée", "absent": True}},
+        {"action": "check_text", "args": {"text": "Boutique Démo"}}, PASS])
+    assert run.status == "PASS"
+    cherche = next(step for step in run.steps if step.action is not None and step.action.name == "check_text")
+    assert cherche.result.check is False and cherche.result.detail.endswith(
+        "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : le cas attend l'absence de « Commande confirmée », "
+        "et ne pas le trouver va dans son sens.")
+    assert cherche.result.conseil == "Pour le prouver, ajoute \"absent\": true."
+
+
+ACCUEIL = """# CT-82 Une ligne qui ne cite rien
+URL : {url}/index.html
+
+## Étapes
+1. Saisir « alfred » dans le champ Identifiant
+
+## Résultats attendus
+- Un message d'accueil s'affiche
+"""
+
+
+def test_un_texte_devine_pour_une_ligne_qui_ne_cite_rien(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Le cas de la recette : « un message s'affiche », le modèle devine lequel, ne le trouve pas. Il lit pourquoi cela
+    ne prouve rien, vérifie un texte que la page affiche vraiment, et conclut."""
+    run = jouer(pw_page, demo_url, tmp_path, ACCUEIL, [
+        SAISIE, {"action": "check_text", "args": {"text": "Bienvenue sur la boutique", "resultat": 1}},
+        {"action": "check_text", "args": {"text": "Site local", "resultat": 1}}, PASS])
+    assert run.status == "PASS"
+    devine = next(step for step in run.steps if step.action is not None and step.action.name == "check_text")
+    assert devine.result.check is False and devine.result.detail.endswith(
+        "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : le cas ne cite pas ce texte, et ne pas le "
+        "trouver ne prouve rien.")
+    # Le modèle lit où en est chaque résultat : celui-ci n'est pas « en échec »
+    message = build_user_message(run.case, run.steps[:3], browser.observe(pw_page))
+    assert "1. [à prouver] Un message d'accueil s'affiche" in message
+
+
+def test_un_texte_du_cas_qui_manque_reste_un_echec_meme_sur_une_ligne_qui_ne_cite_rien(pw_page, demo_url, tmp_path,
+                                                                                    verifications_rapides):
+    """« alfred » vient de l'étape 1 : le modèle ne l'a pas deviné. Ne pas le trouver dans la page est un vrai constat."""
+    run = jouer(pw_page, demo_url, tmp_path, ACCUEIL, [
+        SAISIE, {"action": "check_text", "args": {"text": "Bonjour alfred", "resultat": 1}},
+        {"action": "finish", "args": {"status": "FAIL", "summary": "Aucun message d'accueil"}}])
+    assert (run.status, run.summary) == ("FAIL", "Aucun message d'accueil")
+    assert [ligne.etat for ligne in couverture.du_run(run)] == [couverture.EN_ECHEC]
+
+
+def test_la_consigne_dit_quand_conclure_un_echec():
+    from agent.prompts import SYSTEM_PROMPT
+    assert "FAIL si la vérification d'un résultat attendu a échoué" in SYSTEM_PROMPT
+    assert "FAIL si une vérification a échoué" not in SYSTEM_PROMPT
+
+
+def test_parse_test_case_garde_les_resultats(demo_url):
+    """Garde-fou de ce fichier : les cas d'essai ont bien les résultats attendus que les tests supposent."""
+    assert len(parse_test_case(DEUX.format(url=demo_url)).attendus) == 2
+    assert len(parse_test_case(ACCUEIL.format(url=demo_url)).attendus) == 1

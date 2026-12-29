@@ -322,7 +322,8 @@ def _non_verifies(run: RunResult, moteurs: list[str], deja: set[str]) -> list[So
     if not _NON_VERIFIES.match(run.summary or ""):
         return []
     attendus = getattr(run, "attendus", None)  # tels que l'agent les a lus ; sinon, relus dans le cas
-    manque = couverture.manquants(list(attendus) if attendus is not None else resultats_attendus(run.case.text), run.steps)
+    manque = couverture.manquants(list(attendus) if attendus is not None else resultats_attendus(run.case.text), run.steps,
+                                  getattr(run, "texte_lu", "") or "")
     combien = "un résultat attendu" if len(manque) <= 1 else f"{len(manque)} résultats attendus"
     constat = f"Le modèle a conclu sans prouver {combien} du cas."
     trouvees = [] if "relancer" in deja else [Solution("relancer", constat, "Relancer.", {})]

@@ -61,6 +61,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .browser import AD_DOMAINS, OPEN_SHADOW_JS, TITRE_JS
 from .coffre import env_names, split
 from .donnees import FORMAT, morceaux
@@ -642,9 +643,10 @@ def generate_robot(run: RunResult) -> str:
             keywords.append(_VISIBLE)
 
     names = env_names(run)  # repère du mot de passe -> variable du fichier .env
+    ignorees = couverture.ignorees(run)  # réussi malgré une vérification fausse qui ne comptait pas : elle n'est pas rejouée
     for step in run.steps:
         action, result = step.action, step.result
-        if action is None or not result.ok:
+        if action is None or not result.ok or step.number in ignorees:
             continue  # on ne rejoue que ce qui a fonctionné
         args = action.args
         if action.name == "goto":

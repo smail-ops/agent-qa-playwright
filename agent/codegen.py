@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from . import couverture
 from .browser import AD_URLS, OPEN_SHADOW_JS
 from .coffre import env_names, split
 from .donnees import FORMAT, masquer, morceaux
@@ -234,9 +235,10 @@ def generate_script(run: RunResult) -> str:
     if getattr(run, "ads_blocked", 0):  # comme pendant l'exploration : pas de publicité plein écran sur la page
         lines += ["# Régies publicitaires bloquées, comme pendant l'exécution de l'agent : une publicité plein écran couvrirait la page",
                   "page.context.route(PUBLICITES, lambda route: route.abort())"]
+    ignorees = couverture.ignorees(run)  # réussi malgré une vérification fausse qui ne comptait pas : elle n'est pas rejouée
     for step in run.steps:
         action, result = step.action, step.result
-        if action is None or not result.ok:
+        if action is None or not result.ok or step.number in ignorees:
             continue  # on ne rejoue que ce qui a fonctionné
         args = action.args
         if result.dialog is not None:  # Playwright fermerait la fenêtre avec Annuler : on donne la réponse de l'agent

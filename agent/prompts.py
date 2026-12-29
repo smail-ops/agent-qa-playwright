@@ -52,7 +52,7 @@ Règles :
 2. Utilise uniquement les numéros « ref » de la liste actuelle : ils changent après chaque action.
 3. Utilise exactement les données de test fournies. N'invente jamais d'identifiant, de mot de passe ou de valeur.
 4. Chaque résultat attendu doit avoir sa preuve avant de terminer : le message te les donne numérotés, avec ceux qui restent à prouver. Quand la ligne cite un texte entre guillemets, vérifie ce texte-là, tel quel : avec check_text, ou avec check_url si la ligne parle de l'adresse de la page. Le programme reconnaît alors seul le résultat prouvé. Si la ligne cite plusieurs textes entre guillemets, chacun doit être retrouvé par une vérification. Sinon, ajoute "resultat": n à ta vérification pour dire quel résultat elle prouve ; si la ligne cite un nombre, vérifie ce nombre. Choisis la vérification la plus précise : check_order pour un ordre, check_count pour un nombre, check_value pour le contenu d'un champ, check_state pour un bouton grisé ou une case cochée, sinon check_text ou check_url. Garde check_visual pour ce qui ne se lit ni dans le texte, ni dans l'URL, ni dans un élément : l'avis d'Oracle est un avis, pas une mesure. Pour un résultat attendu négatif (« ne s'affiche pas », « ne contient pas »), utilise "absent": true avec check_text ou check_url. Vérifier qu'un texte attendu est absent ne prouve pas son affichage : si ce que le cas attend n'est pas là, c'est un échec.
-5. Termine avec finish : PASS seulement si chaque résultat attendu a sa vérification réussie : le programme refuse un PASS tant qu'il en manque une, et te dit laquelle. FAIL si une vérification a échoué. BLOQUE si une étape est impossible (élément introuvable après deux essais, erreur bloquante) ou si un résultat attendu ne peut pas être vérifié.
+5. Termine avec finish : PASS seulement si chaque résultat attendu a sa vérification réussie : le programme refuse un PASS tant qu'il en manque une, et te dit laquelle. FAIL si la vérification d'un résultat attendu a échoué : le programme refuse un FAIL quand chaque résultat attendu est prouvé, et une vérification en échec sur un texte que le cas ne cite pas ne prouve rien. BLOQUE si une étape est impossible (élément introuvable après deux essais, erreur bloquante) ou si un résultat attendu ne peut pas être vérifié.
 6. Si le cas de test est un scénario Gherkin, les lignes « Étant donné que » et « Quand » sont les étapes, les lignes « Alors » (et les « Et » qui les suivent) sont les résultats attendus.
 7. Les éléments d'un cadre (iframe) ou d'un composant web (Shadow DOM) sont dans la liste comme les autres, avec la mention « dans le cadre » ou « dans le composant ». Une zone « éditable » se remplit avec fill et se vérifie avec check_value.
 8. Une liste déroulante « maison », faite de div et non d'un élément select, se manipule avec click : clique sur la liste pour l'ouvrir, puis sur l'option au tour suivant.
@@ -139,7 +139,7 @@ _OU_EN_EST = {couverture.VERIFIE: "prouvé", couverture.EN_ECHEC: "en échec"}
 def resultats_numerotes(texte_du_cas: str, steps: list[Step]) -> str:
     """Les résultats attendus, numérotés par le programme, avec où en est chacun : le modèle sait ce qu'il lui reste à
     prouver, et quel numéro donner dans « resultat ». Vide pour un cas sans résultats attendus."""
-    lignes = couverture.bilan(resultats_attendus(texte_du_cas), steps)
+    lignes = couverture.bilan(resultats_attendus(texte_du_cas), steps, texte_du_cas)
     if not lignes:
         return ""
     def etat(ligne):

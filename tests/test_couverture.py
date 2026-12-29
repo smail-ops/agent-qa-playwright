@@ -384,7 +384,10 @@ def test_pas_d_objection_quand_il_n_y_a_rien_a_redire():
     assert couverture.objection(PAGE, etape("check_text", text="Products", resultat=1)) is None  # elle prouve
     assert couverture.objection(PAGE, etape("check_url", contains="index")) is None  # le modèle n'a rien prétendu
     assert couverture.objection(PAGE, etape("check_url", contains="index", resultat=2)) is None  # un autre résultat
-    assert couverture.objection(PAGE, etape("check_text", vrai=False, text="Autre", resultat=1)) is None  # fausse : un échec
+    assert couverture.objection(PAGE, etape("check_text", vrai=False, text="Products", resultat=1)) is None  # fausse : un échec
+    # Fausse, sur un autre texte que celui du cas : ce n'est plus un échec du résultat (voir test_verdict_des_echecs.py)
+    assert couverture.objection(PAGE, etape("check_text", vrai=False, text="Autre", resultat=1)) == (
+        "Cette vérification a échoué, mais elle ne dit rien du résultat 1 : le cas y attend « Products ».")
     assert couverture.objection(VIDE, etape("check_value", ref=4, value="", element="Code postal", resultat=1)) is None
 
 
