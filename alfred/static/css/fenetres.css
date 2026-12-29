@@ -161,10 +161,16 @@ ol.synthese-reserves li { margin-bottom: 4px; }
 .prop-resultats:empty { display: none; }
 .prop-bilan { font-size: 14px; color: var(--brume); }
 .prop-oracle-alerte { margin: 0; font-size: 13.5px; color: var(--ambre); }
+.prop-acces { margin: 0; font-size: 13.5px; color: var(--brume); }
+/* Du site analysé au premier test, en un clic : le bouton, et ce qu'il coûte */
+.prop-direct { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--trait-fort); border-radius: 3px; }
+.prop-direct .reglage-note { flex: 1 1 320px; margin: 0; }
 /* Les critères d'acceptation : tous couverts, ou ceux qui n'ont aucun cas */
 .prop-couverture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; color: var(--brume); }
 .prop-couverture p { margin: 0; }
 .prop-couverture[data-ton="alerte"] p { color: var(--ambre); }
+.prop-couverture .bouton-fichier { color: var(--glace); }
+.proposition .reglage-note { margin: 0; }
 .prop-critere { margin: 0; font-size: 13px; color: var(--brume); }
 .prop-oracle { border: 1px solid var(--trait); border-radius: 3px; padding: 10px 14px; }
 .prop-oracle summary { cursor: pointer; font-size: 13.5px; color: var(--brume); }

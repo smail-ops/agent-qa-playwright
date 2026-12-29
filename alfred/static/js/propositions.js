@@ -5,7 +5,7 @@ import { Adresses } from "./adresses.js";
 import { annoncer, Ecoute } from "./voix.js";
 import { changerEtat } from "./cadran.js";
 import { chargerCas } from "./cas.js";
-import { ajusterMoteur, moteurPret } from "./moteur.js";
+import { ajusterMoteur, moteurPret, raisonBlocage } from "./moteur.js";
 
 // Un cas proposé n'a jamais le mot de passe : il porte un secret du site, que la page demande une fois enregistré
 const SECRET_DEMANDE = "Alfred vous demandera ce mot de passe une fois, sous le cas : il n'ira ni dans le cas, ni vers l'IA, ni dans le rapport.";
@@ -21,6 +21,7 @@ export const Propositions = {
   // Les critères d'acceptation de la user story, ceux qui n'ont aucun cas (null : l'IA ne l'a pas dit), et la demande
   // d'origine : un bouton redemande seulement ce qui manque
   criteres: [], sansCas: [], source: null,
+  acces: "",  // ce qu'est devenu le mot de passe donné pour l'analyse, quand le testeur a demandé à le garder
   fenetre() { return $("fenetre-propositions"); },
   local(url) {
     try { return ["localhost", "127.0.0.1"].includes(new URL(url).hostname); } catch { return false; }
@@ -136,12 +137,12 @@ export const Propositions = {
     try { url = this.adresse(); } catch (erreur) { return this.message(erreur.message, "alerte"); }
     this.occuper(true, "J'analyse le site : quelques pages, sans rien y modifier. Cela prend quelques secondes.");
     annoncer("J'analyse le site.", { important: true, interrompre: true });
-    const corps = { url, provider: this.moteur, oracle: this.oracleRegarde(),
+    const corps = { url, provider: this.moteur, oracle: this.oracleRegarde(), garder: $("prop-garder").checked,
                     identifiant: $("prop-identifiant").value.trim(), mot_de_passe: $("prop-mot-de-passe").value };
     try {
       const r = await api("/api/propositions/stories", { method: "POST", corps });
       Adresses.retenir(url);
-      Object.assign(this, { url, analyse: r.analyse, stories: r.stories, cas: [] });
+      Object.assign(this, { url, analyse: r.analyse, acces: r.acces, stories: r.stories, cas: [] });
       this.message("");
       this.afficherStories();
       annoncer(r.say, { important: true });
@@ -150,6 +151,7 @@ export const Propositions = {
       annoncer(erreur.message, { important: true });
     } finally {
       $("prop-mot-de-passe").value = "";  // le mot de passe ne reste pas dans la page
+      $("prop-garder").checked = false;  // le garder se redemande à chaque site
       this.occuper(false);
     }
   },
@@ -197,14 +199,19 @@ export const Propositions = {
       return bloc;
     }
     const manquants = this.sansCas, un = manquants.length === 1;
-    const noms = manquants.map((n) => `« ${this.criteres[n - 1]} »`).join(" ; ");
     bloc.dataset.ton = "alerte";
-    bloc.append(element("p", "", `${manquants.length} critère${un ? "" : "s"} d'acceptation sur ${total} n'${un ? "a" : "ont"} aucun cas : ${noms}.`));
+    bloc.append(element("p", "", this.phraseSansCas()));
     const bouton = element("button", "bouton-fichier", un ? "Proposer le cas manquant (une requête)" : "Proposer les cas manquants (une requête)");
     bouton.type = "button";
     bouton.addEventListener("click", () => this.proposerCas(this.source, titre, manquants));
     bloc.append(bouton);
     return bloc;
+  },
+  phraseSansCas() {
+    const manquants = this.sansCas || [], un = manquants.length === 1;
+    if (!manquants.length) return "";
+    const noms = manquants.map((n) => `« ${this.criteres[n - 1]} »`).join(" ; ");
+    return `${manquants.length} critère${un ? "" : "s"} d'acceptation sur ${this.criteres.length} n'${un ? "a" : "ont"} aucun cas : ${noms}.`;
   },
   // Ce qu'un cas vérifie, d'après l'IA. Rien si aucun critère n'est écrit, ou si l'IA n'en a parlé pour aucun cas.
   critereVerifie(c) {
@@ -231,8 +238,10 @@ export const Propositions = {
     const pages = a.pages.map((p) => p.title || p.url).join(", ");
     const oracle = a.oracle && a.oracle.regards ? ` Oracle a regardé ${a.oracle.regards} page${a.oracle.regards > 1 ? "s" : ""} (${a.oracle.modele}).` : "";
     zone.append(element("p", "prop-bilan", `${a.pages.length} page${a.pages.length > 1 ? "s" : ""} analysée${a.pages.length > 1 ? "s" : ""} : ${pages}.${a.login ? " " + a.login : ""}${oracle}`));
+    if (this.acces) zone.append(element("p", "prop-acces", this.acces));
     if (a.oracle && a.oracle.note) zone.append(element("p", "prop-oracle-alerte", a.oracle.note));
     if (oracle) zone.append(this.vuParOracle(a.pages));
+    zone.append(this.entreeDirecte());
     const liste = element("ul", "prop-liste");
     const cartes = this.stories.map((s) => {
       const priorite = element("span", "priorite", `Priorité ${s.priorite}`);
@@ -240,7 +249,7 @@ export const Propositions = {
       const details = element("details");
       details.append(element("summary", "", `${s.criteres.length} critère${s.criteres.length > 1 ? "s" : ""} d'acceptation en Gherkin`),
                      element("pre", "gherkin", this.gherkin(s)));
-      const bouton = element("button", "bouton-fichier", "Proposer des cas de test");
+      const bouton = element("button", "bouton-fichier", "Proposer des cas de test (une requête)");
       bouton.type = "button";
       bouton.addEventListener("click", () => this.proposerCas({ story: s }, s.titre));
       const carte = this.carte(s.titre, [element("p", "proposition-phrase", s.phrase), details, bouton]);
@@ -252,6 +261,61 @@ export const Propositions = {
       "Chaque user story devient un fichier .feature dans cas_de_test : ses scénarios se lancent comme des cas de test.",
       () => ({ stories: this.stories.filter((_, i) => cartes[i].coche.checked) })));
     this.montrer(zone);
+  },
+  // --- Du site analysé au premier test, en un clic ---
+  // La user story par laquelle commencer : la première de priorité haute, sinon la première
+  storyPrioritaire() { return this.stories.find((s) => s.priorite === "haute") || this.stories[0]; },
+  cout() { return `environ une requête par action, ${etat.maxEtapes} au plus`; },
+  entreeDirecte() {
+    const bloc = element("div", "prop-direct");
+    const bouton = element("button", "bouton-principal", "Préparer le premier test");
+    bouton.type = "button";
+    bouton.addEventListener("click", () => this.preparerPremierTest());
+    bloc.append(bouton, element("p", "reglage-note",
+      `Le plus court : Alfred rédige les cas de « ${this.storyPrioritaire().titre} » (une requête), les enregistre et ouvre le premier. `
+      + `Rien ne se lance sans vous. Le jouer coûtera ensuite ${this.cout()}.`));
+    return bloc;
+  },
+  // Rédige les cas, les enregistre et ouvre le premier. Aucune mission ne part : le testeur relit, puis lance.
+  async preparerPremierTest() {
+    if (this.occupe) return;
+    const story = this.storyPrioritaire(), titre = story.titre;
+    this.occuper(true, `Je rédige les cas de test de « ${titre} », puis j'ouvre le premier.`);
+    annoncer("Je prépare le premier test.", { important: true, interrompre: true });
+    let r, enregistre;
+    try {
+      r = await api("/api/propositions/cas", { method: "POST", corps: { url: this.url, provider: this.moteur, story } });
+      Object.assign(this, { cas: r.cas, criteres: r.criteres || [], sansCas: r.sans_cas, source: { story } });
+      enregistre = await api("/api/propositions/enregistrer", { method: "POST", corps: { url: this.url, cas: r.cas } });
+    } catch (erreur) {
+      this.occuper(false);
+      if (r) this.afficherCas(titre);  // rédigés mais pas enregistrés : ils sont là, à enregistrer à la main
+      this.message(erreur.message, "alerte");
+      return annoncer(erreur.message, { important: true });
+    }
+    this.occuper(false);
+    this.message("");
+    this.fenetre().close();
+    if (this.moteur !== "scripted") ajusterMoteur(this.moteur);  // le moteur choisi pour ce site jouera aussi le test
+    await chargerCas(enregistre.first);
+    this.direPret();
+  },
+  // Ce qu'il reste à faire avant de lancer, avec le curseur au bon endroit
+  direPret() {
+    const cas = etat.selection, acces = document.querySelector("#detail form.secret input");
+    const trous = (cas.blancs || []).length;
+    if (trous) {
+      annoncer(`Le premier test est enregistré : ${cas.title}. Il a ${trous === 1 ? "un blanc" : `${trous} blancs`} à compléter `
+        + `avant de le lancer, écrit${trous === 1 ? "" : "s"} sous le cas.`, { important: true, interrompre: true });
+    } else {
+      const blocage = raisonBlocage();
+      const suite = acces ? "Donnez-lui l'accès demandé sous le cas, puis lancez-le." : blocage ? `Avant de le lancer : ${blocage}`
+        : "Relisez ses étapes, puis lancez-le.";
+      annoncer(`Le premier test est prêt : ${cas.title}. ${suite} Il coûtera ${this.cout()}.`, { important: true, interrompre: true });
+    }
+    (acces || $("bouton-lancer")).focus();
+    const manque = this.phraseSansCas();  // la fenêtre est fermée : ce qu'elle aurait montré se lit sous le bouton
+    if (manque) { $("indice").dataset.ton = "alerte"; $("indice").textContent = manque; }
   },
   // Ce qu'Oracle a constaté, page par page, et la capture exacte qu'il a reçue : ce qui part à l'IA reste vérifiable
   vuParOracle(pages) {

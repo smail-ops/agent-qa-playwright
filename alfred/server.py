@@ -1202,19 +1202,33 @@ class AlfredHandler(BaseHTTPRequestHandler):
         except OSError:
             raise ValueError("Les réponses de la démo sans IA sont introuvables (cas_de_test/demo).") from None
         username = str(body.get("identifiant") or "").strip() or None
-        password = str(body.get("mot_de_passe") or "") or None  # sert seulement à la connexion : jamais gardé
+        password = str(body.get("mot_de_passe") or "") or None  # sert à la connexion ; gardé seulement si « garder » est vrai
         # Oracle regarde chaque page, sauf interdiction (application confidentielle) : aucune capture n'est alors prise.
         # La démo sans IA n'a pas de modèle pour regarder.
         regarde = body.get("oracle", True) is not False and getattr(provider, "name", "") != "scripted"
         analysis = analyse_site(url, username, password, capture=regarde)
-        password = None
         if regarde:  # une requête par page ; ses constats rejoignent le relevé, en texte
             oracle.regarder_les_pages(analysis, provider)
         self.server.last_analysis = analysis
         # Le modèle qui rédige reçoit le relevé en texte : aucune image ne part avec cette demande
         stories = self._from_model(lambda: propose_stories(analysis, provider))
-        self._json(200, {"analyse": analysis.to_dict(), "stories": [story.to_dict() for story in stories],
+        # Gardé seulement si le testeur l'a demandé (« Garder ce mot de passe »), et la réponse le dit
+        acces = self._garder_le_mot_de_passe(url, password, analysis.logged_in) if body.get("garder") is True and password else ""
+        password = None
+        self._json(200, {"analyse": analysis.to_dict(), "stories": [story.to_dict() for story in stories], "acces": acces,
                          "say": narration.stories_speech(analysis, len(stories))})
+
+    def _garder_le_mot_de_passe(self, url: str, password: str, connecte: bool) -> str:
+        """Le mot de passe donné pour l'analyse devient le secret du site, celui que ses cas demandent
+        ({secret:MOT_DE_PASSE_SITE}) : le testeur ne le retape pas. Seulement si la connexion a réussi, sinon il
+        ferait échouer tous les tests du site. Renvoie ce qui a été fait, en une phrase, sans jamais la valeur."""
+        if not connecte:
+            return "La connexion avec ce compte n'a pas abouti pendant l'analyse : le mot de passe n'a pas été gardé."
+        try:
+            variable = coffre.enregistrer(blancs.secret_du_site(url), password, self.server.env_path)
+        except (ValueError, OSError) as exc:
+            return f"Le mot de passe n'a pas été gardé : {exc}"
+        return f"Mot de passe gardé pour les tests de ce site, dans le fichier .env de cet ordinateur ({variable})."
 
     def _capture_analysee(self, numero: int):
         """Ce qui est parti à l'IA reste vérifiable : la capture exacte qu'Oracle a reçue pour la page n de la dernière analyse."""
