@@ -197,9 +197,9 @@ def script_filename(run: RunResult) -> str:
 
 
 def _context_fixture(run: RunResult) -> str:
-    """La fixture browser_context_args de pytest-playwright : appareil émulé, session reprise."""
-    appareil, session = getattr(run, "appareil", None), run.case.session
-    if not appareil and not session:
+    """La fixture browser_context_args de pytest-playwright : appareil émulé, langue de l'agent, session reprise."""
+    appareil, session, langue = getattr(run, "appareil", None), run.case.session, getattr(run, "langue", "") or ""
+    if not appareil and not session and not langue:
         return ""
     lines = ["", "@pytest.fixture"]
     lines.append("def browser_context_args(browser_context_args, playwright):" if appareil
@@ -207,6 +207,8 @@ def _context_fixture(run: RunResult) -> str:
     about = []
     if appareil:
         about.append(f"le même appareil que l'agent ({appareil} émulé)")
+    if langue:  # sans elle, un site en plusieurs langues n'aurait pas les mêmes libellés au rejeu
+        about.append(f"la langue de l'agent ({langue})")
     if session:
         about.append(f"la session « {session} », enregistrée par le cas qui contient « Enregistrer la session : {session} »")
     lines.append(f'    """Le contexte du navigateur : {" et ".join(about)}."""')
@@ -217,6 +219,8 @@ def _context_fixture(run: RunResult) -> str:
     parts = ["**browser_context_args"]
     if appareil:
         parts.append(f"**playwright.devices[{appareil!r}]")
+    if langue:
+        parts.append(f'"locale": "{langue}"')
     if session:
         parts.append('"storage_state": str(session)')
     lines.append(f"    return {{{', '.join(parts)}}}")

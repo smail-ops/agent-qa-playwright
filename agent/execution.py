@@ -131,6 +131,7 @@ def run_case(
             result = agent.run(page, case, Path(out_dir))
             result.browser = libelle(navigateur, browser.version, appareil)
             result.navigateur, result.appareil = navigateur, appareil
+            result.langue = options.get("locale", "")  # les tests générés ouvriront le site dans la même langue
             result.api_calls = list(recorder.calls)
             result.ads_blocked = blocker.count if blocker is not None else 0
             result.solutions = list(solutions)

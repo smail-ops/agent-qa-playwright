@@ -11,6 +11,7 @@ import re
 import time
 from urllib.parse import parse_qsl, urlsplit
 
+from .navigateur import langue
 from .tension import _FICHIERS, _LIENS_EXCLUS, Visiteur, centile, meme_site, secondes
 
 DELAI_CHARGEMENT_MS = 45_000
@@ -76,7 +77,7 @@ class Chargement:
                  attendre_calme: bool = True):
         reglages = PROFILS[profil]
         self.url = url
-        self.contexte = navigateur.new_context(**reglages["contexte"], **(options or {}), locale="fr-FR")
+        self.contexte = navigateur.new_context(**reglages["contexte"], **(options or {}), locale=langue())
         self.page = self.contexte.new_page()
         self.statut, self.erreur, self.url_finale = None, None, url
         self.erreurs_js: list[str] = []

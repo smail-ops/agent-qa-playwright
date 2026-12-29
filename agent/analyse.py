@@ -36,6 +36,7 @@ from . import cookies
 from .browser import Element, observe, vision_screenshot
 from .execution import VIEWPORT
 from .masquage import mask
+from .navigateur import langue
 from .oracle import NOM as ORACLE
 from .oracle import hauteur_de_capture
 
@@ -328,7 +329,7 @@ def analyse_site(url: str, username: str | None = None, password: str | None = N
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=not headed)
         try:
-            page = browser.new_page(viewport=VIEWPORT)
+            page = browser.new_page(viewport=VIEWPORT, locale=langue())  # la langue des tests : les mêmes libellés
             return explore(page, url.strip(), username, password, max_pages, on_page, capture)
         finally:
             browser.close()

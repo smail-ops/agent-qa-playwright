@@ -313,7 +313,9 @@ class OutilsAlfred:
         self.max_pages = max_pages
         self.pages = {}            # URL normalisée vers résultat complet, pour le rapport
         self.liens_trouves = set()
-        options = {}
+        from .navigateur import langue
+
+        options = {"locale": langue()}  # la même langue que les tests et l'analyse, fenêtre visible ou cachée
         if identifiants:
             utilisateur, _, mot_de_passe = identifiants.partition(":")
             options["http_credentials"] = {"username": utilisateur, "password": mot_de_passe}

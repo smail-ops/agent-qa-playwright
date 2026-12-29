@@ -105,13 +105,24 @@ def mobile_emulation(appareil: str) -> dict | None:
             "userAgent": descriptor.get("user_agent", "")}
 
 
+def prefs_chrome(langue: str = "") -> str:
+    """Les préférences de Chrome, écrites comme SeleniumLibrary les lit. Avec la langue de l'agent, Chrome demande
+    le site dans cette langue (« fr-FR,fr ») : un site en plusieurs langues garde les mêmes libellés au rejeu."""
+    prefs: dict = dict(CHROME_PREFS)
+    if langue:
+        prefs["intl.accept_languages"] = ",".join(dict.fromkeys((langue, langue.split("-")[0])))
+    return "{" + ", ".join(f'"{name}": {value if isinstance(value, bool) else json.dumps(value)}'
+                           for name, value in prefs.items()) + "}"
+
+
 def robot_variables(run: RunResult) -> str:
-    """La section *** Variables *** : le navigateur de l'agent, et l'appareil émulé par Chrome s'il y en a un."""
+    """La section *** Variables *** : le navigateur de l'agent, sa langue, et l'appareil émulé par Chrome s'il y en a un."""
     navigateur, appareil = getattr(run, "navigateur", "chromium") or "chromium", getattr(run, "appareil", None)
     mobile = mobile_emulation(appareil) if appareil else None
+    prefs = prefs_chrome(getattr(run, "langue", "") or "")
     if navigateur == "chromium" and mobile is None:
-        return VARIABLES
-    options = f'add_experimental_option("prefs", {_PREFS})'
+        return VARIABLES.replace(_PREFS, prefs)
+    options = f'add_experimental_option("prefs", {prefs})'
     if mobile is not None:
         comment = (f"# Même appareil que l'agent ({appareil}), émulé par Chrome : Selenium n'émule un mobile qu'avec "
                    "Chrome.")

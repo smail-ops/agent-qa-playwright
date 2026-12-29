@@ -353,7 +353,7 @@ def test_iphone_emule(demo_url, tmp_path):
     assert int.from_bytes(capture[16:20], "big") == 393 * 3  # largeur de l'écran de l'iPhone 15, en pixels réels
     code = generate_script(result)
     assert "def browser_context_args(browser_context_args, playwright):" in code
-    assert "return {**browser_context_args, **playwright.devices['iPhone 15']}" in code
+    assert "return {**browser_context_args, **playwright.devices['iPhone 15'], \"locale\": \"fr-FR\"}" in code  # et la langue
     robot = generate_robot(result)
     assert "${BROWSER}        chrome" in robot and 'add_experimental_option("mobileEmulation", ' in robot
     assert "'deviceMetrics': {'width': 393, 'height': 659, 'pixelRatio': 3.0, 'touch': True}" in robot

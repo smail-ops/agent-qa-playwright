@@ -105,6 +105,7 @@ class RunResult:
     interruption: str | None = None
     navigateur: str = "chromium"  # chromium, firefox ou webkit
     appareil: str | None = None  # téléphone ou tablette émulé, par exemple « iPhone 15 »
+    langue: str = ""  # la langue demandée au site (« fr-FR ») : vide pour une exécution qui ne l'a pas notée
     session_saved: Path | None = None  # fichier de la session enregistrée (ligne « Enregistrer la session »)
     ads_blocked: int = 0  # requêtes de régies publicitaires bloquées (une publicité plein écran couvrirait la page)
     conclusion: dict | None = None  # temps de la dernière réponse du modèle (finish) : debut_s, observation_s, ia_s

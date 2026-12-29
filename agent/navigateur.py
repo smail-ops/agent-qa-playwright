@@ -15,6 +15,7 @@ correspondant dans le test Robot (Chrome, Firefox ou Safari, avec l'émulation m
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from functools import lru_cache
@@ -25,6 +26,20 @@ NOMS = {"chromium": "Chromium", "firefox": "Firefox", "webkit": "WebKit"}
 DESKTOP_VIEWPORT = {"width": 1280, "height": 800}  # fenêtre de l'agent sans appareil émulé
 APPAREILS_CONSEILLES = ("iPhone 15", "Pixel 7", "Galaxy S24", "iPad Mini")
 SELENIUM = {"chromium": "chrome", "firefox": "firefox", "webkit": "safari"}  # même moteur pour le test Robot
+LANGUE_PAR_DEFAUT = "fr-FR"
+_LANGUE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}")  # « fr », « en-US », « zh-Hant-TW »
+
+
+def langue() -> str:
+    """La langue dans laquelle Alfred ouvre les sites : celle de ALFRED_LANGUE (« en-US », « de »), sinon le français.
+
+    Sans ce réglage, une fenêtre cachée demandait l'anglais et une fenêtre visible la langue de l'ordinateur. Sur un
+    site en plusieurs langues, l'analyse et le test ne lisaient donc pas les mêmes libellés. Tout ce qu'Alfred ouvre
+    (test, analyse, smoke test, audit) demande maintenant la même langue, et les tests générés la reprennent.
+    Un réglage mal écrit est ignoré : le navigateur ne reçoit qu'un code de langue.
+    """
+    choisie = os.environ.get("ALFRED_LANGUE", "").strip()
+    return choisie if _LANGUE.fullmatch(choisie) else LANGUE_PAR_DEFAUT
 
 
 class NavigateurAbsent(RuntimeError):
@@ -117,11 +132,12 @@ def choisir(navigateur: str | None, appareil: str | None, connus: dict | None = 
 
 
 def options_contexte(playwright, appareil: str | None) -> dict:
-    """Réglages du contexte du navigateur : la fenêtre de l'agent, ou ceux de l'appareil émulé."""
+    """Réglages du contexte du navigateur : la fenêtre de l'agent, ou ceux de l'appareil émulé. Et la langue d'Alfred,
+    la même que la fenêtre soit visible ou cachée (voir langue)."""
     if not appareil:
-        return {"viewport": dict(DESKTOP_VIEWPORT)}
+        return {"viewport": dict(DESKTOP_VIEWPORT), "locale": langue()}
     try:
-        return dict(playwright.devices[appareil])
+        return {**playwright.devices[appareil], "locale": langue()}
     except KeyError:
         raise ValueError(f"appareil inconnu de Playwright : « {appareil} ».") from None
 
