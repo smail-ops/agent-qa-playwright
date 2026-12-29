@@ -602,6 +602,14 @@ Firefox n'émule pas de téléphone (Playwright ne le permet pas) : un appareil 
 
 Les tests générés gardent ce choix : le test pytest donne sa commande (`pytest test_....py --browser webkit`) et règle l'appareil dans la fixture `browser_context_args` ; le test Robot Framework émule le téléphone avec Chrome (`mobileEmulation`).
 
+**La langue des pages.** Alfred ouvre chaque site en français (`fr-FR`), que sa fenêtre soit visible ou cachée : pour un test, l'analyse d'un site, un smoke test ou un audit. Avant, une fenêtre cachée demandait l'anglais et une fenêtre visible la langue de l'ordinateur : sur un site en plusieurs langues, l'analyse lisait « Username » et le test cherchait « Identifiant ». Pour tester dans une autre langue, ajoute une ligne au fichier `.env` :
+
+```
+ALFRED_LANGUE=en-US
+```
+
+Les tests générés reprennent cette langue : `locale` dans la fixture `browser_context_args` du test pytest, et la préférence `intl.accept_languages` de Chrome dans le test Robot Framework. Les dates et les nombres que la page écrit avec la langue du navigateur suivent aussi (« 1 234,50 » en français).
+
 ## La campagne SauceDemo
 
 Le dossier `cas_de_test/` contient une campagne de 16 cas sur [SauceDemo](https://www.saucedemo.com), des cas positifs et des cas négatifs :
@@ -1420,6 +1428,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.24** : des verdicts plus justes. Un échec se prouve par un résultat attendu trouvé faux : une vérification en échec sur un texte que l'IA a inventé ne condamne plus le cas, et un « échec » conclu alors que tout est prouvé est refusé (voir [Ce qui prouve un résultat attendu](#ce-qui-prouve-un-résultat-attendu)). Alfred ouvre les sites dans la même langue, fenêtre visible ou cachée (voir [Navigateurs et appareils](#navigateurs-et-appareils)). Le titre d'un cas n'est plus pris pour une étape qui tape un mot de passe.
 
 **Nouveau en version 0.23** : la page se prend en main plus vite. « Tester un nouveau site » est en haut de la colonne des cas. Le modèle se choisit dans la fenêtre des propositions. Une sélection cliquée deux fois n'est enregistrée qu'une fois, et deux enregistrements ne reçoivent plus le même numéro. Sous un cas, chaque accès à donner porte son nom, l'identifiant se tape en clair, et un accès déjà enregistré se change depuis la page (voir [Déclarer un mot de passe](#déclarer-un-mot-de-passe)).
 
