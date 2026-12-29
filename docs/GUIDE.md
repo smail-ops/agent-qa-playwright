@@ -479,6 +479,8 @@ ALFRED_SECRET_RECETTE=le-vrai-mot-de-passe
 
 Tu n'as pas à ouvrir ce fichier : quand tu choisis dans Alfred un cas dont le secret n'a pas encore de valeur, un champ te la demande. Elle part dans le `.env`, sert tout de suite, et ne revient jamais dans la page.
 
+Chaque champ porte son nom : « Identifiant », « Mot de passe » ou « Secret », suivi de la variable. Alfred le lit dans le nom du secret (`ZAMMAD_IDENTIFIANT`, `MOT_DE_PASSE_RECETTE`). Un identifiant se tape en clair, pour voir une faute de frappe ; un mot de passe reste masqué, et tout le reste aussi. Un accès qui a déjà sa valeur s'affiche « valeur enregistrée », sans la montrer, avec un bouton « Changer » pour la corriger.
+
 Ce que le programme garantit :
 
 - le cas, ce que lit l'IA, le rapport, la mémoire et les tests générés ne contiennent que le repère. Les tests générés lisent la même variable ;
@@ -512,12 +514,14 @@ Les tests générés font de même : `storage_state` dans le test pytest, les mo
 
 ## Proposer des user stories et des cas de test
 
-L'agent peut aussi préparer les tests. Dans Alfred, le bouton « Proposer des user stories et des tests » ouvre deux parcours :
+L'agent peut aussi préparer les tests. Dans Alfred, « Tester un nouveau site », en haut de la colonne des cas, ouvre la fenêtre des propositions sur une adresse vide : c'est l'entrée pour un site qu'Alfred n'a jamais vu. Le bouton « Proposer des user stories et des tests », sous la liste, ouvre la même fenêtre sur le site du cas choisi. Deux parcours :
 
 1. **À partir d'un site** : Alfred ouvre l'adresse, parcourt quelques pages du même site (5 au plus) et relève les titres, les champs, les listes, les boutons, les liens et le texte visible. Ce relevé est fait par le programme, sans IA. Oracle regarde ensuite chaque page, une requête par page, et dit ce qui se voit et que le relevé ne dit pas : images, mise en page, états visibles. Le modèle qui rédige reçoit le tout en texte, sans capture d'écran, et propose de 3 à 6 **user stories** (« En tant que..., je veux..., afin de... »), classées par priorité, chacune avec ses **critères d'acceptation en Gherkin**. Une requête pour rédiger.
 2. **À partir d'une user story** (proposée par Alfred, tapée ou dictée) : le modèle rédige de 2 à 5 **cas de test** au format des fichiers CT, le cas nominal d'abord, puis les cas d'erreur et les limites. Une requête de plus.
 
 On coche les propositions à garder. Une user story devient un fichier `cas_de_test/US-xx_....feature`, dont chaque scénario se lance comme un cas de test. Un cas devient `cas_de_test/CT-xx_....md`, avec le prochain numéro libre.
+
+Le modèle se choisit dans la fenêtre, sous le moteur : c'est le même réglage que sur l'écran principal. Une sélection n'est enregistrée qu'une fois, même si le bouton est cliqué deux fois.
 
 ![Les user stories proposées pour le site de démo, avec leurs critères d'acceptation en Gherkin](propositions.png)
 
@@ -1406,6 +1410,8 @@ Les limites de l'agent, relevées dans le code et, pour la plupart, vérifiées 
 - Le bandeau de cookies est accepté, jamais refusé : les traceurs du site sont actifs pendant le test. Chaque test repart d'un navigateur neuf, qui les oublie, sauf ceux d'une session enregistrée.
 - Les tests Robot Framework ne bloquent les publicités qu'avec Chrome : avec Firefox, une publicité plein écran peut couvrir la page.
 - Le masquage ne voit pas un nom au milieu d'une phrase (« commande de Jean Dupont expédiée »), ni une adresse sans numéro de voie. Le texte du cas, identifiants compris (mais sans ses mots de passe), part chez le fournisseur du modèle. Sur la capture qu'Oracle reçoit, seules les données que le texte masque sont cachées : un nom dans une image, ou écrit en dehors du texte de la page (canvas), reste visible.
+
+**Nouveau en version 0.23** : la page se prend en main plus vite. « Tester un nouveau site » est en haut de la colonne des cas. Le modèle se choisit dans la fenêtre des propositions. Une sélection cliquée deux fois n'est enregistrée qu'une fois, et deux enregistrements ne reçoivent plus le même numéro. Sous un cas, chaque accès à donner porte son nom, l'identifiant se tape en clair, et un accès déjà enregistré se change depuis la page (voir [Déclarer un mot de passe](#déclarer-un-mot-de-passe)).
 
 **Nouveau en version 0.22** : un cas proposé ne se joue plus avec des trous. Le mot de passe que l'IA ne connaît pas devient un secret du site (`{secret:MOT_DE_PASSE_SITE}`), qu'Alfred demande sous le cas. Les autres blancs entre chevrons (« <bouton de création> ») sont signalés dans la fenêtre des propositions, et un cas qui en garde n'est pas lancé : Alfred dit lesquels compléter. L'agent ne tape plus un repère que rien ne remplace. Le détecteur de mots de passe ne prend plus pour un mot de passe l'identifiant du compte, une adresse e-mail ou un libellé cité par un résultat attendu ; sur une ligne à plusieurs champs, il cache celui qu'on tape dans le champ du mot de passe.
 
