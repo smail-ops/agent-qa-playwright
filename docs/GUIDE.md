@@ -531,7 +531,7 @@ L'agent peut aussi préparer les tests. Dans Alfred, « Tester un nouveau site �
 
 **Le chemin le plus court.** Après l'analyse, « Préparer le premier test » prend la user story la plus importante, fait rédiger ses cas (une requête), les enregistre et ouvre le premier. Rien ne se lance sans toi : tu relis ses étapes, puis tu appuies sur « Lancer la mission ». Le coût est écrit avant le clic : une requête pour rédiger, puis environ une par action pour jouer le test, 20 au plus.
 
-On coche les propositions à garder. Une user story devient un fichier `cas_de_test/US-xx_....feature`, dont chaque scénario se lance comme un cas de test. Un cas devient `cas_de_test/CT-xx_....md`, avec le prochain numéro libre.
+On coche les propositions à garder. Une user story devient un fichier `cas_de_test/US-xx_....feature`, dont chaque scénario se lance comme un cas de test. Un cas devient `cas_de_test/CT-xx_....md`, avec le prochain numéro libre (CT-90 à CT-99 restent aux démos : après CT-89 vient CT-100).
 
 **Chaque critère d'acceptation a son cas, ou Alfred le dit.** Le programme numérote les critères de la user story et demande à l'IA quels critères chaque cas vérifie. Au-dessus des cas, la fenêtre écrit « Chacun des 4 critères a au moins un cas », ou nomme ceux qui n'en ont aucun, avec un bouton pour demander seulement les cas qui manquent (une requête). C'est l'IA qui déclare ce que ses cas vérifient : à relire. Pour une user story que tu écris, mets tes critères sous une ligne « Critères d'acceptation : », avec des puces, des numéros ou une ligne par critère ; en Gherkin, chaque `Scénario :` compte pour un critère.
 
@@ -953,6 +953,7 @@ Les pépins connus sont reconnus par le programme, **sans aucun appel à l'IA** 
 | Saisie ou adresse refusée hors du terrain du cas | la ligne exacte à ajouter au cas | non, à copier |
 | PASS conclu sans aucune vérification | relancer ; ou écrire un résultat attendu, si le cas n'en a pas | selon le cas |
 | PASS conclu sans prouver chaque résultat attendu | relancer, ou relancer avec l'autre moteur ; et, pour un résultat sans guillemets, écrire entre guillemets ce que la page doit montrer | pour les relances |
+| L'IA conclut à un échec, alors que chaque résultat attendu est prouvé | regarder la dernière capture : si l'IA a raison, ajouter au cas le résultat attendu qui manque ; sinon, un second avis avec l'autre moteur | pour le second avis |
 | Session introuvable | lancer d'abord le cas qui l'enregistre. Alfred le fait seul quand il le trouve (voir [Données uniques et sessions](#données-uniques-et-sessions)) | non |
 | Navigateur absent | la commande `python -m playwright install` qui l'installe | non, à copier |
 

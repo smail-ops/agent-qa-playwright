@@ -38,6 +38,18 @@ def test_un_double_envoi_n_enregistre_qu_une_fois(alfred, demo_url):
     assert status == 201 and autre["files"] == ["CT-07_panier_vide.md"]
 
 
+def test_les_numeros_des_demos_sont_sautes(tmp_path):
+    """CT-90 à CT-99 sont réservés aux démos sans IA : après CT-89 vient CT-100, même si un numéro de démo est libre.
+    Avant, un cas proposé prenait CT-99, et une future démo aurait eu le même numéro."""
+    (tmp_path / "CT-88_un_cas.md").write_text("# CT-88 Un cas\n", encoding="utf-8")
+    (tmp_path / "CT-90_une_demo.md").write_text("# CT-90 Une démo\n", encoding="utf-8")
+    assert propositions.next_codes(tmp_path, "CT", 3) == ["CT-89", "CT-100", "CT-101"]
+    # Un dossier qui a déjà dépassé 100 continue après son dernier numéro
+    for numero in (89, 99, 100, 101):
+        (tmp_path / f"CT-{numero}_un_cas.md").write_text(f"# CT-{numero} Un cas\n", encoding="utf-8")
+    assert propositions.next_codes(tmp_path, "CT", 2) == ["CT-102", "CT-103"]
+
+
 def test_une_selection_effacee_peut_etre_enregistree_de_nouveau(alfred, demo_url):
     """La même demande n'est ignorée que si ses fichiers sont toujours là : le testeur a pu les supprimer entre-temps."""
     corps = {"url": f"{demo_url}/index.html", "cas": [CAS]}

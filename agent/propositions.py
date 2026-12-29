@@ -72,7 +72,7 @@ MAX_WAIT_S = 30  # au-delà, on ne bloque pas Alfred : le testeur réessaiera
 MAX_LINE = 300
 MAX_CASES = 12  # de quoi donner un cas à chaque critère d'une user story bien remplie
 MAX_CRITERES = 12
-DEMO_CODES = 90  # CT-90 et au-delà : réservés aux démos sans IA
+DEMO_CODES = range(90, 100)  # CT-90 à CT-99 : réservés aux démos sans IA, même les numéros encore libres
 
 
 def ask(provider: Provider, system: str, user: str, images: list[tuple[str, bytes]] = (), max_tokens: int = 8000,
@@ -310,11 +310,11 @@ def next_codes(cases_dir: Path, prefix: str, count: int, *others: Path) -> list[
     others : autres dossiers dont les numéros comptent aussi (cas_de_test, quand on écrit ailleurs).
     """
     used = used_numbers(cases_dir, prefix).union(*(used_numbers(folder, prefix) for folder in others))
-    number = max((n for n in used if n < DEMO_CODES), default=0)
+    number = max((n for n in used if n < DEMO_CODES.start), default=0)
     codes = []
     while len(codes) < count:
         number += 1
-        if number not in used:
+        if number not in used and number not in DEMO_CODES:
             codes.append(f"{prefix}-{number:02d}")
     return codes
 

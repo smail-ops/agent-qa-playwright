@@ -340,6 +340,23 @@ def test_le_modele_insiste_sur_un_echec_que_rien_ne_prouve(pw_page, demo_url, tm
     assert sum(1 for step in run.steps if step.action is not None and step.action.name == "finish") == MAX_REFUS_DE_CONCLURE
 
 
+def test_ce_qu_alfred_propose_quand_l_ia_voit_un_echec_que_rien_ne_prouve(pw_page, demo_url, tmp_path):
+    """« Sans cause que le programme reconnaisse » serait faux : la cause est connue, et c'est au testeur de trancher."""
+    from agent.solutions import proposer
+
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [*COMPLET, *[ECHEC] * (MAX_REFUS_DE_CONCLURE + 1)])
+    run.provider = "gemini"
+    constat = "L'IA dit avoir vu un problème que le cas ne vérifie pas."
+    trancher, second_avis = proposer(run, moteurs=["gemini", "claude"])
+    assert (trancher.code, trancher.constat, trancher.applicable) == ("a_trancher", constat, False)
+    assert trancher.proposition == ("Regarder la dernière capture du rapport. Si l'IA a raison, ajouter au cas le résultat attendu "
+                                    "qui manque, puis relancer : l'échec sera alors prouvé.")
+    assert (second_avis.proposition, second_avis.relance) == ("Relancer avec Claude pour avoir un second avis.", {"provider": "claude"})
+    # Sans second moteur, la même relance ; et une solution déjà essayée n'est pas proposée deux fois
+    assert [(s.code, s.relance) for s in proposer(run, moteurs=["gemini"])] == [("a_trancher", None), ("relancer", {})]
+    assert [s.code for s in proposer(run, moteurs=["gemini", "claude"], deja=["autre_moteur", "relancer"])] == ["a_trancher"]
+
+
 def test_un_echec_prouve_apres_le_refus_est_accepte(pw_page, demo_url, tmp_path):
     """Après le refus, le modèle refait la vérification du résultat qui, selon lui, n'est pas obtenu. Si elle échoue,
     l'échec est prouvé : le champ de l'identifiant, vide tout à l'heure, ne l'est plus."""

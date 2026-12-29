@@ -52,6 +52,7 @@ _LIMITE = re.compile(r"Nombre maximal d'actions atteint \((\d+)\)\.")
 _ERREURS = re.compile(r"(\d+) erreurs de suite : l'agent s'arrête\.")
 _SANS_VERIFICATION = "sans aucune vérification : test non concluant."
 _NON_VERIFIES = re.compile(r"Résultats? attendus? non vérifiés? : ")  # le début de runner.non_verifies
+_ECHEC_CONTREDIT = "Test non concluant : l'IA conclut à un échec"  # le début de runner.echec_contredit
 MODELE_PLUS_FORT = "Choisir un modèle plus fort dans les réglages, puis relancer."
 _INSTALLER = re.compile(r"playwright install (chromium|firefox|webkit)\b")
 
@@ -115,7 +116,7 @@ def _reconnues(run: RunResult, reglages: dict, moteurs: list[str], deja: set[str
         trouvees += _blancs(run) + _repere(run) + _session(run) + _secret(run) + _site_injoignable(run, deja)
         trouvees += _actions(run, deja) + _modele(run, moteurs, deja)
         trouvees += _erreurs(run, reglages, moteurs, deja) + _sans_verification(run, deja)
-        trouvees += _non_verifies(run, moteurs, deja)
+        trouvees += _non_verifies(run, moteurs, deja) + _echec_contredit(run, moteurs, deja)
     return trouvees + _oracle(run, deja) + _terrain(run)
 
 
@@ -335,6 +336,20 @@ def _non_verifies(run: RunResult, moteurs: list[str], deja: set[str]) -> list[So
         trouvees.append(Solution("citer_le_texte", constat, f"Si {ces} se lit dans un texte de la page, l'écrire entre "
                                  "guillemets dans le cas : le programme le recoupera lui-même."))
     return trouvees
+
+
+def _echec_contredit(run: RunResult, moteurs: list[str], deja: set[str]) -> list[Solution]:
+    """L'IA conclut à un échec alors que tout ce que le cas attend est prouvé : le programme ne sait pas qui a raison.
+    Si c'est l'IA, il manque un résultat attendu au cas ; au testeur de regarder, et de l'ajouter."""
+    if not (run.summary or "").startswith(_ECHEC_CONTREDIT):
+        return []
+    constat = "L'IA dit avoir vu un problème que le cas ne vérifie pas."
+    trouvees = [Solution("a_trancher", constat, "Regarder la dernière capture du rapport. Si l'IA a raison, ajouter au cas le "
+                         "résultat attendu qui manque, puis relancer : l'échec sera alors prouvé.")]
+    avis = _autre(run, moteurs, deja, constat, " pour avoir un second avis")
+    if not avis and "relancer" not in deja:
+        avis = [Solution("relancer", constat, "Relancer pour avoir un second avis.", {})]
+    return trouvees + avis
 
 
 def _oracle(run: RunResult, deja: set[str]) -> list[Solution]:
