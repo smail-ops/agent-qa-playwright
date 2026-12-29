@@ -88,6 +88,10 @@ def test_mots_de_passe_du_cas(texte, attendu):
     "Identifiant « agent@exemple.fr » connu, mot de passe incorrect saisi volontairement.",
     "Identifiant « admin » connu, mot de passe incorrect saisi volontairement.",
     "Le compte « agent@exemple.fr » sert à la saisie d'un mot de passe erroné.",
+    "1. Saisir « agent@exemple.fr » et un mot de passe erroné",
+    # Le mot de passe est tapé par un blanc ou un repère : la valeur d'un autre champ, plus loin, n'est pas lui
+    "1. Saisir <mot de passe> dans le champ Password puis « Paris » dans le champ Ville",
+    "1. Saisir {secret:RECETTE} dans le champ Mot de passe et « Paris » dans le champ Ville",
     # Le mot n'est que dans le nom d'un champ, et personne n'y tape rien
     "Et que les champs « Username / email » et « Password » sont vides",
     'Alors les champs "Identifiant" et "Mot de passe" sont visibles',
@@ -107,6 +111,13 @@ def test_ni_un_identifiant_ni_un_libelle_ne_sont_des_mots_de_passe(texte, monkey
     ("Saisir {secret:LOGIN} dans Identifiant et « azerty » dans le champ Mot de passe", "azerty"),
     ("Saisir <identifiant> dans Identifiant et « azerty » dans le champ Mot de passe", "azerty"),
     ("Le mot de passe du compte est « secret_sauce »", "secret_sauce"),
+    # Plusieurs champs sur la ligne : le mot de passe est ce qu'on tape « dans » son champ, pas la valeur la plus proche
+    ("1. Saisir « secret_sauce » dans le champ Mot de passe et « Paris » dans le champ Ville", "secret_sauce"),
+    ("1. Saisir « secret_sauce » dans Password et « Admin » dans Username", "secret_sauce"),
+    ('Quand je saisis "secret_sauce" dans le champ "Password" et "Paris" dans le champ "Ville"', "secret_sauce"),
+    ("1. Saisir « Azerty1 » dans le champ Nouveau mot de passe puis « Paris » dans Ville", "Azerty1"),
+    ("1. Saisir « Paris » dans Ville et le mot de passe « secret_sauce »", "secret_sauce"),
+    ("1. Saisir « Paris » dans Ville, mot de passe « secret_sauce »", "secret_sauce"),
 ])
 def test_un_vrai_mot_de_passe_reste_cache(texte, attendu, monkeypatch):
     monkeypatch.delenv("ALFRED_SECRET_LOGIN", raising=False)

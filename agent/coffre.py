@@ -61,6 +61,19 @@ _IDENTIFIANT = re.compile(r"(?:identifiants?|logins?|utilisateurs?|user ?names?|
                           r"comptes?(?: de (?:test|d[ée]mo(?:nstration)?))?)\s*:?\s*$", re.IGNORECASE)
 
 
+# « Saisir « x » dans le champ Mot de passe » : ce qu'on tape dans ce champ est écrit avant « dans », pas après.
+# Quelques mots peuvent séparer « dans » du mot-clé (« dans le champ Nouveau mot de passe »), sans virgule ni « et ».
+_VERS_LE_CHAMP = re.compile(r"\b(?:dans|in|into|sur)\s+(?:(?:le|la|les|the)\s+|l')?(?:(?:champ|zone|case|field)\s+)?"
+                            r"((?:[^\s«»\"“”,;:.()]+\s+){0,3})[«\"“]?\s*$", re.IGNORECASE)
+_LIAISON = re.compile(r"\b(?:et|puis|ou|and|then|or)\b", re.IGNORECASE)
+
+
+def _vers_le_champ(avant: str) -> bool:
+    """Le texte qui précède le mot « mot de passe » y mène par « dans » : c'est le nom du champ où l'on tape."""
+    lien = _VERS_LE_CHAMP.search(avant)
+    return lien is not None and _LIAISON.search(lien.group(1)) is None
+
+
 def _lignes_des_resultats(case_text: str) -> set[str]:
     """Les lignes « Résultats attendus » d'un cas : elles disent ce que la page montre, personne n'y tape rien."""
     if "\n" not in case_text:
@@ -129,7 +142,9 @@ def _values(case_text: str) -> list[str]:
                 return start - anchor[1], 0  # noqa: B023
             return max(anchor[0] - end, 0), 1  # noqa: B023
 
-        value = min(candidates, key=ecart)[2]
+        # « Saisir « a » dans le champ Mot de passe et « b » dans Ville » : le mot de passe est « a », tapé dans son champ
+        tapes = [candidate for candidate in candidates if candidate[1] <= anchor[0]] if _vers_le_champ(line[:anchor[0]]) else []
+        value = max(tapes, key=lambda candidate: candidate[1])[2] if tapes else min(candidates, key=ecart)[2]
         if value is not None and value not in found:  # None : la place est tenue par un blanc ou un repère, rien à cacher ici
             found.append(value)
     return found
