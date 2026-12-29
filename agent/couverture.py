@@ -432,13 +432,20 @@ def hors_cas(attendus: list[Attendu], steps: list[Step], cas: str = "") -> list[
             and not any(_met_en_echec(attendu, step, cas) for attendu in attendus)]
 
 
-def ignorees(run) -> set[int]:
-    """Dans un test réussi, les étapes dont la vérification a échoué sans compter dans le verdict (hors_cas). Les tests
-    générés ne les rejouent pas : ils échoueraient sur un texte que la page n'a jamais affiché. Un test en échec, lui,
-    garde toutes ses vérifications : le test généré reproduit l'échec."""
-    if getattr(run, "status", "") != "PASS":
-        return set()
-    return {step.number for step in run.steps if step.action is not None and step.result.check is False}
+def sans_effet(run) -> set[int]:
+    """Les étapes d'une exécution dont la vérification a échoué sans compter dans le verdict (hors_cas). Les tests
+    générés ne les rejouent pas, et les rapports ne les présentent pas comme des échecs : ce serait montrer au
+    développeur un texte que la page n'a jamais eu à afficher. Un cas sans résultats attendus n'en a aucune : toute
+    vérification fausse y compte."""
+    attendus = list(getattr(run, "attendus", None) or [])
+    return set(hors_cas(attendus, run.steps, getattr(run, "texte_lu", "") or "")) if attendus else set()
+
+
+def echecs(run) -> list[Step]:
+    """Les vérifications en échec qui comptent dans le verdict : celles dont parlent la fiche d'anomalie, la voix,
+    Batrang et le point pour le PO."""
+    ignorees = sans_effet(run)
+    return [step for step in run.steps if step.result.check is False and step.number not in ignorees]
 
 
 # --- Pour le lecteur du rapport ------------------------------------------------------------------

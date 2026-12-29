@@ -654,7 +654,7 @@ def generate_robot(run: RunResult) -> str:
             keywords.append(_VISIBLE)
 
     names = env_names(run)  # repère du mot de passe -> variable du fichier .env
-    ignorees = couverture.ignorees(run)  # réussi malgré une vérification fausse qui ne comptait pas : elle n'est pas rejouée
+    ignorees = couverture.sans_effet(run)  # une vérification fausse qui ne comptait pas dans le verdict n'est pas rejouée
     for step in run.steps:
         action, result = step.action, step.result
         if action is None or not result.ok or step.number in ignorees:

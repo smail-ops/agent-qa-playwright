@@ -196,6 +196,77 @@ def test_un_texte_invente_puis_les_vraies_preuves_donnent_un_reussi(pw_page, dem
     assert "Bienvenue dans la boutique" not in gardees and "Boutique Démo" in gardees
 
 
+# --- Ce que lisent le testeur, le développeur et le PO ----------------------------------------------------------
+
+
+def rate(pw_page, demo_url, dossier):
+    """Un vrai échec, précédé d'une vérification sur un texte que l'IA a inventé : étape 2, le texte inventé ; étape 6,
+    le champ de l'identifiant n'est pas vide, contrairement au résultat attendu 3."""
+    run = jouer(pw_page, demo_url, dossier, VRAIS, [
+        DEVINE, *COMPLET[:2], SAISIE, {"action": "check_value", "target": "#user-name", "args": {"value": "", "resultat": 3}},
+        {"action": "finish", "args": {"status": "FAIL", "summary": "Le champ garde l'ancien identifiant"}}])
+    assert run.status == "FAIL" and [s.number for s in run.steps if s.result.check is False] == [2, 6]
+    return run
+
+
+def test_les_rapports_parlent_de_l_echec_qui_compte(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Le premier échec de la liste était le texte inventé : la fiche d'anomalie, la voix, Batrang et le point pour le PO
+    en faisaient le titre, et montraient sa capture."""
+    from agent import batrang
+    from agent.anomalie import _contenu, build_diagnosis_request
+    from agent.report import build_report
+    from agent.report_html import build_report_html
+    from agent.resultat import summary
+    from alfred import narration, stabilite
+
+    run = rate(pw_page, demo_url, tmp_path)
+    invente, vrai = run.steps[1].result.detail, run.steps[5].result.detail
+    assert "Bienvenue dans la boutique" in invente and "Bienvenue" not in vrai
+    assert [step.number for step in couverture.echecs(run)] == [6] and couverture.sans_effet(run) == {2}
+    fiche = _contenu(run, None)
+    assert fiche["titre"] == vrai and fiche["obtenu"][0] == vrai and invente not in fiche["obtenu"]
+    assert fiche["capture"] == (6, run.steps[5].screenshot)
+    faits = build_diagnosis_request(run)
+    assert f"## Vérifications en échec\n- {vrai}\n\n" in faits  # l'IA qui rédige le diagnostic ne part pas du texte inventé
+    assert "autre vérification" not in narration._finding(run) and "Bienvenue" not in narration._finding(run)
+    assert batrang.classer(run)[1] == vrai and stabilite.passage(run)["lieu"] == vrai[:160]
+    donnees = summary(run)
+    assert donnees["verifications_echouees"] == [vrai]
+    assert [etape["resultat"] for etape in donnees["etapes"]] == ["ok", "sans_effet", "verifie", "verifie", "ok", "echec"]
+    # Les rapports montrent toujours l'étape, sans la présenter comme un échec
+    rapport = build_report(run)
+    assert f"- ➖ {invente} (ne compte pas dans le verdict)" in rapport and f"- ❌ {vrai}" in rapport
+    assert "| ➖ ne compte pas |" in rapport
+    page = build_report_html(run)
+    assert "2 sur 3" in page and "Ne compte pas" in page  # deux vérifications réussies sur les trois qui comptent
+
+
+def test_le_po_voit_la_capture_de_l_echec_qui_compte(pw_page, demo_url, tmp_path, verifications_rapides):
+    from types import SimpleNamespace
+
+    from agent.point_po import preuve
+    from agent.resultat import write_result
+
+    run = rate(pw_page, demo_url, tmp_path)
+    write_result(run)
+    montree = preuve(run.out_dir.parent, SimpleNamespace(dossier=run.out_dir.name))
+    assert montree.numero == 6 and montree.capture.endswith("etape-06.png")
+
+
+def test_un_reussi_n_annonce_aucune_verification_en_echec(pw_page, demo_url, tmp_path, verifications_rapides):
+    """Alfred lit « Réussi, 3 vérifications réussies, 1 en échec » : de quoi douter du verdict pour un texte inventé."""
+    from agent.resultat import summary
+
+    run = jouer(pw_page, demo_url, tmp_path, VRAIS, [DEVINE, *COMPLET, PASS])
+    assert run.status == "PASS" and couverture.echecs(run) == [] and summary(run)["verifications_echouees"] == []
+
+
+def test_un_cas_sans_resultats_attendus_garde_tous_ses_echecs(pw_page, demo_url, tmp_path, verifications_rapides):
+    sans = "# CT-83 Sans résultats\nURL : {url}/index.html\n\n## Étapes\n1. Ouvrir la page de connexion\n"
+    run = jouer(pw_page, demo_url, tmp_path, sans, [DEVINE, PASS])
+    assert run.status == "FAIL" and [step.number for step in couverture.echecs(run)] == [2] and couverture.sans_effet(run) == set()
+
+
 def test_les_tests_generes_ne_rejouent_pas_la_verification_qui_ne_comptait_pas(pw_page, demo_url, tmp_path,
                                                                                 verifications_rapides):
     """Le test est réussi : le script pytest, le test Robot et le scénario Gherkin qu'Alfred en tire doivent réussir
@@ -208,12 +279,10 @@ def test_les_tests_generes_ne_rejouent_pas_la_verification_qui_ne_comptait_pas(p
     assert run.status == "PASS"
     for fichier in (generate_script(run), generate_robot(run), generate_feature(run), generate_bdd_robot(run)):
         assert "Bienvenue dans la boutique" not in fichier and "Boutique Démo" in fichier
-    # Un test en échec, lui, garde la vérification qui échoue : le test généré reproduit l'échec
-    rate = jouer(pw_page, demo_url, tmp_path / "bis", VRAIS, [
-        COMPLET[0], {"action": "check_text", "args": {"text": "Site local", "absent": True, "resultat": 2}},
-        {"action": "check_text", "args": {"text": "Site lointain"}},
-        {"action": "finish", "args": {"status": "FAIL", "summary": "Bouton absent"}}])
-    assert rate.status == "FAIL" and "Site lointain" in generate_script(rate)
+    # Un test en échec garde la vérification qui le fait échouer, et elle seule : sans quoi le test généré tomberait sur
+    # le texte inventé, même une fois le défaut corrigé
+    script = generate_script(rate(pw_page, demo_url, tmp_path / "bis"))
+    assert "to_have_value('')" in script and "Bienvenue dans la boutique" not in script
 
 
 def test_apres_un_texte_invente_un_reussi_doit_encore_tout_prouver(pw_page, demo_url, tmp_path, verifications_rapides):

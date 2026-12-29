@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 FILE = "rapport.html"
 # L'état d'une étape : (mot, classe de couleur, signe dans la frise). Jamais la couleur seule.
 ETATS = {"verifie": ("Vérifié", "e-ok", "✓"), "echec": ("Échec", "e-ko", "✗"), "erreur": ("Non fait", "e-reserves", "!"),
-         "ok": ("Fait", "", "")}
+         "ok": ("Fait", "", ""), "sans_effet": ("Ne compte pas", "", "")}  # en échec, sans toucher un résultat attendu
 _COURT = 44  # caractères d'un libellé dans la frise
 _PASSAGES = 12  # derniers passages du même cas montrés dans « Ce cas dans le temps »
 
@@ -170,7 +170,8 @@ def build_report_html(run: RunResult) -> str:
     liste = etapes(run)
     lignes = _lignes_de_la_frise(run, liste)
     mot, classe, _ = PASSAGE.get(run.status, (run.status, "neutre", "?"))
-    verifications = run.checks
+    ignorees = couverture.sans_effet(run)
+    verifications = [step for step in run.checks if step.number not in ignorees]  # celles qui comptent dans le verdict
     reussies = sum(1 for step in verifications if step.result.check)
     ia = sum(ligne["ia_s"] for ligne in lignes)
     navigateur = sum(ligne["observation_s"] + ligne["action_s"] for ligne in lignes)
@@ -227,7 +228,7 @@ def build_report_html(run: RunResult) -> str:
                 + (f'<span class="etiquette">{etiquette}</span>' if etiquette else "") + "</p>"]
         if etape["raison"]:
             bloc.append(f'<p class="meta">{e(etape["raison"])}</p>')
-        if etape["resultat"] in ("echec", "erreur") and etape["detail"]:
+        if etape["resultat"] in ("echec", "erreur", "sans_effet") and etape["detail"]:
             bloc.append(f"<p>{e(etape['detail'])}</p>")
         elif etape["action"] == "check_visual" and etape["detail"]:  # un avis conforme se lit aussi : ce n'est pas une mesure
             bloc.append(f'<p class="meta">{e(etape["detail"])}</p>')

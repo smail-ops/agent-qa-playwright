@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from . import couverture
 from .actions import _extract_json
 from .bilan import RESULT_FILE, duree
 from .bornes import _WRITTEN, Bornes, site
@@ -293,7 +294,7 @@ def classer(result) -> tuple[str, str, str]:
         return "rien", "L'application a réagi comme attendu.", ""
     if result.status == "BLOQUE":
         return "non_testee", _line(result.summary or "La variante n'a pas pu être jouée."), ""
-    echecs = [step.result.detail for step in result.checks if step.result.check is False]
+    echecs = [step.result.detail for step in couverture.echecs(result)]
     constat = _line(avis.get("titre") or (echecs[0] if echecs else result.summary) or "Échec sans détail.")
     if avis.get("nature") in ("test", "environnement"):
         return "a_revoir", constat, ""

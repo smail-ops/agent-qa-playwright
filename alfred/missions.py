@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agent import batrang
+from agent import batrang, couverture
 from agent.anomalie import GRAVITES, NATURES
 from agent.execution import memory_for, new_out_dir, run_case
 from agent.memoire import Memory
@@ -515,7 +515,7 @@ class MissionManager:
             "duration_s": round(result.duration_s, 1),
             "steps": len(result.steps),
             "checks_ok": sum(1 for s in result.checks if s.result.check),
-            "checks_failed": sum(1 for s in result.checks if s.result.check is False),
+            "checks_failed": len(couverture.echecs(result)),
             "model_calls": None if result.provider == "scripted" else result.model_calls,  # la démo n'appelle aucun modèle
             "memory": memory_note(result),
             "diagnosis": diagnosis,

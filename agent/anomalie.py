@@ -23,7 +23,7 @@ import platform
 import re
 from typing import TYPE_CHECKING
 
-from . import documentation
+from . import couverture, documentation
 from .actions import _extract_json, au, jusqua, key_label
 from .masquage import mask
 from .prompts import describe_step
@@ -84,10 +84,11 @@ def expected_results(case_text: str) -> list[str]:
 
 
 def _failure_index(run: RunResult) -> int:
-    """Position de l'étape qui fait échouer le test : première vérification en échec, sinon dernière erreur."""
-    for index, step in enumerate(run.steps):
-        if step.result.check is False:
-            return index
+    """Position de l'étape qui fait échouer le test : première vérification en échec qui compte dans le verdict, sinon
+    dernière erreur."""
+    echecs = couverture.echecs(run)
+    if echecs:
+        return run.steps.index(echecs[0])
     errors = [index for index, step in enumerate(run.steps) if not step.result.ok]
     return errors[-1] if errors else len(run.steps) - 1
 
@@ -198,7 +199,7 @@ def read_documentation(run: RunResult) -> documentation.Lecture | None:
 def build_diagnosis_request(run: RunResult, lecture: documentation.Lecture | None = None) -> str:
     """Les faits envoyés au modèle. Comme pendant le test, les données personnelles de la page sont masquées."""
     history = "\n".join(describe_step(step) for step in run.steps)
-    failed = [step.result.detail for step in run.steps if step.result.check is False]
+    failed = [step.result.detail for step in couverture.echecs(run)]
     page = run.final_page.to_prompt(max_text=2500) if run.final_page is not None else "(non disponible)"
     facts = (
         f"## Statut du test : {run.status}\n{run.summary}\n\n"
@@ -281,7 +282,7 @@ def _cell(text: object) -> str:
 def _contenu(run: RunResult, diagnosis: dict | None, missing: str = "") -> dict:
     """Le contenu de la fiche, indépendant de sa forme : le texte (anomalie.md) et la page (anomalie.html) disent la même chose."""
     failing = run.steps[_failure_index(run)] if run.steps else None
-    failed_checks = [step.result.detail for step in run.steps if step.result.check is False]
+    failed_checks = [step.result.detail for step in couverture.echecs(run)]
     obtenu = list(failed_checks) or ([failing.result.detail] if failing is not None else [])
     if run.final_page is not None:
         obtenu.append(f"Page affichée à la fin : {run.final_page.url} (titre : « {run.final_page.title} »)")

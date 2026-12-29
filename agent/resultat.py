@@ -25,7 +25,7 @@ _FOLDER_DATE = re.compile(r"^(\d{8}-\d{6})_")
 
 
 def _etat(step: Step) -> str:
-    """verifie ou echec pour une vérification ; ok ou erreur pour une action."""
+    """verifie ou echec pour une vérification ; ok ou erreur pour une action. (etapes y ajoute sans_effet.)"""
     if step.result.check is not None:
         return "verifie" if step.result.check else "echec"
     return "ok" if step.result.ok else "erreur"
@@ -35,12 +35,13 @@ def etapes(run: RunResult) -> list[dict]:
     """Chaque étape comme la dirait un testeur, avec son résultat, sa capture et où son temps est parti (en secondes)."""
     from .report import _target  # la cible technique (sélecteur), pour l'annexe du rapport
 
+    ignorees = couverture.sans_effet(run)  # en échec, sans compter dans le verdict : ni un échec, ni une preuve
     cache = run.coffre.hide if run.coffre is not None else str  # jamais un mot de passe du cas, même dans un message d'erreur
     return [{
         "numero": step.number,
         "action": step.action.name if step.action else None,
         "libelle": cache(action_label(step.action, step.result.element, step.result.target)),
-        "resultat": _etat(step),
+        "resultat": "sans_effet" if step.number in ignorees else _etat(step),
         "detail": cache(step.result.detail or ""),
         "raison": cache(step.action.reason if step.action else ""),
         "technique": cache(_target(step).replace("`", "").strip()),
@@ -87,7 +88,7 @@ def summary(run: RunResult) -> dict:
         "solutions_proposees": [solution.to_dict() for solution in getattr(run, "proposees", None) or []],
         "interruption": run.interruption,  # quota_jour, quota, modele, refus, arret, session, site : à relancer, pas un verdict
         "verifications_reussies": sum(1 for step in run.checks if step.result.check),
-        "verifications_echouees": [step.result.detail for step in run.checks if step.result.check is False],
+        "verifications_echouees": [step.result.detail for step in couverture.echecs(run)],
         "diagnostic": run.diagnosis,
         "fichiers": {name: path.name for name, path in files.items() if path is not None},
         "etapes": etapes(run),

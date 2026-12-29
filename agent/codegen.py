@@ -239,7 +239,7 @@ def generate_script(run: RunResult) -> str:
     if getattr(run, "ads_blocked", 0):  # comme pendant l'exploration : pas de publicité plein écran sur la page
         lines += ["# Régies publicitaires bloquées, comme pendant l'exécution de l'agent : une publicité plein écran couvrirait la page",
                   "page.context.route(PUBLICITES, lambda route: route.abort())"]
-    ignorees = couverture.ignorees(run)  # réussi malgré une vérification fausse qui ne comptait pas : elle n'est pas rejouée
+    ignorees = couverture.sans_effet(run)  # une vérification fausse qui ne comptait pas dans le verdict n'est pas rejouée
     for step in run.steps:
         action, result = step.action, step.result
         if action is None or not result.ok or step.number in ignorees:

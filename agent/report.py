@@ -195,6 +195,7 @@ def build_report(run: RunResult) -> str:
         "| N° | Action | Cible | Résultat | Raison donnée par l'agent | Capture |",
         "|---|---|---|---|---|---|",
     ]
+    ignorees = couverture.sans_effet(run)  # montrées, mais pas comme des échecs : elles ne comptent pas dans le verdict
     for step in run.steps:
         action = step.action.name if step.action else "réponse illisible"
         reason = step.action.reason if step.action else step.result.detail
@@ -204,12 +205,14 @@ def build_report(run: RunResult) -> str:
             reason = f"Sans IA : {reason}"
         capture = f"[voir]({step.screenshot})" if step.screenshot else " "
         lines.append(
-            f"| {step.number} | {action} | {_cell(_target(step))} | {_cell(_outcome(step))} | {_cell(reason)} | {capture} |"
+            f"| {step.number} | {action} | {_cell(_target(step))} | "
+            f"{'➖ ne compte pas' if step.number in ignorees else _cell(_outcome(step))} | {_cell(reason)} | {capture} |"
         )
 
     lines += ["", "## Vérifications", ""]
     if run.checks:
-        lines += [f"- {'✅' if s.result.check else '❌'} {s.result.detail}" for s in run.checks]
+        lines += [f"- ➖ {s.result.detail} (ne compte pas dans le verdict)" if s.number in ignorees
+                  else f"- {'✅' if s.result.check else '❌'} {s.result.detail}" for s in run.checks]
     else:
         lines.append("- Aucune vérification réalisée.")
 

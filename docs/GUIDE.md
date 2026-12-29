@@ -445,7 +445,7 @@ Une ligne sans guillemets ni nombre reste acceptée sur la parole de l'IA. Le ra
 - Une vérification fausse ne met un résultat en échec que si, vraie, elle l'aurait prouvé. Chercher « Bienvenue » pour une ligne qui attend « Commande confirmée » ne dit rien de cette ligne, que le texte soit trouvé ou non.
 - Ne pas trouver un texte dont le cas attend l'absence va dans le sens du cas : ce n'est pas un échec.
 - **Un texte deviné ne prouve rien.** Pour « Un message d'erreur s'affiche », l'IA cherche parfois un message qu'elle invente. S'il n'est écrit nulle part dans le cas, ne pas le trouver ne compte pas : le site écrit peut-être son message autrement. L'IA le lit, et doit vérifier ce que la page affiche vraiment.
-- Une vérification fausse qui ne porte sur aucun résultat attendu reste dans le rapport, et ne compte pas dans le verdict. La conclusion le dit, et les tests générés ne la rejouent pas.
+- Une vérification fausse qui ne porte sur aucun résultat attendu ne compte pas dans le verdict. Le rapport la montre quand même, avec la mention « ne compte pas ». La fiche d'anomalie, la voix, le point pour le PO et les tests générés, eux, ne la reprennent pas : ils parlent de la vérification qui a vraiment fait échouer le test.
 - Si l'IA conclut « échec » alors que chaque résultat attendu est prouvé et qu'aucun n'a été trouvé faux, le programme refuse sa conclusion et lui demande de prouver l'échec. Si elle insiste, le test est « Bloqué », non concluant : c'est toi qui tranches, avec ce qu'elle dit avoir vu.
 
 Tant qu'un résultat attendu n'est pas prouvé, l'IA peut toujours conclure à un échec (« le bouton Valider est introuvable ») : le rapport le donne comme sa conclusion.

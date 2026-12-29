@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from agent import couverture
 from agent.actions import key_label
 from agent.libelles import action_label, element_name, is_secret, q, state_word, times  # noqa: F401 (repris par les tests)
 from agent.runner import STOPPED_SUMMARY
@@ -186,8 +187,9 @@ def done_speech(run: RunResult, stopped: bool, proposees: list | tuple = ()) -> 
 
 
 def _finding(run: RunResult) -> str:
-    """Ce qui fait échouer le test, tel qu'il a été constaté : la première vérification en échec, en une phrase."""
-    failed = [step.result for step in run.steps if step.result.check is False]
+    """Ce qui fait échouer le test, tel qu'il a été constaté : la première vérification en échec, en une phrase.
+    Seulement celles qui comptent dans le verdict (couverture.echecs)."""
+    failed = [step.result for step in couverture.echecs(run)]
     if not failed:
         return ""
     first = failed[0]

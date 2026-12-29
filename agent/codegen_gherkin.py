@@ -270,7 +270,7 @@ def _build(run: RunResult) -> _Scenario:
             scenario.common("session_load", "contexte", f"je reprends la session {_quote(run.case.session)}")
         opened = True
 
-    ignorees = couverture.ignorees(run)
+    ignorees = couverture.sans_effet(run)
     for step in run.steps:
         action, result = step.action, step.result
         if action is None or not result.ok or step.number in ignorees:

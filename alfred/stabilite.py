@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from collections import Counter
 
+from agent import couverture
+
 MIN_FOIS, MAX_FOIS = 3, 10
 
 
@@ -32,7 +34,8 @@ def passage(result) -> dict:
     """Ce qu'il faut retenir d'une exécution (RunResult)."""
     lieu = ""
     if result.status != "PASS":
-        rates = [s for s in result.steps if s.result.check is False or not s.result.ok]
+        ignorees = couverture.sans_effet(result)  # une vérification qui ne compte pas dans le verdict n'est pas « là où ça casse »
+        rates = [s for s in result.steps if (s.result.check is False or not s.result.ok) and s.number not in ignorees]
         lieu = (rates[-1].result.detail if rates else result.summary or "").strip().splitlines()[0][:160] if (rates or result.summary) else ""
     return {"statut": result.status, "utile": result.interruption is None, "duree_s": round(result.duration_s, 1), "lieu": lieu,
             "repare": result.healed_at is not None}
