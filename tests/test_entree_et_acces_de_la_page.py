@@ -38,6 +38,17 @@ def test_un_double_envoi_n_enregistre_qu_une_fois(alfred, demo_url):
     assert status == 201 and autre["files"] == ["CT-07_panier_vide.md"]
 
 
+def test_une_selection_effacee_peut_etre_enregistree_de_nouveau(alfred, demo_url):
+    """La même demande n'est ignorée que si ses fichiers sont toujours là : le testeur a pu les supprimer entre-temps."""
+    corps = {"url": f"{demo_url}/index.html", "cas": [CAS]}
+    status, premier = request(alfred, "POST", "/api/propositions/enregistrer", corps)
+    assert status == 201
+    (alfred.cases_dir / premier["files"][0]).unlink()
+    status, second = request(alfred, "POST", "/api/propositions/enregistrer", corps)
+    assert status == 201 and second["files"] == premier["files"]
+    assert (alfred.cases_dir / second["files"][0]).is_file()
+
+
 def test_deux_enregistrements_en_meme_temps_n_ont_jamais_le_meme_numero(alfred, demo_url, monkeypatch):
     """Sans verrou, les deux demandes lisaient les numéros libres en même temps : deux fichiers CT-99, dont un « -2 »."""
     lire = propositions.next_codes
@@ -96,6 +107,46 @@ def test_tester_un_nouveau_site_est_en_haut_de_la_colonne(alfred, pw_page):
     # Un nouveau site : le champ attend son adresse, il ne reprend pas celle du cas choisi
     expect(pw_page.locator("#prop-url")).to_have_value("")
     expect(pw_page.locator("#prop-url")).to_have_attribute("placeholder", "https://adresse-du-site-a-tester")
+
+
+def test_un_nouveau_site_repart_d_une_fenetre_vide(alfred_propositions, pw_page, demo_url):  # noqa: F811
+    """Le bouton du bas rouvre la fenêtre là où on l'avait laissée ; « Tester un nouveau site » efface l'adresse et
+    les propositions du site d'avant."""
+    pw_page.goto(alfred_propositions.url)
+    expect(pw_page.locator(".carte-cas")).to_have_count(3)
+    pw_page.click("#bouton-proposer")
+    expect(pw_page.locator("#prop-url")).to_have_value(f"{demo_url}/index.html")  # l'adresse du cas choisi
+    pw_page.check('input[name="prop-moteur"][value="scripted"]')
+    pw_page.click("#prop-lancer")
+    expect(pw_page.locator(".proposition")).to_have_count(4, timeout=30_000)
+    pw_page.click("#onglet-story")
+    pw_page.click("#propositions-fermer")
+    pw_page.click("#bouton-nouveau-site")
+    expect(pw_page.locator("#prop-url")).to_have_value("")
+    expect(pw_page.locator("#prop-url")).to_be_focused()
+    expect(pw_page.locator(".proposition")).to_have_count(0)
+    expect(pw_page.locator("#onglet-site")).to_have_attribute("aria-selected", "true")
+    expect(pw_page.locator("#prop-lancer")).to_have_text("Analyser le site")
+    # Sans adresse, rien ne part : la fenêtre dit ce qu'elle attend
+    pw_page.click("#prop-lancer")
+    expect(pw_page.locator("#prop-message")).to_have_text("L'adresse du site doit commencer par http:// ou https://.")
+    # Le bouton du bas, lui, repart du site du cas choisi
+    pw_page.click("#propositions-fermer")
+    pw_page.click("#bouton-proposer")
+    expect(pw_page.locator("#prop-url")).to_have_value(f"{demo_url}/index.html")
+
+
+def test_pendant_une_mission_l_entree_attend(alfred, pw_page):
+    pw_page.goto(alfred.url)
+    expect(pw_page.locator("#voix")).to_contain_text("Alfred, votre assistant de test")  # la page a fini de démarrer
+    expect(pw_page.locator("#bouton-nouveau-site")).to_be_enabled()
+    pw_page.fill("#option-pause", "2")
+    pw_page.click("#bouton-lancer")
+    expect(pw_page.locator(".etape").first).to_be_visible(timeout=30_000)
+    expect(pw_page.locator("#bouton-nouveau-site")).to_be_disabled()
+    pw_page.click("#bouton-arret")
+    expect(pw_page.locator(".verdict-mot")).to_be_visible(timeout=30_000)
+    expect(pw_page.locator("#bouton-nouveau-site")).to_be_enabled()
 
 
 def test_sans_aucun_cas_la_colonne_dit_par_ou_commencer(alfred, pw_page):
